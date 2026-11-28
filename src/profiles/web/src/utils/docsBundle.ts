@@ -17,6 +17,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import type { Plugin } from "vite";
 
 export type DocGroup = "guides" | "advanced" | "operations";
 export type DocLang = "en" | "fr";
@@ -50,8 +51,11 @@ interface ManifestRow {
   path: string;
   group: DocGroup;
   pairId: string;
-  /** Explicit lang override; omitted ⇒ parsed from the `.en`/`.fr` suffix (`null` if none). */
-  lang?: DocLang;
+  /**
+   * Explicit lang override — `null` forces language-neutral, omitted ⇒
+   * parsed from the `.en`/`.fr` suffix (falling back to `null`).
+   */
+  lang?: DocLang | null;
   label?: string;
 }
 
@@ -143,7 +147,7 @@ export function buildDocsBundle(files: RawDocFile[]): { docs: BundledDoc[]; warn
       path: row.path,
       group: row.group,
       pairId: row.pairId,
-      lang: row.lang ?? parseLangSuffix(row.path),
+      lang: row.lang !== undefined ? row.lang : parseLangSuffix(row.path),
       title: h1 ?? deriveTitle(row.path),
       ...(row.label ? { label: row.label } : {}),
       content,
@@ -176,4 +180,37 @@ export function readDocsTree(docsRoot: string): RawDocFile[] {
   // Deterministic contract: lexicographic path order (default string sort —
   // a per-directory localeCompare walk interleaves cases like README.md).
   return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
+
+const VIRTUAL_DOCS_ID = "virtual:docs-bundle";
+const RESOLVED_VIRTUAL_DOCS_ID = `\0${VIRTUAL_DOCS_ID}`;
+
+/**
+ * The Vite plugin behind `virtual:docs-bundle` (pattern precedent: this
+ * config already reads the repo-root pyproject.toml at build time). The
+ * `docsRoot` comes from the caller — this module also runs under vitest's
+ * ESM pipeline, where `__dirname` does not exist.
+ *
+ * `load` embeds the bundle as a JSON array literal (`export default [...]`
+ * — JSON is a valid JS expression, so the default export IS the array, no
+ * parse step), and warns for degenerate docs at build time. Lazy consumer
+ * import keeps the bundle out of the startup chunk; vite-plugin-pwa's
+ * precache then covers it, so the PWA gains offline docs for free.
+ */
+export function docsBundlePlugin(options: { docsRoot: string }): Plugin {
+  return {
+    name: "profiles-docs-bundle",
+    resolveId(id) {
+      if (id === VIRTUAL_DOCS_ID) return RESOLVED_VIRTUAL_DOCS_ID;
+      return null;
+    },
+    load(id) {
+      if (id !== RESOLVED_VIRTUAL_DOCS_ID) return null;
+      const { docs, warnings } = buildDocsBundle(readDocsTree(options.docsRoot));
+      for (const warning of warnings) {
+        console.warn(warning);
+      }
+      return `export default ${JSON.stringify(docs)}`;
+    },
+  };
 }
