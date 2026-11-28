@@ -4,7 +4,10 @@ import path from "node:path";
 import {
   buildDocsBundle,
   DOC_MANIFEST,
+  groupLabel,
   readDocsTree,
+  resolveDocPath,
+  resolveDocs,
   type RawDocFile,
 } from "./docsBundle";
 
@@ -155,5 +158,93 @@ describe("type shapes", () => {
       label: "Documentation home",
       content: "# x",
     });
+  });
+});
+
+describe("groupLabel", () => {
+  it("localizes the three group labels", () => {
+    expect(groupLabel("guides", "en")).toBe("Guides");
+    expect(groupLabel("guides", "fr")).toBe("Guides");
+    expect(groupLabel("advanced", "en")).toBe("Advanced");
+    expect(groupLabel("advanced", "fr")).toBe("Avancé");
+    expect(groupLabel("operations", "en")).toBe("Operations");
+    expect(groupLabel("operations", "fr")).toBe("Opérations");
+  });
+});
+
+describe("resolveDocs", () => {
+  const realDocs = () => buildDocsBundle(readDocsTree(REAL_DOCS_ROOT)).docs;
+
+  it("resolves the exact variant for the UI language", () => {
+    const resolved = resolveDocs(realDocs(), "en");
+    const hooks = resolved.find((r) => r.doc.pairId === "hooks-guide")!;
+    expect(hooks.doc.lang).toBe("en");
+    expect(hooks.isFallback).toBe(false);
+  });
+
+  it("falls back to the other variant labeled as fallback", () => {
+    // column-library.md is French-only content with a neutral filename (call 13).
+    const resolved = resolveDocs(realDocs(), "en");
+    const columns = resolved.find((r) => r.doc.pairId === "column-library")!;
+    expect(columns.doc.lang).toBe("fr");
+    expect(columns.isFallback).toBe(true);
+  });
+
+  it("keeps language-neutral docs non-fallback in both languages", () => {
+    for (const lang of ["en", "fr"] as const) {
+      const resolved = resolveDocs(realDocs(), lang);
+      const log = resolved.find((r) => r.doc.pairId === "log-format")!;
+      expect(log.doc.lang).toBeNull();
+      expect(log.isFallback).toBe(false);
+    }
+  });
+
+  it("orders by group then manifest order", () => {
+    const resolved = resolveDocs(realDocs(), "en");
+    const pairIds = resolved.map((r) => r.doc.pairId);
+    expect(pairIds.slice(0, 3)).toEqual(["docs-home", "installation-guide", "configuration-profile"]);
+    // Guides block before advanced, advanced before operations.
+    expect(pairIds.indexOf("docs-home")).toBeLessThan(pairIds.indexOf("advanced-guide"));
+    expect(pairIds.indexOf("advanced-guide")).toBeLessThan(pairIds.indexOf("log-format"));
+  });
+
+  it("emits one entry per pairId present in the bundle", () => {
+    const resolved = resolveDocs(realDocs(), "fr");
+    const pairIds = resolved.map((r) => r.doc.pairId);
+    expect(new Set(pairIds).size).toBe(pairIds.length);
+    expect(pairIds).toHaveLength(11); // 12 manifest pairIds minus the empty stub
+  });
+});
+
+describe("resolveDocPath", () => {
+  it("resolves a same-directory href", () => {
+    expect(resolveDocPath("hooks-guide.en.md", "./installation-guide.en.md")).toBe(
+      "installation-guide.en.md",
+    );
+    expect(resolveDocPath("hooks-guide.en.md", "installation-guide.en.md")).toBe(
+      "installation-guide.en.md",
+    );
+  });
+
+  it("resolves a parent-directory href", () => {
+    expect(resolveDocPath("operations/log-format.md", "../performance-metrics-guide.md")).toBe(
+      "performance-metrics-guide.md",
+    );
+  });
+
+  it("keeps the current path for a same-doc anchor", () => {
+    expect(resolveDocPath("operations/log-format.md", "#intro")).toBe("operations/log-format.md");
+  });
+
+  it("strips query strings and anchors from relative targets", () => {
+    expect(resolveDocPath("hooks-guide.en.md", "./columns-guide.en.md?x=1#top")).toBe(
+      "columns-guide.en.md",
+    );
+  });
+
+  it("returns absolute URLs unchanged (caller classifies them first)", () => {
+    expect(resolveDocPath("hooks-guide.en.md", "https://github.com/falbany")).toBe(
+      "https://github.com/falbany",
+    );
   });
 });

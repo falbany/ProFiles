@@ -214,3 +214,86 @@ export function docsBundlePlugin(options: { docsRoot: string }): Plugin {
     },
   };
 }
+
+// ── View helpers (consumed by the DocsViewerModal, Tasks 5–7 of the plan) ──
+
+/** Display names of the groups per UI language (ruled decision 2). */
+const DOC_GROUP_LABELS: Record<DocGroup, { en: string; fr: string }> = {
+  guides: { en: "Guides", fr: "Guides" },
+  advanced: { en: "Advanced", fr: "Avancé" },
+  operations: { en: "Operations", fr: "Opérations" },
+};
+
+/** The localized display name of a sidebar group. */
+export function groupLabel(group: DocGroup, lang: "en" | "fr"): string {
+  return DOC_GROUP_LABELS[group][lang];
+}
+
+/** One sidebar entry: the resolved variant plus whether it fell back. */
+export interface ResolvedDoc {
+  doc: BundledDoc;
+  /** True when the UI language's variant is missing and the other one shows (labeled). */
+  isFallback: boolean;
+}
+
+/**
+ * Resolve the per-pairId document list for a UI language: exact-lang variant
+ * first, else the pairId's other variant with `isFallback: true` (the "(FR)"
+ * tag — shown, never hidden); language-neutral docs are never fallbacks.
+ * Ordering follows DOC_GROUP_ORDER then manifest order, over the pairIds
+ * actually present in *docs*.
+ */
+export function resolveDocs(docs: BundledDoc[], lang: "en" | "fr"): ResolvedDoc[] {
+  const byPairId = new Map<string, BundledDoc[]>();
+  for (const doc of docs) {
+    const members = byPairId.get(doc.pairId) ?? [];
+    members.push(doc);
+    byPairId.set(doc.pairId, members);
+  }
+
+  const resolved: ResolvedDoc[] = [];
+  const seen = new Set<string>();
+  for (const group of DOC_GROUP_ORDER) {
+    for (const row of DOC_MANIFEST) {
+      if (row.group !== group) continue;
+      if (seen.has(row.pairId)) continue; // one entry per pairId — the first row fixes its position
+      const members = byPairId.get(row.pairId);
+      if (!members) continue;
+      const exact = members.find((doc) => doc.lang === lang);
+      if (exact) {
+        resolved.push({ doc: exact, isFallback: false });
+        seen.add(row.pairId);
+        continue;
+      }
+      const other = members.find((doc) => doc.lang !== null && doc.lang !== lang);
+      if (other) {
+        resolved.push({ doc: other, isFallback: true });
+        seen.add(row.pairId);
+        continue;
+      }
+      // Language-neutral (or nothing left — cannot happen for a mapped pair).
+      const neutral = members[0];
+      if (neutral) {
+        resolved.push({ doc: neutral, isFallback: false });
+        seen.add(row.pairId);
+      }
+    }
+  }
+  return resolved;
+}
+
+/**
+ * Resolve a relative link target against *currentPath* (POSIX, relative to
+ * docs/): join, normalize, strip query/hash. Absolute URLs pass through
+ * unchanged — the caller classifies those before reaching here.
+ */
+export function resolveDocPath(currentPath: string, href: string): string {
+  if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("//")) {
+    return href;
+  }
+  const withoutSuffix = href.split("#")[0].split("?")[0];
+  if (!withoutSuffix) return currentPath; // pure "#anchor" link
+  const currentDir = path.posix.dirname(currentPath);
+  const joined = path.posix.normalize(path.posix.join(currentDir, withoutSuffix));
+  return joined.replace(/^\.\//, "");
+}
