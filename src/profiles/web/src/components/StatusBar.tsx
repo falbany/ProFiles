@@ -1,5 +1,5 @@
 import Tooltip from "./Tooltip";
-import { Activity, Command, Download, FileText, Globe, Moon, Network, RefreshCw, Settings, Sun, User } from "lucide-react";
+import { Activity, BookOpen, Command, Download, FileText, Globe, Moon, Network, RefreshCw, Settings, Sun, User } from "lucide-react";
 import type { SystemInfo } from "../api/types";
 
 type Language = "en" | "fr";
@@ -13,6 +13,8 @@ interface StatusBarProps {
   onOpenConfig: () => void;
   /** Open the command palette; renders the button only when set. */
   onOpenCommandPalette?: () => void;
+  /** Open the in-app documentation viewer (#241); renders the button only when set. */
+  onOpenDocs?: () => void;
   onReloadConfig?: () => void;
   /** Export the current results as CSV; the button renders only when set. */
   onExport?: () => void;
@@ -34,6 +36,7 @@ export function StatusBar({
   onOpenLog,
   onOpenConfig,
   onOpenCommandPalette,
+  onOpenDocs,
   onReloadConfig,
   onExport,
   exportDisabled = false,
@@ -116,6 +119,20 @@ export function StatusBar({
           >
             <Command className="h-3 w-3" />
             <span>Commands</span>
+          </button>
+          </Tooltip>
+        )}
+
+        {/* Documentation Button — in-app docs viewer (#241), renders only when set */}
+        {onOpenDocs && (
+          <Tooltip text="Documentation (Ctrl+Shift+D)" block={false}>
+          <button
+            onClick={onOpenDocs}
+            aria-keyshortcuts="Control+Shift+D"
+            className="focus-ring flex items-center gap-1 text-ink-muted hover:text-ink"
+          >
+            <BookOpen className="h-3 w-3" />
+            <span>Docs</span>
           </button>
           </Tooltip>
         )}

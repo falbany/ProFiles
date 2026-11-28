@@ -42,6 +42,7 @@ import { InitErrorPanel } from "./components/InitErrorPanel";
 import { LanModal } from "./components/LanModal";
 import { SearchBar } from "./components/SearchBar";
 import { LogViewerModal } from "./components/LogViewerModal";
+import { DocsViewerModal } from "./components/DocsViewerModal";
 import { LoadConfigModal } from "./components/LoadConfigModal";
 import type { ConfigPickerMode } from "./components/LoadConfigModal";
 import { FilePropertiesModal } from "./components/FilePropertiesModal";
@@ -130,6 +131,8 @@ export default function App() {
   const [pendingDeleteFile, setPendingDeleteFile] = useState<ScannedFileItem | null>(null);
   const [propertiesFile, setPropertiesFile] = useState<ScannedFileItem | null>(null);
   const [showLogViewer, setShowLogViewer] = useState<boolean>(false);
+  // In-app documentation viewer (#241).
+  const [showDocsViewer, setShowDocsViewer] = useState<boolean>(false);
   const [showTimerModal, setShowTimerModal] = useState<boolean>(false);
   /** LAN access modal visibility — one modal for enable and disable. */
   const [lanModalOpen, setLanModalOpen] = useState(false);
@@ -1030,6 +1033,7 @@ export default function App() {
       Boolean(pendingDeleteFile) ||
       showCommandPalette ||
       showConfigEditor ||
+      showDocsViewer ||
       lanModalOpen ||
       Boolean(argsFile),
   );
@@ -1093,6 +1097,7 @@ export default function App() {
     setShowLanModal: setLanModalOpen,
     setShowCameraScanner,
     setShowCommandPalette,
+    setShowDocsViewer,
     setBarcodeMode,
   });
   const onEscape = () => {
@@ -1100,6 +1105,7 @@ export default function App() {
     setShowLogViewer(false);
     setShowTimerModal(false);
     setShowCommandPalette(false);
+    setShowDocsViewer(false);
     resetDrop(); // hard reset lives in useDragDropConfig (WKWebView dragleave gap)
   };
   useGlobalShortcuts({
@@ -1217,6 +1223,7 @@ export default function App() {
         onToggleTheme={() => toggleTheme({ persist: true })}
         onOpenLog={() => setShowLogViewer(true)}
         onOpenCommandPalette={() => setShowCommandPalette(true)}
+        onOpenDocs={() => setShowDocsViewer(true)}
         // Repurposed (issue #95): opens the in-app YAML editor. The OS-launch
         // this button used to perform now lives in the editor's header
         // ("Open in OS"); the modal's onApplied drives handleConfigLoaded,
@@ -1333,6 +1340,13 @@ export default function App() {
               ),
             );
         }}
+      />
+
+      {/* Documentation Viewer Modal (issue #241) */}
+      <DocsViewerModal
+        isOpen={showDocsViewer}
+        language={language}
+        onClose={() => setShowDocsViewer(false)}
       />
 
       {/* Workflow Runner Modal */}

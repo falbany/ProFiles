@@ -24,7 +24,7 @@ function unescapeMessageText(text: string): string {
  * blocks (language-tagged or not). Raw HTML is never rendered (no
  * rehype-raw) and link/image URLs pass react-markdown's default sanitizer.
  */
-const markdownComponents: Components = {
+export const markdownComponents: Components = {
   h1: ({ children }) => (
     <h3 className="mt-3 mb-1.5 text-base font-bold text-ink first:mt-0">{children}</h3>
   ),

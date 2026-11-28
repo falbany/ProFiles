@@ -75,6 +75,15 @@
   --app-editor-syntax-string: #ce9178; /* Dark+ quoted & plain scalars */
   --app-editor-syntax-keyword: #569cd6; /* Dark+ directives & YAML tags */
   --app-editor-syntax-label: #4ec9b0; /* Dark+ anchors & aliases teal */
+  /* Docs-viewer surface split (issue #241, ruled decision 6): the sidebar is
+     a distinct, darker rail against the reading pane and the header glass —
+     both themes, values from the approved mockup. Dark: deep-navy rail on
+     the glass; the reading pane stays transparent (amended 2026-11-28: in
+     LIGHT the surfaces swap — white-glass sidebar, slate-tinted pane). */
+  --app-rail: rgb(2 6 23 / 0.38);
+  --app-rail-hover: var(--app-hover);
+  --app-rail-active: var(--app-elevated);
+  --app-docs-page: transparent;
   color-scheme: dark;
 }
 
@@ -164,6 +173,15 @@
   --app-editor-syntax-string: #a31515; /* Light+ quoted & plain scalars */
   --app-editor-syntax-keyword: #0000ff; /* Light+ directives & YAML tags */
   --app-editor-syntax-label: #267f99; /* Light+ anchors & aliases teal */
+  /* Docs rail — light counterparts, AMENDED 2026-11-28 (user fix: the
+     slate-tinted rail over white glass read muddy against the dark overlay,
+     so light swaps the two surfaces): the sidebar rides the panel glass and
+     the READING PANE carries the slate tint. Hover/active invert to slate
+     pills on the white rail. */
+  --app-rail: transparent;
+  --app-rail-hover: rgb(226 232 240 / 0.6);
+  --app-rail-active: #e2e8f0;
+  --app-docs-page: rgb(226 232 240 / 0.6);
   color-scheme: light;
 }
 
@@ -180,6 +198,10 @@
   --color-ink-secondary: var(--app-text-secondary);
   --color-ink-muted: var(--app-text-muted);
   --color-ink-faint: var(--app-text-faint);
+  --color-rail: var(--app-rail);
+  --color-rail-hover: var(--app-rail-hover);
+  --color-rail-active: var(--app-rail-active);
+  --color-docs-page: var(--app-docs-page);
   --color-chip-indigo-bg: var(--chip-indigo-bg);
   --color-chip-indigo-border: var(--chip-indigo-border);
   --color-chip-indigo-text: var(--chip-indigo-text);

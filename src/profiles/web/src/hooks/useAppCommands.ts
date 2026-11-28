@@ -79,6 +79,7 @@ export interface AppCommandsDeps {
   setShowLanModal: Dispatch<SetStateAction<boolean>>;
   setShowCameraScanner: Dispatch<SetStateAction<boolean>>;
   setShowCommandPalette: Dispatch<SetStateAction<boolean>>;
+  setShowDocsViewer: Dispatch<SetStateAction<boolean>>;
   setBarcodeMode: Dispatch<SetStateAction<boolean>>;
 }
 
@@ -545,6 +546,18 @@ export function useAppCommands(deps: AppCommandsDeps): Command[] {
       enabled: true,
       run: () => deps.setShowCommandPalette(true),
     },
+    {
+      // The in-app documentation viewer (#241) — joins the Ctrl+Shift modal
+      // family (L log viewer / T theme / B camera / P palette). Registered
+      // before focus.directory so Ctrl+Shift+D wins the tri-state overlap.
+      id: "view.documentation",
+      title: "Open the documentation",
+      group: "view",
+      keywords: ["docs", "help", "guides", "manual"],
+      keys: [{ key: "d", ctrl: true, shift: true }],
+      enabled: true,
+      run: () => deps.setShowDocsViewer(true),
+    },
 
     // ── Configuration ─────────────────────────────────────────────────────
     {
@@ -627,7 +640,9 @@ export function useAppCommands(deps: AppCommandsDeps): Command[] {
       id: "focus.directory",
       title: "Focus the directory field",
       group: "focus",
-      keys: [{ key: "d", ctrl: true }],
+      // shift:false — Ctrl+Shift+D belongs to view.documentation (#241);
+      // the tri-state default would leave the combination ambiguous.
+      keys: [{ key: "d", ctrl: true, shift: false }],
       enabled: true,
       run: focusField("#directory-combobox"),
     },
