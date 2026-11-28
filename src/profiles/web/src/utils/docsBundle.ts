@@ -1,0 +1,179 @@
+/**
+ * The in-app documentation bundle (issue #241) — the single source of truth
+ * for which guides ship inside the web UI and how they present.
+ *
+ * Two consumers share this module:
+ * - the Vite build (`vite.config.ts` via `docsBundlePlugin`, Task 2) reads the
+ *   repo's `docs/` tree and embeds the result as a `virtual:docs-bundle`
+ *   module;
+ * - the UI (`api/docs.ts`, components) consumes the bundle types and the view
+ *   helpers.
+ *
+ * Docs are read AS-IS (spec anti-goal): no content edits, no front matter.
+ * All metadata comes from `DOC_MANIFEST` — an explicit allow-list, so an
+ * internal or unknown doc can never leak into the bundle. Degenerate docs are
+ * skipped or titled with a build-time warning, never an error.
+ */
+
+import fs from "node:fs";
+import path from "node:path";
+
+export type DocGroup = "guides" | "advanced" | "operations";
+export type DocLang = "en" | "fr";
+
+/** Sidebar order of the groups (ruled decision 2). */
+export const DOC_GROUP_ORDER: readonly DocGroup[] = ["guides", "advanced", "operations"];
+
+export interface BundledDoc {
+  /** Path relative to `docs/`, POSIX separators (e.g. `advanced/guide-avance.fr.md`). */
+  path: string;
+  group: DocGroup;
+  /** Language-agnostic identity — the EN/FR pairing key (ruled decision on pairing). */
+  pairId: string;
+  /** Variant language; `null` = language-neutral (shown in both UI languages). */
+  lang: DocLang | null;
+  /** First level-1 heading, or filename-derived when the doc has none. */
+  title: string;
+  /** Sidebar/crumb label override (falls back to `title`). */
+  label?: string;
+  /** Raw markdown, verbatim. */
+  content: string;
+}
+
+export interface RawDocFile {
+  /** Path relative to `docs/`, POSIX separators. */
+  path: string;
+  content: string;
+}
+
+interface ManifestRow {
+  path: string;
+  group: DocGroup;
+  pairId: string;
+  /** Explicit lang override; omitted ⇒ parsed from the `.en`/`.fr` suffix (`null` if none). */
+  lang?: DocLang;
+  label?: string;
+}
+
+/**
+ * The allow-list — one row per bundled doc, in sidebar order. A doc absent
+ * from this table is skipped with a build warning; adding a guide means
+ * adding a row here (the completeness test in `docsBundle.test.ts` enforces
+ * disk ↔ manifest agreement both ways).
+ */
+export const DOC_MANIFEST: readonly ManifestRow[] = [
+  { path: "README.md", group: "guides", pairId: "docs-home", lang: null, label: "Documentation home" },
+  { path: "installation-guide.en.md", group: "guides", pairId: "installation-guide" },
+  { path: "installation-guide.fr.md", group: "guides", pairId: "installation-guide" },
+  { path: "configuration-profile.en.md", group: "guides", pairId: "configuration-profile" },
+  { path: "configuration-profile.fr.md", group: "guides", pairId: "configuration-profile" },
+  { path: "configuration-matching-guide.fr.md", group: "guides", pairId: "configuration-matching-guide", lang: "fr" },
+  { path: "hooks-guide.en.md", group: "guides", pairId: "hooks-guide" },
+  { path: "hooks-guide.fr.md", group: "guides", pairId: "hooks-guide" },
+  { path: "columns-guide.en.md", group: "guides", pairId: "columns-guide" },
+  { path: "columns-guide.fr.md", group: "guides", pairId: "columns-guide" },
+  { path: "barcode-scanner.en.md", group: "guides", pairId: "barcode-scanner" },
+  { path: "barcode-scanner.fr.md", group: "guides", pairId: "barcode-scanner" },
+  { path: "network-server-guide.en.md", group: "guides", pairId: "network-server-guide" },
+  { path: "network-server-guide.fr.md", group: "guides", pairId: "network-server-guide" },
+  { path: "advanced/advanced-guide.en.md", group: "advanced", pairId: "advanced-guide" },
+  { path: "advanced/guide-avance.fr.md", group: "advanced", pairId: "advanced-guide" },
+  { path: "operations/log-format.md", group: "operations", pairId: "log-format", lang: null },
+  { path: "performance-metrics-guide.md", group: "operations", pairId: "performance-metrics-guide", lang: null },
+  { path: "column-library.md", group: "operations", pairId: "column-library", lang: "fr" },
+];
+
+/** Internal trees never shipped in the bundle (ruled decision 7). */
+const EXCLUDED_DIRS = new Set(["superpowers", "design"]);
+
+const WARNING_PREFIX = "docs bundle: ";
+
+/** Parse the `.en`/`.fr` filename suffix; `null` for language-neutral names. */
+function parseLangSuffix(docPath: string): DocLang | null {
+  const match = /\.(en|fr)\.md$/.exec(docPath);
+  return match ? (match[1] as DocLang) : null;
+}
+
+/**
+ * Filename-derived title fallback ("operations/log-format.md" → "Log
+ * format"): strip the extension, split on separators, capitalize the first
+ * word. Warned at build time so real titles eventually replace it.
+ */
+function deriveTitle(docPath: string): string {
+  const base = path.posix.basename(docPath).replace(/\.md$/, "").replace(/[-_]+/g, " ").trim();
+  if (!base) return docPath;
+  return base.charAt(0).toUpperCase() + base.slice(1);
+}
+
+/** The first level-1 heading's text, or `null` when the doc has none. */
+function extractH1(content: string): string | null {
+  const match = /^#\s+(.+)$/m.exec(content);
+  return match ? match[1].trim() : null;
+}
+
+/**
+ * Build the bundle from raw doc files. Only allow-listed paths ship; a
+ * 0-byte doc is skipped with a warning (a blank pane helps no one); a doc
+ * without a level-1 heading is bundled with a filename-derived title. Docs
+ * come out in manifest order regardless of input order.
+ */
+export function buildDocsBundle(files: RawDocFile[]): { docs: BundledDoc[]; warnings: string[] } {
+  const warnings: string[] = [];
+  const byPath = new Map(files.map((file) => [file.path, file.content]));
+
+  for (const file of files) {
+    if (!DOC_MANIFEST.some((row) => row.path === file.path)) {
+      warnings.push(`${WARNING_PREFIX}${file.path} is not in the allow-list — skipping`);
+    }
+  }
+
+  const docs: BundledDoc[] = [];
+  for (const row of DOC_MANIFEST) {
+    const content = byPath.get(row.path);
+    if (content === undefined) continue; // not on disk in this input set
+    if (content.length === 0) {
+      warnings.push(`${WARNING_PREFIX}${row.path} is empty — skipping`);
+      continue;
+    }
+    const h1 = extractH1(content);
+    if (!h1) {
+      warnings.push(`${WARNING_PREFIX}${row.path} has no level-1 heading — title derived from the filename`);
+    }
+    docs.push({
+      path: row.path,
+      group: row.group,
+      pairId: row.pairId,
+      lang: row.lang ?? parseLangSuffix(row.path),
+      title: h1 ?? deriveTitle(row.path),
+      ...(row.label ? { label: row.label } : {}),
+      content,
+    });
+  }
+  return { docs, warnings };
+}
+
+/**
+ * Read the repo's `docs/` tree: every `*.md` file as `{ path, content }`
+ * with POSIX relative paths, sorted for determinism. `superpowers/` and
+ * `design/` never leak (ruled decision 7).
+ */
+export function readDocsTree(docsRoot: string): RawDocFile[] {
+  const files: RawDocFile[] = [];
+
+  const walk = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+      const abs = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (EXCLUDED_DIRS.has(entry.name)) continue;
+        walk(abs);
+      } else if (entry.isFile() && entry.name.endsWith(".md")) {
+        const rel = path.relative(docsRoot, abs).split(path.sep).join("/");
+        files.push({ path: rel, content: fs.readFileSync(abs, "utf-8") });
+      }
+    }
+  };
+  walk(docsRoot);
+  // Deterministic contract: lexicographic path order (default string sort —
+  // a per-directory localeCompare walk interleaves cases like README.md).
+  return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+}
