@@ -136,3 +136,17 @@ describe("DocsViewerModal", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("DocsViewerModal reading pane scroll (final review fix)", () => {
+  it("opens a switched document at the top of the reading pane", async () => {
+    mockLoadDocs.mockResolvedValue(FIXTURE_DOCS);
+    renderModal();
+    const dialog = await screen.findByRole("dialog");
+    const sidebar = within(within(dialog).getByLabelText("Documentation contents"));
+    await userEvent.click(sidebar.getByRole("button", { name: /Hooks Guide/ }));
+    const pane = within(dialog).getByTestId("docs-pane");
+    pane.scrollTop = 500; // read halfway down (jsdom: direct property)
+    await userEvent.click(sidebar.getByRole("button", { name: /Performance Metrics/ }));
+    await waitFor(() => expect(pane.scrollTop).toBe(0));
+  });
+});

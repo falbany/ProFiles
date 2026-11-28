@@ -132,6 +132,13 @@ export function DocsViewerModal({ isOpen, language, onClose }: DocsViewerModalPr
     );
   }, [docs, currentPath]);
 
+  // A switched document starts at the top: the scroll container persists
+  // across renders, so its offset must be reset explicitly.
+  const paneRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (paneRef.current) paneRef.current.scrollTop = 0;
+  }, [currentDoc?.path]);
+
   if (!isOpen) return null;
 
   const searching = query.trim().length > 0;
@@ -313,9 +320,13 @@ export function DocsViewerModal({ isOpen, language, onClose }: DocsViewerModalPr
           </nav>
 
           {/* Reading pane */}
-          <div className="min-w-0 flex-1 overflow-y-auto px-6 py-6 sm:px-9">
+          <div
+            ref={paneRef}
+            data-testid="docs-pane"
+            className="min-w-0 flex-1 overflow-y-auto px-6 py-6 sm:px-9"
+          >
             {currentDoc && (
-              <article className="max-w-[72ch]">
+              <article key={currentDoc.path} className="max-w-[72ch]">
                 <DocsMarkdown
                   text={currentDoc.content}
                   currentPath={currentDoc.path}

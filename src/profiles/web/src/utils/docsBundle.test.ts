@@ -354,3 +354,26 @@ describe("docsBundle client safety", () => {
     expect(source).not.toMatch(/from "node:/);
   });
 });
+
+describe("resolveDocPath climb-outs (final review fix)", () => {
+  it("preserves climb-outs above the docs root for the GitHub fallback", () => {
+    // Live links: docs/README.md:190 and network-server-guide:410 target the
+    // PROJECT README above docs/ — they must NOT clamp to docs/README.md
+    // (docs-home), or the viewer navigates to the wrong document.
+    expect(resolveDocPath("README.md", "../README.md")).toBe("../README.md");
+    expect(resolveDocPath("network-server-guide.en.md", "../../README.md")).toBe(
+      "../../README.md",
+    );
+  });
+
+  it("keeps within-docs ../ links resolving normally", () => {
+    expect(resolveDocPath("advanced/advanced-guide.en.md", "../README.md")).toBe("README.md");
+    expect(resolveDocPath("operations/log-format.md", "../performance-metrics-guide.md")).toBe(
+      "performance-metrics-guide.md",
+    );
+  });
+
+  it("returns a fully-escaped path when every segment climbs out", () => {
+    expect(resolveDocPath("README.md", "../..")).toBe("../..");
+  });
+});

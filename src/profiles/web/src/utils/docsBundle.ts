@@ -234,15 +234,23 @@ export function resolveDocPath(currentPath: string, href: string): string {
   // POSIX normalize as a pure string pass — no Node builtins here: this runs
   // in the browser (the reading pane resolves relative links).
   const stack: string[] = [];
+  let overshoot = 0;
   for (const part of joined.split("/")) {
     if (part === "" || part === ".") continue;
     if (part === "..") {
-      stack.pop(); // climbing above docs/ resolves at the root (GitHub fallback)
+      // A `..` popping an empty stack climbs ABOVE docs/ — keep it. Clamping
+      // here silently redirected project-root links (../README.md) onto
+      // bundled documents; overshoot makes DocsMarkdown's GitHub-blob
+      // fallback engage instead, as the spec's call 6/12 describe.
+      if (stack.length) stack.pop();
+      else overshoot += 1;
       continue;
     }
     stack.push(part);
   }
-  return stack.join("/") || ".";
+  const rel = stack.join("/");
+  if (overshoot) return [...Array(overshoot).fill(".."), ...stack].join("/");
+  return rel || ".";
 }
 
 // ── Search (ruled decision 3: title matches first, then full-text) ──
