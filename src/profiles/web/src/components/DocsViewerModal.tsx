@@ -319,11 +319,12 @@ export function DocsViewerModal({ isOpen, language, onClose }: DocsViewerModalPr
             )}
           </nav>
 
-          {/* Reading pane */}
+          {/* Reading pane — carries the surface tint in light (amended
+              decision 6: light swaps rail/pane backgrounds) */}
           <div
             ref={paneRef}
             data-testid="docs-pane"
-            className="min-w-0 flex-1 overflow-y-auto px-6 py-6 sm:px-9"
+            className="min-w-0 flex-1 overflow-y-auto bg-docs-page px-6 py-6 sm:px-9"
           >
             {currentDoc && (
               <article key={currentDoc.path} className="max-w-[72ch]">
