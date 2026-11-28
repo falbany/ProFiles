@@ -5,7 +5,7 @@ import { VitePWA } from "vite-plugin-pwa";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { docsBundlePlugin } from "./src/utils/docsBundle";
+import { docsBundlePlugin } from "./src/utils/docsBundleNode";
 
 // The app version lives only in [project].version of the repo-root
 // pyproject.toml; it is injected at build time as __APP_VERSION__ so the

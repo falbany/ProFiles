@@ -5,13 +5,13 @@ import {
   buildDocsBundle,
   DOC_MANIFEST,
   groupLabel,
-  readDocsTree,
   resolveDocPath,
   resolveDocs,
   searchDocs,
   type BundledDoc,
   type RawDocFile,
 } from "./docsBundle";
+import { readDocsTree } from "./docsBundleNode";
 
 /** The repo's docs/ tree, from the web cwd (`npm test` runs in src/profiles/web). */
 const REAL_DOCS_ROOT = path.resolve(process.cwd(), "../../../docs");
@@ -338,5 +338,19 @@ describe("searchDocs", () => {
     // Among full-text hits, more matching lines rank first (docB has two).
     const fulltext = searchDocs(docs, "needle").filter((h) => h.kind === "fulltext");
     expect(fulltext[0].doc.path).toBe("performance-metrics-guide.md");
+  });
+});
+
+// ── Client-safety contract (found by the live check) ─────────────────────
+// The bundle helpers run in the browser (the reading pane resolves relative
+// links), so the pure module must not import Node builtins — Vite stubs
+// `node:path` to undefined there and `path.posix.dirname` crashes at runtime.
+
+import { readFileSync } from "node:fs";
+
+describe("docsBundle client safety", () => {
+  it("imports no Node builtins in the pure module", () => {
+    const source = readFileSync(new URL("./docsBundle.ts", import.meta.url), "utf-8");
+    expect(source).not.toMatch(/from "node:/);
   });
 });

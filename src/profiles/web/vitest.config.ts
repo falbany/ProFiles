@@ -1,6 +1,6 @@
 import { defineConfig } from "vitest/config";
 import { fileURLToPath } from "node:url";
-import { docsBundlePlugin } from "./src/utils/docsBundle";
+import { docsBundlePlugin } from "./src/utils/docsBundleNode";
 
 export default defineConfig({
   esbuild: {

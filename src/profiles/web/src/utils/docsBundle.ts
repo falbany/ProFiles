@@ -15,10 +15,6 @@
  * skipped or titled with a build-time warning, never an error.
  */
 
-import fs from "node:fs";
-import path from "node:path";
-import type { Plugin } from "vite";
-
 export type DocGroup = "guides" | "advanced" | "operations";
 export type DocLang = "en" | "fr";
 
@@ -87,9 +83,6 @@ export const DOC_MANIFEST: readonly ManifestRow[] = [
   { path: "column-library.md", group: "operations", pairId: "column-library", lang: "fr" },
 ];
 
-/** Internal trees never shipped in the bundle (ruled decision 7). */
-const EXCLUDED_DIRS = new Set(["superpowers", "design"]);
-
 const WARNING_PREFIX = "docs bundle: ";
 
 /** Parse the `.en`/`.fr` filename suffix; `null` for language-neutral names. */
@@ -104,7 +97,7 @@ function parseLangSuffix(docPath: string): DocLang | null {
  * word. Warned at build time so real titles eventually replace it.
  */
 function deriveTitle(docPath: string): string {
-  const base = path.posix.basename(docPath).replace(/\.md$/, "").replace(/[-_]+/g, " ").trim();
+  const base = (docPath.split("/").pop() ?? docPath).replace(/\.md$/, "").replace(/[-_]+/g, " ").trim();
   if (!base) return docPath;
   return base.charAt(0).toUpperCase() + base.slice(1);
 }
@@ -154,65 +147,6 @@ export function buildDocsBundle(files: RawDocFile[]): { docs: BundledDoc[]; warn
     });
   }
   return { docs, warnings };
-}
-
-/**
- * Read the repo's `docs/` tree: every `*.md` file as `{ path, content }`
- * with POSIX relative paths, sorted for determinism. `superpowers/` and
- * `design/` never leak (ruled decision 7).
- */
-export function readDocsTree(docsRoot: string): RawDocFile[] {
-  const files: RawDocFile[] = [];
-
-  const walk = (dir: string): void => {
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      const abs = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (EXCLUDED_DIRS.has(entry.name)) continue;
-        walk(abs);
-      } else if (entry.isFile() && entry.name.endsWith(".md")) {
-        const rel = path.relative(docsRoot, abs).split(path.sep).join("/");
-        files.push({ path: rel, content: fs.readFileSync(abs, "utf-8") });
-      }
-    }
-  };
-  walk(docsRoot);
-  // Deterministic contract: lexicographic path order (default string sort —
-  // a per-directory localeCompare walk interleaves cases like README.md).
-  return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-}
-
-const VIRTUAL_DOCS_ID = "virtual:docs-bundle";
-const RESOLVED_VIRTUAL_DOCS_ID = `\0${VIRTUAL_DOCS_ID}`;
-
-/**
- * The Vite plugin behind `virtual:docs-bundle` (pattern precedent: this
- * config already reads the repo-root pyproject.toml at build time). The
- * `docsRoot` comes from the caller — this module also runs under vitest's
- * ESM pipeline, where `__dirname` does not exist.
- *
- * `load` embeds the bundle as a JSON array literal (`export default [...]`
- * — JSON is a valid JS expression, so the default export IS the array, no
- * parse step), and warns for degenerate docs at build time. Lazy consumer
- * import keeps the bundle out of the startup chunk; vite-plugin-pwa's
- * precache then covers it, so the PWA gains offline docs for free.
- */
-export function docsBundlePlugin(options: { docsRoot: string }): Plugin {
-  return {
-    name: "profiles-docs-bundle",
-    resolveId(id) {
-      if (id === VIRTUAL_DOCS_ID) return RESOLVED_VIRTUAL_DOCS_ID;
-      return null;
-    },
-    load(id) {
-      if (id !== RESOLVED_VIRTUAL_DOCS_ID) return null;
-      const { docs, warnings } = buildDocsBundle(readDocsTree(options.docsRoot));
-      for (const warning of warnings) {
-        console.warn(warning);
-      }
-      return `export default ${JSON.stringify(docs)}`;
-    },
-  };
 }
 
 // ── View helpers (consumed by the DocsViewerModal, Tasks 5–7 of the plan) ──
@@ -293,9 +227,22 @@ export function resolveDocPath(currentPath: string, href: string): string {
   }
   const withoutSuffix = href.split("#")[0].split("?")[0];
   if (!withoutSuffix) return currentPath; // pure "#anchor" link
-  const currentDir = path.posix.dirname(currentPath);
-  const joined = path.posix.normalize(path.posix.join(currentDir, withoutSuffix));
-  return joined.replace(/^\.\//, "");
+  const currentDir = currentPath.lastIndexOf("/") === -1
+    ? "."
+    : currentPath.slice(0, currentPath.lastIndexOf("/"));
+  const joined = currentDir === "." ? withoutSuffix : `${currentDir}/${withoutSuffix}`;
+  // POSIX normalize as a pure string pass — no Node builtins here: this runs
+  // in the browser (the reading pane resolves relative links).
+  const stack: string[] = [];
+  for (const part of joined.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") {
+      stack.pop(); // climbing above docs/ resolves at the root (GitHub fallback)
+      continue;
+    }
+    stack.push(part);
+  }
+  return stack.join("/") || ".";
 }
 
 // ── Search (ruled decision 3: title matches first, then full-text) ──

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import path from "node:path";
 
-import { docsBundlePlugin, type RawDocFile } from "../utils/docsBundle";
+import { docsBundlePlugin } from "../utils/docsBundleNode";
+import type { RawDocFile } from "../utils/docsBundle";
 import { loadDocs } from "./docs";
 
 /** The repo's docs/ tree, from the web cwd (`npm test` runs in src/profiles/web). */
