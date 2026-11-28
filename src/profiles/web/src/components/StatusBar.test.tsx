@@ -80,3 +80,20 @@ describe("StatusBar command palette button", () => {
     expect(screen.queryByRole("button", { name: /commands/i })).toBeNull();
   });
 });
+
+describe("StatusBar documentation button", () => {
+  it("forwards the click and advertises the shortcut", async () => {
+    const onOpenDocs = vi.fn();
+    render(<StatusBar {...baseProps()} onOpenDocs={onOpenDocs} />);
+
+    const button = screen.getByRole("button", { name: /docs/i });
+    expect(button).toHaveAttribute("aria-keyshortcuts", "Control+Shift+D");
+    await userEvent.click(button);
+    expect(onOpenDocs).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders no button without a handler", () => {
+    render(<StatusBar {...baseProps()} />);
+    expect(screen.queryByRole("button", { name: /docs/i })).toBeNull();
+  });
+});

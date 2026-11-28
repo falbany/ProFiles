@@ -73,6 +73,7 @@ function makeDeps(overrides: Partial<AppCommandsDeps> = {}): AppCommandsDeps {
     setShowLanModal: vi.fn(),
     setShowCameraScanner: vi.fn(),
     setShowCommandPalette: vi.fn(),
+    setShowDocsViewer: vi.fn(),
     setBarcodeMode: vi.fn(),
     ...overrides,
   };
@@ -168,6 +169,7 @@ describe("useAppCommands — catalog guarantees", () => {
       "view.logViewer",
       "view.theme",
       "view.commandPalette",
+      "view.documentation",
       "config.reload",
       "config.editor",
       "tools.barcodeMode",
@@ -663,4 +665,25 @@ describe("useAppCommands — filter preset commands", () => {
       expect(document.activeElement).toBe(document.getElementById("filter-combobox"));
     });
   }
+});
+
+describe("useAppCommands — documentation (#241)", () => {
+  it("opens the documentation via Ctrl+Shift+D, ahead of focus.directory", () => {
+    const { deps, press } = mount();
+    const pressed = press("d", { ctrlKey: true, shiftKey: true });
+    // Registry order settles the tri-state overlap with focus.directory (Ctrl+D):
+    // the View-group docs command wins when Shift is present.
+    expect(pressed?.id).toBe("view.documentation");
+    expect(deps.setShowDocsViewer).toHaveBeenCalledWith(true);
+  });
+
+  it("lists the documentation command in the palette with its binding", () => {
+    const { commands, byId } = mount();
+    const command = byId("view.documentation");
+    expect(command.group).toBe("view");
+    expect(command.title).toBe("Open the documentation");
+    expect(command.keys).toEqual([{ key: "d", ctrl: true, shift: true }]);
+    // Palette-visible (no palette:false override) — it IS the shortcuts sheet entry.
+    expect(commands.find((c) => c.id === "view.documentation")).toBe(command);
+  });
 });

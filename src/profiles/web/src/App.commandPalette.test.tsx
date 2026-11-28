@@ -37,6 +37,10 @@ vi.mock("./api/client", async (importOriginal) => ({
   revealFile: vi.fn(),
 }));
 
+vi.mock("./api/docs", () => ({
+  loadDocs: vi.fn(async () => []),
+}));
+
 vi.mock("./components/CameraBarcodeModal", () => ({
   CameraBarcodeModal: ({ isOpen }: { isOpen: boolean }) => (isOpen ? <div>camera</div> : null),
 }));
@@ -267,5 +271,31 @@ describe("App command palette", () => {
     await userEvent.keyboard("{Escape}");
     fireEvent.keyDown(window, { key: "/", ctrlKey: true });
     expect(await screen.findByRole("dialog", { name: "Command palette" })).toBeInTheDocument();
+  });
+});
+
+describe("App — documentation viewer entry (#241)", () => {
+  it("opens via Ctrl+Shift+D and closes on Escape", async () => {
+    await launchWith(["a.txt"]);
+    fireEvent.keyDown(window, { key: "d", ctrlKey: true, shiftKey: true });
+    const dialog = await screen.findByRole("dialog", { name: "Documentation" });
+    expect(dialog).toBeInTheDocument();
+
+    // Global shortcuts stay inert while a modal is open (anyModalOpen covers
+    // the docs viewer): the plain "p" single-key shortcut must not open the
+    // palette behind it.
+    fireEvent.keyDown(window, { key: "p" });
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "Command palette" })).toBeNull();
+    });
+
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Documentation" })).toBeNull());
+  });
+
+  it("opens from the status bar docs button", async () => {
+    await launchWith(["a.txt"]);
+    await userEvent.click(screen.getByRole("button", { name: /docs/i }));
+    expect(await screen.findByRole("dialog", { name: "Documentation" })).toBeInTheDocument();
   });
 });
