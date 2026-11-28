@@ -8,6 +8,8 @@ import {
   readDocsTree,
   resolveDocPath,
   resolveDocs,
+  searchDocs,
+  type BundledDoc,
   type RawDocFile,
 } from "./docsBundle";
 
@@ -246,5 +248,95 @@ describe("resolveDocPath", () => {
     expect(resolveDocPath("hooks-guide.en.md", "https://github.com/falbany")).toBe(
       "https://github.com/falbany",
     );
+  });
+});
+
+// ── searchDocs (Task 4) ──────────────────────────────────────────────────
+
+
+
+/** A minimal BundledDoc fixture. */
+function fixtureDoc(path: string, title: string, content: string, lang: "en" | "fr" | null = null): BundledDoc {
+  const group = path.startsWith("operations/") ? "operations" : path.startsWith("advanced/") ? "advanced" : "guides";
+  return { path, group, pairId: path.replace(/\.md$/, ""), lang, title, content };
+}
+
+describe("searchDocs", () => {
+  const realDocs = () => buildDocsBundle(readDocsTree(REAL_DOCS_ROOT)).docs;
+
+  it("ranks a title match above full-text hits", () => {
+    // Synthetic titles — the real docs tree's H1s change with content edits;
+    // the ORDERING (title hit before full-text hit) is the contract here.
+    const docs = [
+      fixtureDoc("operations/log-format.md", "Alpha", "hooks everywhere\nhooks again\nhooks third"),
+      fixtureDoc("performance-metrics-guide.md", "Hooks Guide", "no term in body"),
+    ];
+    const hits = searchDocs(docs, "hooks");
+    expect(hits[0].kind).toBe("title");
+    expect(hits[0].doc.path).toBe("performance-metrics-guide.md");
+  });
+
+  it("extracts a one-line snippet containing the terms", () => {
+    const hits = searchDocs(realDocs(), "if:");
+    const hooks = hits.find((h) => h.doc.path === "hooks-guide.en.md" && h.kind === "fulltext")!;
+    expect(hooks.snippet).toContain("if:");
+    expect(hooks.snippet).not.toContain("\n");
+    expect(hooks.snippet!.length).toBeLessThanOrEqual(120);
+  });
+
+  it("ranks docs with more matching lines higher", () => {
+    const docs = [
+      fixtureDoc("operations/log-format.md", "Alpha", "one line\nneedle here\nother"),
+      fixtureDoc("performance-metrics-guide.md", "Beta", "needle\nneedle\nneedle"),
+    ];
+    const hits = searchDocs(docs, "needle").filter((h) => h.kind === "fulltext");
+    expect(hits).toHaveLength(2);
+    expect(hits[0].doc.path).toBe("performance-metrics-guide.md");
+    expect(hits[0].score).toBe(3);
+  });
+
+  it("requires every term to match the line", () => {
+    const docs = [fixtureDoc("operations/log-format.md", "Alpha", "hooks are great\nno conditions here")];
+    const hits = searchDocs(docs, "hook if:");
+    expect(hits.filter((h) => h.kind === "fulltext")).toHaveLength(0);
+  });
+
+  it("treats the query literally — regex metacharacters never throw", () => {
+    expect(() => searchDocs(realDocs(), ".*?(")).not.toThrow();
+    // Any hits come from literal containment only (column-library.md really
+    // contains the sequence), never regex interpretation.
+    for (const hit of searchDocs(realDocs(), ".*?(")) {
+      expect(hit.doc.content.includes(".*?(")).toBe(true);
+    }
+    expect(searchDocs(realDocs(), "zzqq yyxx")).toHaveLength(0);
+  });
+
+  it("caps the snippet length", () => {
+    const long = "needle " + "x".repeat(300);
+    const docs = [fixtureDoc("operations/log-format.md", "Alpha", long)];
+    const hits = searchDocs(docs, "needle");
+    expect(hits[0].snippet!.length).toBeLessThanOrEqual(120);
+  });
+
+  it("returns nothing for an empty query", () => {
+    expect(searchDocs(realDocs(), "   ")).toHaveLength(0);
+  });
+
+  it("searches both language variants", () => {
+    const hits = searchDocs(realDocs(), "si debug");
+    expect(hits.some((h) => h.doc.path === "hooks-guide.fr.md")).toBe(true);
+  });
+
+  it("orders title hits before full-text hits", () => {
+    const docs = [
+      fixtureDoc("operations/log-format.md", "Unrelated", "needle appears once"),
+      fixtureDoc("performance-metrics-guide.md", "Needle", "needle again\nneedle once more"),
+    ];
+    const kinds = searchDocs(docs, "needle").map((h) => h.kind);
+    // "Needle" is both a title hit and a full-text hit; docA is full-text only.
+    expect(kinds).toEqual(["title", "fulltext", "fulltext"]);
+    // Among full-text hits, more matching lines rank first (docB has two).
+    const fulltext = searchDocs(docs, "needle").filter((h) => h.kind === "fulltext");
+    expect(fulltext[0].doc.path).toBe("performance-metrics-guide.md");
   });
 });

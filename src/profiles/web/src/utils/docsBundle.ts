@@ -297,3 +297,75 @@ export function resolveDocPath(currentPath: string, href: string): string {
   const joined = path.posix.normalize(path.posix.join(currentDir, withoutSuffix));
   return joined.replace(/^\.\//, "");
 }
+
+// ── Search (ruled decision 3: title matches first, then full-text) ──
+
+import { fuzzyScore } from "./commands";
+
+export interface DocHit {
+  doc: BundledDoc;
+  kind: "title" | "fulltext";
+  /** First matching line, whitespace-collapsed and capped (full-text hits only). */
+  snippet: string | null;
+  /** Ranking score: fuzzyScore result for titles, matching-line count for full-text. */
+  score: number;
+}
+
+const SNIPPET_MAX = 120;
+
+/** Collapse a raw markdown line to a single spaced one-liner, capped. */
+function toSnippet(rawLine: string): string {
+  const line = rawLine.replace(/\s+/g, " ").trim();
+  if (line.length <= SNIPPET_MAX) return line;
+  return `${line.slice(0, SNIPPET_MAX - 1)}…`;
+}
+
+/**
+ * Search the bundle for *query*. Title hits first (the palette's own
+ * fuzzy ranking over the doc's title and label), then full-text hits: a
+ * line matches when every whitespace-separated term occurs as a
+ * case-insensitive SUBSTRING — user input is matched literally, never as a
+ * regexp. Both language variants are searched (call 5): the FR-only and
+ * language-neutral content stays reachable from either UI language.
+ */
+export function searchDocs(docs: BundledDoc[], query: string): DocHit[] {
+  const trimmed = query.trim();
+  if (!trimmed) return [];
+  const terms = trimmed.toLowerCase().split(/\s+/).filter(Boolean);
+  const orderOf = (doc: BundledDoc): number => {
+    const index = DOC_MANIFEST.findIndex((row) => row.path === doc.path);
+    return index === -1 ? DOC_MANIFEST.length : index;
+  };
+
+  const titleHits: DocHit[] = [];
+  const fullHits: DocHit[] = [];
+
+  for (const doc of docs) {
+    const titleScore = Math.max(
+      fuzzyScore(doc.label ?? "", trimmed) ?? Number.NEGATIVE_INFINITY,
+      fuzzyScore(doc.title, trimmed) ?? Number.NEGATIVE_INFINITY,
+    );
+    if (titleScore > Number.NEGATIVE_INFINITY) {
+      titleHits.push({ doc, kind: "title", snippet: null, score: titleScore });
+    }
+
+    let matchCount = 0;
+    let snippet: string | null = null;
+    for (const rawLine of doc.content.split("\n")) {
+      const line = rawLine.toLowerCase();
+      if (terms.every((term) => line.includes(term))) {
+        matchCount += 1;
+        if (!snippet) snippet = toSnippet(rawLine);
+      }
+    }
+    if (matchCount > 0) {
+      fullHits.push({ doc, kind: "fulltext", snippet, score: matchCount });
+    }
+  }
+
+  const byRank = (a: DocHit, b: DocHit): number =>
+    b.score - a.score || orderOf(a.doc) - orderOf(b.doc);
+  titleHits.sort(byRank);
+  fullHits.sort(byRank);
+  return [...titleHits, ...fullHits];
+}
