@@ -182,7 +182,6 @@ class MachineConfiguration:
         search_exclude_files: Per-config file exclusion patterns (case-insensitive
             glob/wildcard). Appended to ``defaults.search_exclude_files``.
         max_search_depth: Maximum depth for recursive directory scanning.
-        recursive_search: Whether to scan subdirectories recursively.
         search_exclude_dirs: Per-config directory exclusion patterns
             (case-insensitive glob/wildcard). Order-merged with the global
             ``AppConfig.search_exclude_dirs`` (first-seen order, duplicates
@@ -196,7 +195,6 @@ class MachineConfiguration:
     row_colors: tuple[tuple[str, str], ...] = ()
     search_exclude_files: tuple[str, ...] = ()
     max_search_depth: int | None = None
-    recursive_search: bool | None = None
     search_exclude_dirs: tuple[str, ...] = ()
     name: str | None = None
 
@@ -231,7 +229,6 @@ class AppConfig:
         gui_auto_launch: Whether the GUI auto-launches on start.
         close_after_execute: Whether to close after launching a program.
         search_dir: Default search directory for test programs.
-        recursive_search: Whether to search subdirectories recursively.
         column_names: Column header names for file listings.
         column_widths: Column widths corresponding to column_names.
         extensions: Available file extension filter options.
@@ -270,7 +267,6 @@ class AppConfig:
     gui_auto_launch: bool = True
     close_after_execute: bool = False
     search_dir: str = ""
-    recursive_search: bool = False
     theme: str = "auto"
     language: str = "en"
     column_names: tuple[str, ...] = ()  # Built from [COLUMN_*] sections

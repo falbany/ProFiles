@@ -602,7 +602,7 @@ class TestScanPipelineSharedOrchestration:
         assert legacy_set == dynamic_set
 
     def test_max_search_depth_and_machine_config_overrides(self, tmp_path: Path) -> None:
-        """Verify max_search_depth, recursive_search, and search_exclude_dirs override AppConfig."""
+        """Verify max_search_depth and search_exclude_dirs override AppConfig."""
         sub = tmp_path / "level1" / "level2" / "level3"
         sub.mkdir(parents=True)
         (sub / "deep.mttl").write_text("deep")
@@ -614,7 +614,6 @@ class TestScanPipelineSharedOrchestration:
                 MachineConfiguration(
                     scan=(str(tmp_path),),
                     max_search_depth=5,
-                    recursive_search=True,
                 )
             ],
         )
@@ -626,19 +625,17 @@ class TestScanPipelineSharedOrchestration:
     def test_recursive_override_beats_machine_entry_and_param(self, tmp_path: Path) -> None:
         """recursive_override wins over both the machine entry and the param.
 
-        Precedence: recursive_override > machine-entry recursive_search >
-        the ``recursive`` argument.
+        Precedence: recursive_override (explicit intent) > the
+        ``recursive`` argument.
         """
         (tmp_path / "top.mttl").write_text("top")
         sub = tmp_path / "level1"
         sub.mkdir()
         (sub / "deep.mttl").write_text("deep")
 
-        config = AppConfig(
-            configurations=[MachineConfiguration(scan=(str(tmp_path),), recursive_search=True)]
-        )
+        config = AppConfig(configurations=[MachineConfiguration(scan=(str(tmp_path),))])
 
-        # Override False beats the entry's recursive_search=True: flat scan.
+        # Override False beats the recursive=True param: flat scan.
         flat = scan_and_process(
             str(tmp_path),
             extension=".mttl",
@@ -658,30 +655,6 @@ class TestScanPipelineSharedOrchestration:
         )
         assert sorted(r.filename for r in deep) == ["level1/deep.mttl", "top.mttl"]
 
-    def test_machine_entry_recursive_search_beats_param_without_override(
-        self, tmp_path: Path
-    ) -> None:
-        """Without an override, a matching entry's recursive_search wins."""
-        (tmp_path / "top.mttl").write_text("top")
-        sub = tmp_path / "level1"
-        sub.mkdir()
-        (sub / "deep.mttl").write_text("deep")
-
-        config = AppConfig(
-            configurations=[MachineConfiguration(scan=(str(tmp_path),), recursive_search=False)]
-        )
-
-        # Entry says flat; the recursive=True param loses.
-        flat = scan_and_process(str(tmp_path), extension=".mttl", recursive=True, config=config)
-        assert [r.filename for r in flat] == ["top.mttl"]
-
-        # With no entry knob the param rules again (override None defers).
-        config_on = AppConfig(
-            configurations=[MachineConfiguration(scan=(str(tmp_path),), recursive_search=None)]
-        )
-        deep = scan_and_process(str(tmp_path), extension=".mttl", recursive=True, config=config_on)
-        assert sorted(r.filename for r in deep) == ["level1/deep.mttl", "top.mttl"]
-
     def test_dynamic_scan_honors_recursive_override(self, tmp_path: Path) -> None:
         """The dynamic (web) scan path threads the override the same way."""
         (tmp_path / "top.mttl").write_text("top")
@@ -689,9 +662,7 @@ class TestScanPipelineSharedOrchestration:
         sub.mkdir()
         (sub / "deep.mttl").write_text("deep")
 
-        config = AppConfig(
-            configurations=[MachineConfiguration(scan=(str(tmp_path),), recursive_search=True)]
-        )
+        config = AppConfig(configurations=[MachineConfiguration(scan=(str(tmp_path),))])
 
         flat = scan_and_process_dynamic(
             str(tmp_path),

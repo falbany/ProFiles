@@ -20,9 +20,9 @@ describe("barcodeShouldScan", () => {
       because: "ext presence triggers a rescan",
     },
     {
-      values: { recursive: false },
+      values: { depth: 1 },
       expected: true,
-      because: "recursive presence (not truthiness) triggers a rescan",
+      because: "depth presence (not value) triggers a rescan",
     },
     {
       values: { dir: "C:/d" },

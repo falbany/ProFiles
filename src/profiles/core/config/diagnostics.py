@@ -63,26 +63,6 @@ def collect_config_issues(text: str) -> list[dict[str, str]]:
     except Exception as exc:  # noqa: BLE001
         issues.append({"severity": "error", "message": f"schema validation error: {exc}"})
 
-    defaults = raw.get("defaults")
-    if isinstance(defaults, dict) and "recursive_search" in defaults:
-        issues.append(
-            {
-                "severity": "warning",
-                "message": "defaults: recursive_search is deprecated — use max_search_depth",
-            }
-        )
-    configs = raw.get("configs")
-    if isinstance(configs, dict):
-        for name, entry in configs.items():
-            if isinstance(entry, dict) and "recursive_search" in entry:
-                issues.append(
-                    {
-                        "severity": "warning",
-                        "message": (
-                            f"configs.{name}: recursive_search is deprecated — use max_search_depth"
-                        ),
-                    }
-                )
     return issues
 
 

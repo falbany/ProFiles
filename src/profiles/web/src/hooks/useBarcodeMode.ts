@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import { barcodeShouldScan, parseBarcodeInput } from "../utils/barcodeScanner";
 import type { BarcodeParsedInput } from "../utils/barcodeScanner";
-import { barcodeRecursiveToDepth } from "../utils/scanDefaults";
+import { clampDepth } from "../utils/scanDefaults";
 import type { ScanParams, ScanOutcome } from "./useScanController";
 import type { ScannedFileItem } from "../api/types";
 
@@ -10,8 +10,6 @@ export interface BarcodeModeDeps {
   showToast: (msg: string, kind?: "info" | "error") => void;
   scanWith: (params: ScanParams, opts?: { errorPrefix?: string }) => Promise<ScanOutcome>;
   getScanParams: () => ScanParams;
-  /** Configured max search depth (pre-clamped by App) — barcode `recursive=true` rescans at this depth (#240). */
-  configDepth: number;
   onApplyValues: (values: Partial<BarcodeParsedInput>) => void;
   onSingleMatch: (file: ScannedFileItem) => void;
   onCameraClose: () => void;
@@ -81,13 +79,13 @@ export function useBarcodeMode(deps: BarcodeModeDeps): {
     const vals = result.values;
 
     // Fields the barcode doesn't set fall back to the current scan params.
-    // The legacy `recursive` flag maps onto the scan depth (#240): false =
-    // selected directory only (1), true = configured depth, absent = current.
+    // The payload's `depth` key sets the scan depth (#253); absent keeps
+    // the current depth.
     const params = deps.getScanParams();
     const nextDir = vals.dir !== undefined ? vals.dir : params.directory;
     const nextExt = vals.ext !== undefined ? vals.ext : params.extension;
     const nextFilter = vals.filter !== undefined ? vals.filter : params.filter_text;
-    const nextDepth = barcodeRecursiveToDepth(vals.recursive, params.max_depth, deps.configDepth);
+    const nextDepth = vals.depth !== undefined ? clampDepth(vals.depth) : params.max_depth;
 
     deps.onApplyValues(vals);
 

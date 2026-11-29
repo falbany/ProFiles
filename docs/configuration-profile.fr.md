@@ -64,7 +64,6 @@ Cette section définit les paramètres par défaut applicables à toutes les mac
 | `theme`               | enum               | `"auto"`             | Thème d'interface : `"light"`, `"dark"` ou `"auto"` (Material Design 3)     |
 | `language`            | enum               | `"en"`               | Langue de l'interface : `"en"` (anglais) ou `"fr"` (français) ; basculable via le bouton langue de la barre de statut (cycle en → fr → en) |
 | `search_dir`          | string             | `""`                 | Répertoire de recherche par défaut pour le champ Directory                  |
-| `recursive_search`    | bool               | `false`              | **Déprécié.** Anciennement l'état initial de la case à cocher Recursive ; remplacé par `max_search_depth`, qui pilote désormais le menu déroulant Depth de l'interface. Toujours analysé (le scanner l'honore en l'absence de surcharge explicite) ; l'interface web l'ignore ; un avertissement de dépréciation est journalisé au chargement. |
 | `extensions`          | array of strings   | `[All, .lnk]`        | Présélections du combobox Extension (remplies par `configs`)      |
 | `filters`             | array of strings   | `["", PROD, DEV]` | Présélections du combobox Filter ("" = tous les fichiers)                   |
 | `row_colors`          | array of objects   | `[]`                 | Règles de coloration génériques appliquées à TOUS les configurations. Chaque objet a `pattern` (string) et `color` (#RRGGBB)        |
@@ -88,7 +87,6 @@ defaults:
   theme: dark
   language: en
   search_dir: "C:/Users/YourName/Workspace"
-  # recursive_search : déprécié — utilisez max_search_depth
   extensions: [All, .lnk, .pdf, .docx]
   filters: ["", PROD, DEV, ENG]
   row_colors:
@@ -142,7 +140,6 @@ Les configurations peuvent `extend` une autre configuration pour hériter des pa
 | `search_exclude_files` | array of strings | Non | Motifs d'exclusion de fichiers par station. AJOUTÉS à `defaults.search_exclude_files`. Même syntaxe de jokers. |
 | `search_exclude_dirs` | array of strings | Non | Motifs d'exclusion de répertoires par station (remplace `defaults.search_exclude_dirs`). |
 | `max_search_depth`    | integer            | Non         | Profondeur de scan maximale par station (1 = répertoire sélectionné uniquement ; ∞ = illimité). Pilote le menu déroulant Depth de l'interface. |
-| `recursive_search`    | bool               | Non         | **Déprécié.** Anciennement la surcharge de récursivité par station ; remplacé par `max_search_depth`, qui pilote désormais le menu déroulant Depth de l'interface. Toujours analysé (le scanner l'honore en l'absence de surcharge explicite) ; l'interface web l'ignore ; un avertissement de dépréciation est journalisé au chargement. |
 
 ### Champ `match`
 
@@ -407,7 +404,6 @@ defaults:
   close_after_execute: false
   theme: dark
   search_dir: /chemin/vers/racine/production
-  # recursive_search : déprécié — utilisez max_search_depth
   extensions: [All, .lnk, .pdf, .docx, .xlsx]
   filters: ["", PROD, DEV, DEV, TMP]
   row_colors:

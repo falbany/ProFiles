@@ -56,14 +56,14 @@ ProFiles supports USB HID barcode scanner input as a keyboard wedge device. When
 **Quick reference — payload format:**
 
 ```
-filter=.py;ext=toml;recursive=0;dir=/path/to/scannedir;scan=1
+filter=.py;ext=toml;depth=3;dir=/path/to/scannedir;scan=1
 ```
 
 | Key | Aliases | Description |
 |-----|---------|-------------|
 | `filter` | `query`, `search` | Text filter for the file list |
 | `ext` | `extension`, `filetype` | File extension filter |
-| `recursive` | `recurse` | Legacy flag mapped to the scan depth: `0` → Depth 1 (directory only), `1` → configured depth |
+| `depth` | — | Scan depth: 1 = selected directory only, N = N levels below it; absent = keep the current depth |
 | `dir` | `directory`, `path` | Directory path (`~` expands to home) |
 | `scan` | — | `1` to auto-trigger scan, `0` to apply only |
 

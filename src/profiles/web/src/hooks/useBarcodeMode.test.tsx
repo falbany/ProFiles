@@ -50,8 +50,6 @@ function makeDeps(overrides: Partial<BarcodeModeDeps> = {}): BarcodeModeDeps {
     showToast: vi.fn(),
     scanWith: vi.fn().mockResolvedValue({ ok: false }),
     getScanParams: vi.fn(() => BASE_PARAMS),
-    /** Configured depth the barcode `recursive=true` mapping scans with. */
-    configDepth: 25,
     onApplyValues: vi.fn(),
     onSingleMatch: vi.fn(),
     onCameraClose: vi.fn(),
@@ -361,17 +359,31 @@ describe("useBarcodeMode", () => {
 });
 
 /**
- * Barcode `recursive` → scan depth mapping (issue #240): the camera path
- * computes the next depth through `barcodeRecursiveToDepth` — `false` scans
- * the selected directory only (depth 1), `true` scans at the configured
- * depth, and an absent flag keeps the current params' depth.
+ * Barcode `depth` key → scan depth (#253): the payload's integer sets the
+ * depth (floored at 1 by clampDepth), and an absent key keeps the current
+ * params' depth. The legacy `recursive` key is gone — it is now an unknown
+ * key and must NOT affect the scan.
  */
-describe("barcode recursive → depth mapping", () => {
-  it("recursive=0 scans the selected directory only (max_depth 1)", async () => {
+describe("barcode depth → scan depth mapping", () => {
+  it("depth=3 scans three levels below the directory", async () => {
     const { result } = renderHook(() => useBarcodeMode(deps));
 
     await act(async () => {
-      await result.current.handleCameraDetected("dir=C:/cam;recursive=0");
+      await result.current.handleCameraDetected("dir=C:/cam;depth=3");
+    });
+
+    expect(deps.scanWith).toHaveBeenCalledTimes(1);
+    expect(deps.scanWith).toHaveBeenCalledWith(
+      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 3 },
+      { errorPrefix: "Scan error" },
+    );
+  });
+
+  it("depth=1 scans the selected directory only", async () => {
+    const { result } = renderHook(() => useBarcodeMode(deps));
+
+    await act(async () => {
+      await result.current.handleCameraDetected("dir=C:/cam;depth=1");
     });
 
     expect(deps.scanWith).toHaveBeenCalledTimes(1);
@@ -381,25 +393,39 @@ describe("barcode recursive → depth mapping", () => {
     );
   });
 
-  it("recursive=1 scans with the configured depth", async () => {
-    const { result } = renderHook(() => useBarcodeMode(deps));
-
-    await act(async () => {
-      await result.current.handleCameraDetected("dir=C:/cam;recursive=1");
-    });
-
-    expect(deps.scanWith).toHaveBeenCalledTimes(1);
-    expect(deps.scanWith).toHaveBeenCalledWith(
-      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 25 },
-      { errorPrefix: "Scan error" },
-    );
-  });
-
-  it("absent recursive keeps the current depth", async () => {
+  it("absent depth keeps the current depth", async () => {
     const { result } = renderHook(() => useBarcodeMode(deps));
 
     await act(async () => {
       await result.current.handleCameraDetected("dir=C:/cam");
+    });
+
+    expect(deps.scanWith).toHaveBeenCalledTimes(1);
+    expect(deps.scanWith).toHaveBeenCalledWith(
+      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 10 },
+      { errorPrefix: "Scan error" },
+    );
+  });
+
+  it("depth floors at 1", async () => {
+    const { result } = renderHook(() => useBarcodeMode(deps));
+
+    await act(async () => {
+      await result.current.handleCameraDetected("dir=C:/cam;depth=-5");
+    });
+
+    expect(deps.scanWith).toHaveBeenCalledTimes(1);
+    expect(deps.scanWith).toHaveBeenCalledWith(
+      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 1 },
+      { errorPrefix: "Scan error" },
+    );
+  });
+
+  it("the legacy recursive key is ignored (#253 hard cut)", async () => {
+    const { result } = renderHook(() => useBarcodeMode(deps));
+
+    await act(async () => {
+      await result.current.handleCameraDetected("dir=C:/cam;recursive=0");
     });
 
     expect(deps.scanWith).toHaveBeenCalledTimes(1);

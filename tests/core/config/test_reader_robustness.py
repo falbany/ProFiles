@@ -60,7 +60,6 @@ def test_config_load_with_validation_error(
         "  close_after_execute: false\n"
         "  theme: invalid_theme_value\n"  # Must be 'light' or 'dark'
         "  language: en\n"
-        "  recursive_search: false\n"
         "  extensions: []\n"
         "  filters: []\n"
         "  search_exclude_dirs: []\n"
@@ -121,7 +120,6 @@ def test_config_load_success_logs_info(tmp_path: Path, caplog: pytest.LogCapture
         "  close_after_execute: false\n"
         "  theme: light\n"  # Valid value
         "  language: en\n"
-        "  recursive_search: false\n"
         "  extensions: [.txt]\n"
         "  filters: []\n"
         "  search_exclude_dirs: []\n"

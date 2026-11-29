@@ -56,14 +56,14 @@ ProFiles prend en charge la saisie par code-barres USB HID en tant que périphé
 **Référence rapide — format de la donnée :**
 
 ```
-filter=.py;ext=toml;recursive=0;dir=/path/to/scannedir;scan=1
+filter=.py;ext=toml;depth=3;dir=/path/to/scannedir;scan=1
 ```
 
 | Clé | Alias(es) | Description |
 |-----|-----------|-------------|
 | `filter` | `query`, `search` | Filtre texte pour la liste des fichiers |
 | `ext` | `extension`, `filetype` | Filtre d'extension de fichier |
-| `recursive` | `recurse` | Ancien indicateur mappé sur la profondeur de scan : `0` → Depth 1 (répertoire uniquement), `1` → profondeur configurée |
+| `depth` | — | Profondeur de scan : 1 = répertoire sélectionné uniquement, N = N niveaux sous la racine ; absent = conserve la profondeur actuelle |
 | `dir` | `directory`, `path` | Chemin du répertoire (`~` se développe en répertoire personnel) |
 | `scan` | — | `1` pour déclencher automatiquement le scan, `0` pour appliquer uniquement |
 

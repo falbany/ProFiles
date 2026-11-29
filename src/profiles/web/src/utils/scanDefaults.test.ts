@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   MIN_UI_SCAN_CAP,
   UNLIMITED_SCAN_DEPTH,
-  barcodeRecursiveToDepth,
   buildDepthOptions,
   clampDepth,
   mergeDirectoryPreference,
@@ -96,9 +95,4 @@ describe("clampDepth", () => {
   it("never clamps above", () => {
     expect(clampDepth(40)).toBe(40);
   });
-});
-describe("barcodeRecursiveToDepth", () => {
-  it("false → 1", () => expect(barcodeRecursiveToDepth(false, 5, 10)).toBe(1));
-  it("true → config depth", () => expect(barcodeRecursiveToDepth(true, 3, 10)).toBe(10));
-  it("undefined → current", () => expect(barcodeRecursiveToDepth(undefined, 3, 10)).toBe(3));
 });

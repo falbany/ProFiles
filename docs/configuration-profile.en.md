@@ -65,7 +65,6 @@ This section defines default parameters applicable to all machines.
 | `theme`               | enum               | `"auto"`             | UI theme: `"light"`, `"dark"`, or `"auto"` (Material Design 3; the web UI resolves `"auto"` and unknown values to dark)                                                                                                       |
 | `language`            | enum               | `"en"`               | GUI language: `"en"` (English) or `"fr"` (French); toggled from the status-bar language button (cycles en → fr → en)                                                  |
 | `search_dir`          | string             | `""`                 | Default search directory for Directory field                                                                                                                      |
-| `recursive_search`    | bool               | `false`              | **Deprecated.** Formerly the Recursive checkbox initial state; superseded by `max_search_depth`, which now drives the UI Depth dropdown. Still parsed (the scanner honors it when no explicit override arrives); the web UI ignores it; a deprecation warning is logged on load. |
 | `extensions`          | array of strings   | `[All, .lnk]`        | Extension combobox presets (fallback for `configs` sections)                                                                                                     |
 | `filters`             | array of strings   | `["", PROD, DEV]` | Filter combobox presets ("" = show all files)                                                                                                                     |
 | `row_colors`          | array of objects   | `[]`                 | Generic row-coloring rules applied to ALL configurations. Each object has `pattern` (string) and `color` (#RRGGBB)                                                |
@@ -89,7 +88,6 @@ defaults:
   theme: dark
   language: en
   search_dir: "C:/Users/YourName/Workspace"
-  # recursive_search: deprecated — use max_search_depth
   extensions: [All, .lnk, .pdf, .docx]
   filters: ["", PROD, DEV, DEV]
   row_colors:
@@ -143,7 +141,6 @@ Configurations can `extend` another configuration to inherit settings. Lists are
 | `search_exclude_files` | array of strings | No | Per-station file exclusion patterns. APPENDED to `defaults.search_exclude_files`. Same wildcard syntax. |
 | `search_exclude_dirs` | array of strings | No | Per-station directory exclusion patterns (overrides `defaults.search_exclude_dirs`). |
 | `max_search_depth`    | integer            | No       | Per-station maximum scan depth override (1 = selected directory only; ∞ = unlimited). Drives the UI Depth dropdown. |
-| `recursive_search`    | bool               | No       | **Deprecated.** Formerly the per-station recursion override; superseded by `max_search_depth`, which now drives the UI Depth dropdown. Still parsed (the scanner honors it when no explicit override arrives); the web UI ignores it; a deprecation warning is logged on load. |
 
 ### `match` Field
 
@@ -406,7 +403,6 @@ defaults:
   close_after_execute: false
   theme: dark
   search_dir: /path/to/production/root
-  # recursive_search: deprecated — use max_search_depth
   extensions: [All, .lnk, .pdf, .docx, .xlsx]
   filters: ["", PROD, DEV, DEV, TMP]
   row_colors:

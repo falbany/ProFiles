@@ -212,8 +212,7 @@ def validate_issues(content: str) -> list[dict[str, str]]:
     Returns:
         ``[]`` when the content parses and validates, otherwise
         ``{"severity": "error" | "warning", "message": ...}`` dicts, one
-        per problem — deprecation warnings (e.g. ``recursive_search``)
-        flow through as ``"warning"``.
+        per problem (unknown keys surface as ``"error"``).
     """
     return collect_config_issues(content)
 

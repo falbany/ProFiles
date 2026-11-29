@@ -57,23 +57,3 @@ export function clampDepth(n: number): number {
   return Math.max(1, n);
 }
 
-/** Translate the legacy barcode `recursive` flag into a scan depth.
-
-Ruled semantics: `false` scanned the selected directory only (depth 1),
-`true` used the configured depth, and an absent flag leaves the current
-value untouched. Callers pass `configDepth` pre-`clampDepth`; this helper
-does not clamp.
-
-Args:
-  val: legacy recursive flag, or undefined when the config omits it.
-  current: depth currently selected in the UI.
-  configDepth: configured max search depth, pre-clamped by the caller.
- */
-export function barcodeRecursiveToDepth(
-  val: boolean | undefined,
-  current: number,
-  configDepth: number,
-): number {
-  if (val === undefined) return current;
-  return val ? configDepth : 1;
-}
