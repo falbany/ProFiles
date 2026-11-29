@@ -9,6 +9,7 @@ from profiles.core.config.models import AppConfig, MachineConfiguration, MatchCr
 from profiles.core.config.reader import ConfigReader
 from profiles.core.config.service import (
     find_configuration_by_hostname,
+    resolve_selection,
 )
 
 
@@ -490,3 +491,60 @@ class TestChooseActiveDirectory:
 
         # Desktop launch: search_dir when it exists (lifecycle.py).
         assert config_service.choose_active_directory(config, "host") == Path(search_dir)
+
+
+class TestResolveSelection:
+    """config_service.resolve_selection — committed value → scan roots (#255)."""
+
+    def test_resolve_selection_group(self, tmp_path: Path) -> None:
+        """A multi-folder config name resolves to the group (all scan roots)."""
+        root_a = tmp_path / "a"
+        root_a.mkdir()
+        cfg = _config_with_configs(
+            {
+                "prod": MachineConfiguration(
+                    name="prod",
+                    scan=(str(tmp_path / "a"), str(tmp_path / "b")),
+                )
+            }
+        )
+        r = resolve_selection(cfg, "prod")
+        assert r is not None
+        assert (r.value, r.roots, r.config_name) == (
+            "prod",
+            (str(tmp_path / "a"), str(tmp_path / "b")),
+            "prod",
+        )
+        # primary is the first EXISTING root — only "a" was created on disk.
+        assert r.primary == str(root_a)
+
+    def test_resolve_selection_is_case_insensitive(self) -> None:
+        cfg = _config_with_configs({"prod": MachineConfiguration(name="prod", scan=("/a", "/b"))})
+        r = resolve_selection(cfg, "PROD")
+        assert r is not None
+        assert r.config_name == "prod"
+
+    def test_resolve_selection_single_folder_name_resolves_to_path(self) -> None:
+        cfg = _config_with_configs({"solo": MachineConfiguration(name="solo", scan=("/only",))})
+        r = resolve_selection(cfg, "solo")
+        assert r is not None
+        assert r.roots == ("/only",) and r.config_name is None
+
+    def test_resolve_selection_name_with_no_scan_paths_is_none(self) -> None:
+        """Name matching a config with 0 scan paths → None (fall through)."""
+        cfg = _config_with_configs({"empty": MachineConfiguration(name="empty", scan=())})
+        assert resolve_selection(cfg, "empty") is None
+
+    def test_resolve_selection_unknown_name_is_treated_as_path(self, tmp_path: Path) -> None:
+        r = resolve_selection(_config_with_configs({}), str(tmp_path))
+        assert r is not None
+        assert r.roots == (str(tmp_path),) and r.primary == str(tmp_path)
+        assert r.config_name is None
+
+    def test_resolve_selection_missing_path_primary_is_none(self) -> None:
+        r = resolve_selection(_config_with_configs({}), "/definitely/missing/dir")
+        assert r is not None
+        assert r.roots == ("/definitely/missing/dir",) and r.primary is None
+
+    def test_resolve_selection_empty_is_none(self) -> None:
+        assert resolve_selection(_config_with_configs({}), "") is None

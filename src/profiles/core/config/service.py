@@ -318,8 +318,64 @@ def get_directory_combobox_values(config: AppConfig) -> list[DirectoryEntry]:
     return entries
 
 
+@dataclass(frozen=True)
+class SelectionResolution:
+    """Resolution of a committed Directory-field value (#255).
+
+    Attributes:
+        value: The committed string (config name or path), as typed/selected.
+        roots: Every scan root the selection covers (may include
+            non-existent paths).
+        primary: First EXISTING root (filesystem consumers use this);
+            ``None`` when none exists.
+        config_name: The config's name when this is a group selection,
+            else ``None``.
+    """
+
+    value: str
+    roots: tuple[str, ...]
+    primary: str | None
+    config_name: str | None
+
+
+def resolve_selection(config: AppConfig, value: str) -> SelectionResolution | None:
+    """Resolve a directory-field value to scan roots.
+
+    Name match (case-insensitive, via :func:`find_config_by_name`) with
+    more than one non-empty scan path → group: ``roots`` = all of them and
+    ``config_name`` = the config's name. Name match with exactly one
+    non-empty scan path → that path (``config_name`` is ``None`` — it
+    behaves as a plain folder). Name match with zero scan paths → ``None``
+    (caller falls through to path handling). No name match → single path
+    (``primary`` = the path when it is an existing directory, else
+    ``None``). Empty value → ``None``. Never raises.
+
+    Pure core logic: no path normalization — callers normalize first.
+    """
+    if not value:
+        return None
+
+    matched = find_config_by_name(config, value)
+    if matched is not None:
+        paths = tuple(p for p in matched.scan if p)
+        if not paths:
+            return None
+        primary = next((p for p in paths if Path(p).expanduser().is_dir()), None)
+        return SelectionResolution(
+            value=value,
+            roots=paths,
+            primary=primary,
+            config_name=matched.name if len(paths) > 1 else None,
+        )
+
+    # No name match: treat the value as a single path.
+    primary = value if Path(value).expanduser().is_dir() else None
+    return SelectionResolution(value=value, roots=(value,), primary=primary, config_name=None)
+
+
 __all__ = [
     "DirectoryEntry",
+    "SelectionResolution",
     "auto_select_directory",
     "choose_active_directory",
     "find_active_config",
@@ -328,4 +384,5 @@ __all__ = [
     "get_directory_combobox_values",
     "get_unique_directories",
     "merge_config_overrides",
+    "resolve_selection",
 ]
