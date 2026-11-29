@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from sse_starlette.sse import EventSourceResponse
 
 from profiles.core.config.models import AppConfig
+from profiles.core.config.service import resolve_commit_pair, resolve_selection
 from profiles.core.environment.matcher import select_most_specific_pattern
 from profiles.core.processing import scanner
 from profiles.core.processing.column_extractor import ATTRIBUTE_KEYWORDS
@@ -54,9 +55,77 @@ class ScanRequest(BaseModel):
     max_depth: int | None = Field(default=None, ge=1)
 
 
+def _resolve_scan_roots(
+    state: ServerState, directory: str
+) -> tuple[list[Path], list[Path], list[str]]:
+    """Commit the scanned selection and partition its roots (#255).
+
+    The scanned value is *directory* when the client sent one, else the
+    committed selection (config group name or plain path). It resolves
+    through the shared commit pair policy
+    (:func:`~profiles.core.config.service.resolve_commit_pair` — the same
+    policy the server's startup block and the desktop launcher apply): a
+    config-group match commits its NAME as the echo and its primary
+    (first existing) scan root as the filesystem anchor; a plain path or
+    single-folder name re-commits a plain path byte-identically to the
+    pre-#255 route — an explicit directory verbatim-normalized (resolved
+    to its scan path when the name owns one), a bodyless scan keeps the
+    current one.
+
+    Returns:
+        ``(roots, existing_roots, missing)`` — every root the committed
+        selection covers, the ones existing on disk (the scan walks
+        these), and the missing ones as strings (named in warnings or the
+        zero-existing refusal, never silently dropped).
+    """
+    if directory:
+        normalized = str(normalize_user_path(directory))
+    else:
+        normalized = state.active_config_name or (
+            str(state.active_directory) if state.active_directory else ""
+        )
+    group_name, primary = resolve_commit_pair(state.config, normalized)
+    if group_name is not None:
+        state.active_config_name = group_name
+        # The group's filesystem anchor: its primary root when one exists,
+        # the committed value otherwise (a dead group 400s in the caller —
+        # after the watch bookkeeping has run and stopped a live watch).
+        state.active_directory = primary if primary is not None else Path(normalized)
+    else:
+        # Plain path / single-folder name: the echo reverts to a plain
+        # path (#255).
+        state.active_config_name = None
+        if directory:
+            state.active_directory = (
+                primary if primary is not None else normalize_user_path(directory)
+            )
+
+    # Every root the committed selection covers, partitioned by existence.
+    resolution = resolve_selection(state.config, normalized)
+    if resolution is not None:
+        roots = [Path(p) for p in resolution.roots]
+    else:
+        roots = [state.active_directory] if state.active_directory else []
+    return (
+        roots,
+        [r for r in roots if r.exists()],
+        [str(r) for r in roots if not r.exists()],
+    )
+
+
 @router.post("")
 async def execute_scan(payload: ScanRequest, request: Request) -> dict:
     """Execute dynamic scan on the active directory and cache results.
+
+    Resolves the scanned selection first (#255): an explicit
+    ``payload.directory`` or the committed selection (config group name or
+    path) resolves against the configuration through the shared commit
+    policy — a config-group match commits its NAME as the echo and its
+    primary (first existing) scan root as the filesystem anchor, anything
+    else re-commits a plain path exactly as before. The scan then walks
+    EVERY root the selection covers, merged and deduplicated; missing
+    roots are named in the response ``warning`` (or refuse the scan with
+    400 when none exists).
 
     Derives the scan intent from ``max_depth`` / ``recursive`` (#240): an
     explicit depth wins and implies recursion above depth 1; the legacy
@@ -74,11 +143,10 @@ async def execute_scan(payload: ScanRequest, request: Request) -> dict:
     # Reset BEFORE any early return so every scan start — including the
     # missing-directory one — begins the progress strip from zero (#152).
     state.scan_progress_count = 0
-    if payload.directory:
-        state.active_directory = normalize_user_path(payload.directory)
-        # An explicit scan directory is a plain path selection (#255): the
-        # group echo must revert from the config name to the scanned path.
-        state.active_config_name = None
+
+    # Selection commit + root partition (#255): the scan walks every root
+    # the committed selection covers, merged and deduplicated.
+    roots, existing_roots, missing = _resolve_scan_roots(state, payload.directory)
 
     # Derived scan intent (#240) — ONE derivation, before any use. An
     # explicit max_depth wins (depth 1 IS root-only); the legacy checkbox
@@ -134,6 +202,16 @@ async def execute_scan(payload: ScanRequest, request: Request) -> dict:
                 max_depth_override=max_depth_override,
             )
 
+    # A group with no living root refuses the scan (#255) — AFTER the
+    # watch bookkeeping above, so a running watch targeting the dead
+    # anchor was already stopped by the dead-root branch with the same
+    # error string. The message names every missing folder.
+    if len(roots) > 1 and not existing_roots:
+        raise HTTPException(
+            status_code=400,
+            detail=f"None of the {len(roots)} folders exists: {', '.join(missing)}",
+        )
+
     scan_directory = state.active_directory
     if not scan_directory:
         raise HTTPException(status_code=400, detail="Active directory is not set")
@@ -157,9 +235,16 @@ async def execute_scan(payload: ScanRequest, request: Request) -> dict:
             state.scan_progress_count = count
 
     try:
+        # Multi-root scan (#255): every surviving root in one merged,
+        # deduplicated pass. A single surviving root keeps today's exact
+        # scalar call form (byte-identical single-folder behavior — the
+        # dedupe gate stays off and mocks keyed on the str form hold).
+        scan_directories: str | list[str] = (
+            str(existing_roots[0]) if len(existing_roots) == 1 else [str(r) for r in existing_roots]
+        )
         results = await asyncio.to_thread(
             scanner.scan_and_process_dynamic,
-            directories=str(scan_directory),
+            directories=scan_directories,
             config=state.config,
             extension=payload.extension,
             filter_text=payload.filter_text,
@@ -176,7 +261,14 @@ async def execute_scan(payload: ScanRequest, request: Request) -> dict:
         )
         if scan_generation == state.scan_generation:
             state.cached_results = results
-        return {"count": len(results), "directory": str(scan_directory)}
+        response: dict = {"count": len(results), "directory": _selection_label(state)}
+        if missing:
+            # Partially dead group (#255): the live roots were scanned; the
+            # dead ones are named so nothing disappears silently.
+            response["warning"] = (
+                f"{len(missing)} of {len(roots)} folders do not exist: {', '.join(missing)}"
+            )
+        return response
     finally:
         if scan_generation == state.scan_generation:
             state.scan_in_progress = False
@@ -520,6 +612,23 @@ async def get_scan_results(
     return response
 
 
+def _selection_label(state: ServerState) -> str:
+    """Display label for the committed scan selection (#255).
+
+    A committed config GROUP echoes ``"<name> (N folders)"`` — N is the
+    named config's non-empty scan-path count (the roots a group scan
+    covers), so the label stays honest about a multi-root scan even
+    though the filesystem anchor is only the primary root. Anything else
+    keeps today's value: ``str(active_directory)``, empty when unset.
+    """
+    name = state.active_config_name
+    if name:
+        resolution = resolve_selection(state.config, name)
+        if resolution is not None and len(resolution.roots) > 1:
+            return f"{name} ({len(resolution.roots)} folders)"
+    return str(state.active_directory) if state.active_directory else ""
+
+
 def scan_status_payload(state: ServerState) -> dict:
     """Build one `status` SSE event payload from the current scan state."""
     watcher = state.watcher
@@ -527,7 +636,7 @@ def scan_status_payload(state: ServerState) -> dict:
         "in_progress": state.scan_in_progress,
         "count": len(state.cached_results),
         "progress": state.scan_progress_count,
-        "directory": str(state.active_directory) if state.active_directory else "",
+        "directory": _selection_label(state),
         "watching": watcher is not None,
         "watch_interval_s": watcher.interval_s if watcher is not None else None,
         "watch_seq": state.watch_seq,

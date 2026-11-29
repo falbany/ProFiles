@@ -78,20 +78,21 @@ class BackgroundServer:
 
         hostname = get_hostname()
         # Startup selection (#255): mirror the server's startup block —
-        # auto_select_directory + resolve_selection — so a multi-folder
-        # hostname-matched config commits BOTH the group name (GET
-        # /api/config echoes the 📁 group entry) and its primary (first
-        # existing) scan root. Without this pre-commit the lazy startup
-        # block in routes/config.py would never run: the desktop launcher
-        # and ``--server-only`` both construct ServerState here. The
-        # minimal mirror only; the whole startup policy (fall-through to
-        # available_dirs / the policy default) stays in the server block.
+        # auto_select_directory feeding the shared commit pair policy
+        # (resolve_commit_pair) — so a multi-folder hostname-matched config
+        # commits BOTH the group name (GET /api/config echoes the 📁 group
+        # entry) and its primary (first existing) scan root. Without this
+        # pre-commit the lazy startup block in routes/config.py would never
+        # run: the desktop launcher and ``--server-only`` both construct
+        # ServerState here. The minimal mirror only; the whole startup
+        # policy (fall-through to available_dirs / the policy default)
+        # stays in the server block.
         selected = config_service.auto_select_directory(config, hostname)
-        resolution = config_service.resolve_selection(config, selected)
+        group_name, primary = config_service.resolve_commit_pair(config, selected)
         active_config_name: str | None = None
-        if resolution is not None and resolution.config_name and resolution.primary:
-            active_dir: Path | None = Path(resolution.primary)
-            active_config_name = resolution.config_name
+        if group_name is not None and primary is not None:
+            active_dir: Path | None = primary
+            active_config_name = group_name
         else:
             # Shared with the server's config load/drop endpoints so a
             # runtime load resolves the same directory a launch with this

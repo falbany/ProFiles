@@ -105,18 +105,19 @@ def _config_response(state: ServerState) -> dict:
     if not state.active_directory and state.active_config_name is None:
         hostname = get_hostname()
         selected = config_service.auto_select_directory(cfg, hostname)
-        resolution = config_service.resolve_selection(cfg, selected)
-        if resolution is not None and resolution.config_name is not None:
+        # Shared commit policy (#255): the startup selection resolves to the
+        # (group name, primary root) pair — the same pair the desktop
+        # launcher mirror (lifecycle.py) and the scan route commit.
+        group_name, primary = config_service.resolve_commit_pair(cfg, selected)
+        if group_name is not None:
             # Multi-folder group startup (#255): the committed selection is
             # the config NAME — the picker echoes the 📁 group entry — while
             # filesystem consumers work on the group's primary (first
             # existing) scan root through ``primary_active_directory()``.
-            state.active_config_name = resolution.config_name
-            if resolution.primary:
-                state.active_directory = Path(resolution.primary)
-        elif resolution is not None and resolution.primary:
-            # Single-folder or plain path: commit the path as before.
-            state.active_directory = Path(resolution.primary)
+            state.active_config_name = group_name
+        if primary is not None:
+            # Group primary or single-folder/plain path commit, as before.
+            state.active_directory = primary
         if not state.active_directory:
             # Fall-through chain, exactly as before: first configured
             # directory, then the policy default. The group echo is

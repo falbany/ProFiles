@@ -9,6 +9,7 @@ from profiles.core.config.models import AppConfig, MachineConfiguration, MatchCr
 from profiles.core.config.reader import ConfigReader
 from profiles.core.config.service import (
     find_configuration_by_hostname,
+    resolve_commit_pair,
     resolve_selection,
 )
 
@@ -548,3 +549,55 @@ class TestResolveSelection:
 
     def test_resolve_selection_empty_is_none(self) -> None:
         assert resolve_selection(_config_with_configs({}), "") is None
+
+
+class TestResolveCommitPair:
+    """config_service.resolve_commit_pair — the shared commit pair (#255).
+
+    The (group name, primary path) pair every commit site applies: the
+    server's startup block, the desktop launcher mirror and the scan
+    route all commit through this one policy.
+    """
+
+    def test_group_commits_name_and_primary(self, tmp_path: Path) -> None:
+        """A multi-folder name yields the config NAME plus its primary root."""
+        root_a = tmp_path / "a"
+        root_a.mkdir()  # only the first root exists — it is the primary
+        cfg = _config_with_configs(
+            {"prod": MachineConfiguration(name="prod", scan=(str(root_a), str(tmp_path / "b")))}
+        )
+        group_name, primary = resolve_commit_pair(cfg, "prod")
+        assert group_name == "prod"
+        assert primary == root_a
+
+    def test_group_without_existing_root_commits_name_only(self) -> None:
+        """A group whose roots are all dead still commits the name, primary None."""
+        cfg = _config_with_configs({"prod": MachineConfiguration(name="prod", scan=("/g1", "/g2"))})
+        group_name, primary = resolve_commit_pair(cfg, "prod")
+        assert group_name == "prod"
+        assert primary is None
+
+    def test_plain_existing_path_commits_no_name(self, tmp_path: Path) -> None:
+        """A plain directory commits no group name; the path is the primary."""
+        group_name, primary = resolve_commit_pair(_config_with_configs({}), str(tmp_path))
+        assert group_name is None
+        assert primary == tmp_path
+
+    def test_missing_path_commits_nothing(self) -> None:
+        """A missing path commits neither a name nor a primary."""
+        group_name, primary = resolve_commit_pair(_config_with_configs({}), "/definitely/missing")
+        assert group_name is None
+        assert primary is None
+
+    def test_empty_value_commits_nothing(self) -> None:
+        """An empty value commits nothing (callers keep their current state)."""
+        group_name, primary = resolve_commit_pair(_config_with_configs({}), "")
+        assert group_name is None
+        assert primary is None
+
+    def test_single_folder_name_commits_path_without_name(self) -> None:
+        """A single-folder name behaves as a plain folder: its path, no name."""
+        cfg = _config_with_configs({"solo": MachineConfiguration(name="solo", scan=("/only",))})
+        group_name, primary = resolve_commit_pair(cfg, "solo")
+        assert group_name is None
+        assert primary is None  # /only does not exist on disk

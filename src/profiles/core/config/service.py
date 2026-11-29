@@ -373,6 +373,35 @@ def resolve_selection(config: AppConfig, value: str) -> SelectionResolution | No
     return SelectionResolution(value=value, roots=(value,), primary=primary, config_name=None)
 
 
+def resolve_commit_pair(config: AppConfig, value: str) -> tuple[str | None, Path | None]:
+    """Resolve a committed selection value to the (name, path) pair to commit (#255).
+
+    The shared commit policy for every site that turns a committed
+    Directory value into runtime state — the server's startup block
+    (``routes/config.py``), the desktop launcher mirror
+    (``desktop/lifecycle.py``) and the scan route (``routes/scan.py``):
+    a config-name match with more than one non-empty ``scan`` path is a
+    GROUP, and the group commits its display NAME as the selection echo
+    while filesystem consumers anchor on the group's primary (first
+    EXISTING) scan root. Anything else commits no name, and the primary
+    is the value itself when it is an existing directory.
+
+    Returns:
+        ``(group_name, primary)`` — ``group_name`` is the config's display
+        name for a group selection (else ``None``); ``primary`` is the
+        first existing scan root as a :class:`~pathlib.Path` (else
+        ``None``). Callers decide their own fallbacks for a missing
+        primary (value-as-path, existing-directory chain, policy default).
+        Pure: no path normalization, never raises.
+    """
+    resolution = resolve_selection(config, value)
+    if resolution is None:
+        return None, None
+    group_name = resolution.config_name or None
+    primary = Path(resolution.primary) if resolution.primary else None
+    return group_name, primary
+
+
 __all__ = [
     "DirectoryEntry",
     "SelectionResolution",
@@ -384,5 +413,6 @@ __all__ = [
     "get_directory_combobox_values",
     "get_unique_directories",
     "merge_config_overrides",
+    "resolve_commit_pair",
     "resolve_selection",
 ]
