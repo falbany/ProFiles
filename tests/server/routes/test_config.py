@@ -7,8 +7,10 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from profiles.core.config.models import AppConfig, MachineConfiguration
+from profiles.core.config.models import AppConfig, MachineConfiguration, MatchCriteria
+from profiles.core.config.reader import ConfigReader
 from profiles.server.app import create_app
+from profiles.server.routes.config import _config_response
 from profiles.server.state import ServerState
 
 
@@ -256,3 +258,131 @@ async def test_get_config_prefills_home_for_uninformative_cwd(
 
     assert response.status_code == 200
     assert response.json()["active_directory"] == str(isolated_user_home)
+
+
+# ---------------------------------------------------------------------------
+# Multi-folder startup: group selection echo + primary path (issue #255)
+# ---------------------------------------------------------------------------
+
+
+def _write_multi_folder_config(config_file: Path, scan_dirs: list[Path]) -> None:
+    """Write a .profiles whose hostname-matched ``prod`` config scans *scan_dirs*."""
+    scan_lines = "\n".join(f"            - {directory}" for directory in scan_dirs)
+    config_file.write_text(
+        "version: 1\n"
+        "defaults:\n"
+        "    extensions: ['.mttl']\n"
+        "configs:\n"
+        "    prod:\n"
+        "        match:\n"
+        "            hostname: ['*']\n"
+        "        scan:\n"
+        f"{scan_lines}\n",
+        encoding="utf-8",
+    )
+
+
+def test_config_response_group_startup(tmp_path: Path, isolated_user_home) -> None:
+    """A multi-folder hostname-matched config starts on the group entry (#255).
+
+    Given: a .profiles whose ``prod`` config (hostname ``*``) scans two
+        folders, only the first of which exists on disk
+    When: the config response is built for a fresh state (no selection)
+    Then: the echo is the committed group NAME, the filesystem path is the
+        group's primary (first existing) scan root, and the group shows up
+        as a 📁 directory entry while the back-compat ``directories`` key
+        keeps its path-list shape
+    """
+    dir_a = tmp_path / "dir_a"
+    dir_a.mkdir()
+    dir_b = tmp_path / "dir_b"  # intentionally absent from disk
+
+    config_file = tmp_path / ".profiles"
+    _write_multi_folder_config(config_file, [dir_a, dir_b])
+    state = ServerState(config=ConfigReader(config_file).load(), active_directory=None)
+
+    body = _config_response(state)
+
+    assert body["active_directory"] == "prod"
+    assert body["active_directory_path"] == str(dir_a)
+    entries = {entry["label"]: entry for entry in body["directory_entries"]}
+    assert entries["prod"]["icon"] == "📁"
+    assert entries["prod"]["paths"] == [str(dir_a), str(dir_b)]
+    assert entries[str(dir_a)]["icon"] == "📄"
+    assert "directories" in body  # back-compat key survives
+    assert body["directories"] == [str(dir_a), str(dir_b)]
+
+
+def test_config_response_single_folder_startup_unchanged(
+    tmp_path: Path, isolated_user_home
+) -> None:
+    """A single-folder config starts on its path; echo stays the path (#255).
+
+    Given: a hostname-matched machine config with exactly one scan folder
+    When: the config response is built for a fresh state (no selection)
+    Then: both the echo and the filesystem path are that folder, and no 📁
+        group entry is emitted
+    """
+    dir_a = tmp_path / "dir_a"
+    dir_a.mkdir()
+    config = AppConfig(title="Solo Bench", extensions=(".mttl",))
+    config.configurations = [
+        MachineConfiguration(
+            name="solo",
+            match=MatchCriteria(hostname=("*",)),
+            scan=(str(dir_a),),
+        )
+    ]
+    state = ServerState(config=config, active_directory=None)
+
+    body = _config_response(state)
+
+    assert body["active_directory"] == str(dir_a)
+    assert body["active_directory_path"] == str(dir_a)
+    assert [entry["icon"] for entry in body["directory_entries"]] == ["📄"]
+    assert body["directory_entries"][0]["label"] == str(dir_a)
+
+
+@pytest.mark.anyio
+async def test_create_with_group_selected_writes_primary_path(
+    tmp_path: Path, isolated_user_home
+) -> None:
+    """POST /api/config/create with a group active writes a real search_dir (#255).
+
+    Given: a session whose committed selection is the ``prod`` group (two
+        scan roots, only the first existing)
+    When: a starter config is created in a fresh directory
+    Then: the written ``search_dir`` is the group's primary root — never
+        the group name
+    """
+    dir_a = tmp_path / "dir_a"
+    dir_a.mkdir()
+    dir_b = tmp_path / "dir_b"  # intentionally absent from disk
+    config = AppConfig(title="Group Bench", extensions=(".mttl",))
+    config.configurations = [
+        MachineConfiguration(
+            name="prod",
+            match=MatchCriteria(hostname=("*",)),
+            scan=(str(dir_a), str(dir_b)),
+        )
+    ]
+    state = ServerState(
+        config=config,
+        active_directory=dir_a,
+        active_config_name="prod",
+    )
+
+    create_target = tmp_path / "fresh"
+    app = create_app(state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/config/create",
+            json={"directory": str(create_target)},
+        )
+
+    assert response.status_code == 200
+    written = create_target / ".profiles"
+    assert written.exists()
+    starter = ConfigReader(written).load()
+    assert starter.search_dir == str(dir_a)
+    assert starter.search_dir != "prod"

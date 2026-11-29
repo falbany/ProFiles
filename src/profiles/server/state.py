@@ -10,6 +10,7 @@ from typing import Any, Protocol
 
 from profiles.core.config.io.yaml_io import find_config_file
 from profiles.core.config.models import AppConfig
+from profiles.core.config.service import resolve_selection
 from profiles.core.paths import default_config_path
 from profiles.core.processing.watcher import DirectoryWatcher
 from profiles.core.telemetry import events
@@ -44,6 +45,12 @@ class ServerState:
 
     config: AppConfig
     active_directory: Path | None = None
+    # Committed selection when it is a config GROUP (#255): the config's
+    # display name, so GET /api/config echoes the 📁 group entry the picker
+    # selected. None when the selection is a plain folder — every path
+    # consumer (starter config, template, scan boundary) must go through
+    # :meth:`primary_active_directory`, never read the group name.
+    active_config_name: str | None = None
     config_path: Path | None = None
     # True while the active config is an in-memory trial from a
     # dropped/loaded content payload (no disk anchor).
@@ -115,6 +122,33 @@ class ServerState:
         except OSError:
             pass
         return resolved
+
+    def primary_active_directory(self) -> Path | None:
+        """Return the filesystem directory path consumers should act on (#255).
+
+        When the committed selection is a config group
+        (``active_config_name`` set), the answer is the group's first
+        **existing** scan root — resolved through
+        :func:`~profiles.core.config.service.resolve_selection` over the
+        named config's scan list and, when it offers no existing root,
+        falling through the remaining configs' scan lists in order — so a
+        group name can never leak into a starter config, a rendered
+        template, or the scan boundary. Otherwise it is the plain
+        :attr:`active_directory`.
+
+        Returns ``None`` when no existing scan root is available (callers
+        apply their own fallback, e.g. :func:`default_search_directory`).
+        """
+        if not self.active_config_name:
+            return self.active_directory
+        resolution = resolve_selection(self.config, self.active_config_name)
+        if resolution is not None and resolution.primary:
+            return Path(resolution.primary)
+        for machine in self.config.configurations:
+            for scan_dir in machine.scan:
+                if scan_dir and Path(scan_dir).expanduser().is_dir():
+                    return Path(scan_dir)
+        return None
 
     def record_external_event(
         self, kind: str, message: str, *, config_applied: bool = False

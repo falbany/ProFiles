@@ -101,18 +101,34 @@ def _config_response(state: ServerState) -> dict:
     from profiles.utils.network import get_hostname
 
     available_dirs = config_service.get_unique_directories(cfg)
-    if not state.active_directory:
+    if not state.active_directory and state.active_config_name is None:
         hostname = get_hostname()
         selected = config_service.auto_select_directory(cfg, hostname)
-        if selected and Path(selected).exists():
-            state.active_directory = Path(selected)
-        elif available_dirs:
-            state.active_directory = Path(available_dirs[0])
-        else:
-            # Empty-config fallback (issue #191): a launcher-style start
-            # must pre-fill the picker with the home folder, never
-            # System32 or the interpreter directory the CWD happens to be.
-            state.active_directory = default_search_directory()
+        resolution = config_service.resolve_selection(cfg, selected)
+        if resolution is not None and resolution.config_name is not None:
+            # Multi-folder group startup (#255): the committed selection is
+            # the config NAME — the picker echoes the 📁 group entry — while
+            # filesystem consumers work on the group's primary (first
+            # existing) scan root through ``primary_active_directory()``.
+            state.active_config_name = resolution.config_name
+            if resolution.primary:
+                state.active_directory = Path(resolution.primary)
+        elif resolution is not None and resolution.primary:
+            # Single-folder or plain path: commit the path as before.
+            state.active_directory = Path(resolution.primary)
+        if not state.active_directory:
+            # Fall-through chain, exactly as before: first configured
+            # directory, then the policy default. The group echo is
+            # cleared — a group with no existing root never became the
+            # active selection.
+            state.active_config_name = None
+            if available_dirs:
+                state.active_directory = Path(available_dirs[0])
+            else:
+                # Empty-config fallback (issue #191): a launcher-style start
+                # must pre-fill the picker with the home folder, never
+                # System32 or the interpreter directory the CWD happens to be.
+                state.active_directory = default_search_directory()
 
     if not available_dirs:
         available_dirs = [str(state.active_directory)]
@@ -136,11 +152,25 @@ def _config_response(state: ServerState) -> dict:
         "max_search_depth": eff_depth,
         "theme": cfg.theme,
         "directories": available_dirs,
+        # Structured combobox payload (#255): 📁 group entries for
+        # multi-folder configs, 📄 path entries otherwise. Additive —
+        # ``directories`` keeps its flat path-list shape for existing
+        # consumers.
+        "directory_entries": [
+            {"label": entry.label, "icon": entry.icon, "paths": list(entry.paths)}
+            for entry in config_service.get_directory_combobox_values(cfg)
+        ],
         "extensions": extensions,
         "filters": filters,
         "search_exclude_dirs": list(cfg.search_exclude_dirs),
         "search_exclude_files": list(cfg.search_exclude_files),
-        "active_directory": str(state.active_directory) if state.active_directory else "",
+        # Echo of the committed selection (#255): the config NAME while a
+        # group is active, else the plain path string.
+        "active_directory": state.active_config_name
+        or (str(state.active_directory) if state.active_directory else ""),
+        # Filesystem anchor for the selection: the group's primary scan
+        # root while a group is active, else the active directory itself.
+        "active_directory_path": str(state.primary_active_directory() or ""),
         "config_path": str(config_path),
         "config_exists": config_path.exists(),
         "column_headers": list(cfg.column_headers or cfg.column_names),
@@ -194,6 +224,8 @@ def apply_config_from_disk(state: ServerState, config_path: Path) -> dict:
     state.trial_content = None
     state.config_path = config_path
     state.active_directory = _choose_active_directory(loaded, config_path)
+    # The re-derived selection is a plain path, never a group (#255).
+    state.active_config_name = None
     return _config_response(state)
 
 
@@ -287,6 +319,8 @@ async def load_content_endpoint(payload: LoadContentRequest, request: Request) -
     # the only record GET /content can echo for a path-less trial.
     state.trial_content = payload.content
     state.active_directory = _choose_active_directory(loaded, None)
+    # The re-derived selection is a plain path, never a group (#255).
+    state.active_config_name = None
     response = _config_response(state)
     response["session_trial"] = True
     return response
@@ -306,10 +340,12 @@ async def create_config_endpoint(payload: CreateConfigRequest, request: Request)
 
     result = propose_creation(
         target_dir,
-        # The starter's search_dir: the session's active directory, or the
-        # policy default (home for launcher-style starts) — never the
-        # process CWD, which a Start-Menu launch puts in System32 (#191).
-        search_dir=state.active_directory or default_search_directory(),
+        # The starter's search_dir: the session's filesystem anchor — the
+        # primary scan root while a group is selected (#255), else the
+        # active directory — or the policy default (home for launcher-style
+        # starts). Never the process CWD (#191), never a group NAME: a
+        # starter config must scan a real folder.
+        search_dir=state.primary_active_directory() or default_search_directory(),
     )
     if result.status in {"SKIPPED", "FAILED"}:
         raise HTTPException(status_code=400, detail=result.message)
@@ -319,6 +355,8 @@ async def create_config_endpoint(payload: CreateConfigRequest, request: Request)
     state.session_trial = False
     state.config_path = target_config
     state.active_directory = _choose_active_directory(loaded, target_config)
+    # The re-derived selection is a plain path, never a group (#255).
+    state.active_config_name = None
     return _config_response(state)
 
 
@@ -335,8 +373,10 @@ async def template_config_endpoint(request: Request) -> dict:
     state: ServerState = request.app.state.server_state
     # default_search_directory over a bare CWD (issue #191): an unset
     # active directory under a launcher start resolves to the home folder
-    # instead of System32 / the interpreter directory.
-    cwd = str(default_search_directory(state.active_directory))
+    # instead of System32 / the interpreter directory. The primary scan
+    # root (#255) keeps a group NAME out of the rendered {cwd} — the
+    # template placeholder must always be a real folder.
+    cwd = str(default_search_directory(state.primary_active_directory()))
     return {
         "content": STARTER_CONFIG_TEMPLATE.format(cwd=cwd),
         "filename": ".profiles",
@@ -375,6 +415,8 @@ async def reload_config_endpoint(request: Request) -> dict:
     state.trial_content = None
     state.config_path = config_path
     state.active_directory = _choose_active_directory(loaded, config_path)
+    # The re-derived selection is a plain path, never a group (#255).
+    state.active_config_name = None
     response = _config_response(state)
     response["reloaded"] = True
     return response
@@ -578,4 +620,7 @@ async def select_directory(payload: SelectDirectoryRequest, request: Request) ->
     if not path.exists() or not path.is_dir():
         raise HTTPException(status_code=400, detail="Directory does not exist")
     state.active_directory = path
+    # A picked directory is a plain path selection, never a group (#255):
+    # the echo reverts from the group name to the selected path.
+    state.active_config_name = None
     return _config_response(state)
