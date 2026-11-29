@@ -247,10 +247,15 @@ class TestFindActiveConfigByName:
         assert result.scan == ("M:/prod_dir",)
 
 
-class TestAutoSelectDirectoryWithName:
-    """config_service.auto_select_directory returns config name."""
+class TestAutoSelectDirectory:
+    """config_service.auto_select_directory — committed selection value (#255).
 
-    def test_returns_config_name_on_match(self, tmp_path: Path) -> None:
+    A hostname-matched multi-folder config selects its display name (the
+    📁 group entry); a single-folder config selects its scan path directly.
+    """
+
+    def test_returns_scan_path_on_single_folder_match(self, tmp_path: Path) -> None:
+        """A hostname-matched single-folder config selects its scan path (#255)."""
         conf = tmp_path / ".profiles"
         conf.write_text(
             "version: 1\n"
@@ -266,10 +271,10 @@ class TestAutoSelectDirectoryWithName:
         reader = ConfigReader(conf)
         config = reader.load()
         result = config_service.auto_select_directory(config, "prod-host")
-        assert result == "prod"
+        assert result == "M:/prod_dir"
 
     def test_returns_first_config_when_no_hostname_match(self, tmp_path: Path) -> None:
-        """Falls back to config name when hostname doesn't match."""
+        """Falls back to the first config's scan path when hostname doesn't match."""
         conf = tmp_path / ".profiles"
         conf.write_text(
             "version: 1\n"
@@ -285,7 +290,15 @@ class TestAutoSelectDirectoryWithName:
         reader = ConfigReader(conf)
         config = reader.load()
         result = config_service.auto_select_directory(config, "other-host")
-        assert result == "prod"
+        assert result == "M:/fallback_dir"
+
+    def test_auto_select_returns_group_name_for_multi_folder_match(self) -> None:
+        cfg = _config_with_configs({"prod": MachineConfiguration(name="prod", scan=("/a", "/b"))})
+        assert config_service.auto_select_directory(cfg, "any-host") == "prod"
+
+    def test_auto_select_returns_path_for_single_folder_match(self) -> None:
+        cfg = _config_with_configs({"solo": MachineConfiguration(name="solo", scan=("/only",))})
+        assert config_service.auto_select_directory(cfg, "any-host") == "/only"
 
 
 class TestConfigNameFromYaml:

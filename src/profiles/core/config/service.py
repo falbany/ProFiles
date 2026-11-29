@@ -151,23 +151,34 @@ def auto_select_directory(config: AppConfig, hostname: str) -> str:
     """Return the best initial combobox selection for *hostname*.
 
     Priority:
-    1. Configuration whose `match` criteria matches *hostname* — returns
-       the config's display name (``name`` or first ``scan`` path).
-    2. First configuration with a non-empty ``scan`` list — returns its
-       display name or first scan path.
+    1. Configuration whose ``match`` criteria matches *hostname* — a
+       multi-folder configuration (more than one non-empty ``scan`` path)
+       selects its display name (the 📁 group entry); a single-folder
+       configuration selects its scan path directly.
+    2. First configuration with non-empty ``scan`` paths — same rule.
     3. ``config.search_dir`` (may be empty).
+
+    The returned string is the *committed selection value*: a config name
+    for multi-folder groups, a path otherwise — :func:`resolve_selection`
+    resolves it back to scan roots.
     """
     active_cfg = select_active_configuration(config, hostname, "", "")
 
     if active_cfg:
         if active_cfg.scan:
-            return active_cfg.name or active_cfg.scan[0]
+            paths = [p for p in active_cfg.scan if p]
+            if len(paths) > 1:
+                return active_cfg.name or paths[0]
+            return paths[0] if paths else (active_cfg.name or "")
         if active_cfg.name:
             return active_cfg.name
 
     for cfg in config.configurations:
         if cfg.scan:
-            return cfg.name or cfg.scan[0]
+            paths = [p for p in cfg.scan if p]
+            if len(paths) > 1:
+                return cfg.name or paths[0]
+            return paths[0] if paths else (cfg.name or "")
 
     return config.search_dir
 
