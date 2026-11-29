@@ -236,12 +236,17 @@ def get_directory_combobox_values(config: AppConfig) -> list[DirectoryEntry]:
 
     Order:
     1. ``search_dir`` (if set) as a 📄 path entry.
-    2. Each config's display name as a 📁 entry with **all** its ``scan`` paths.
+    2. Each **multi-folder** config's display name (more than one non-empty
+       ``scan`` path) as a 📁 entry with all its non-empty ``scan`` paths.
     3. Individual scan paths from all configs as 📄 entries.
 
-    Every ``scan`` path from every config appears both as part of its
-    config group (📁) **and** as its own individual entry (📄).  This lets
-    users scan an entire config group or pick a single path from it.
+    Group entries are emitted only for multi-folder configs: a single-folder
+    config contributes just its 📄 path entry (step 3), so a one-directory
+    config never shows a redundant duplicate group.
+
+    Paths of multi-folder configs appear both as part of their config group
+    (📁) **and** as their own individual entry (📄).  This lets users scan
+    an entire config group or pick a single path from it.
 
     Config groups always include their complete ``scan`` list, even if
     some paths also appear in ``search_dir`` — the scan merges results
@@ -264,7 +269,8 @@ def get_directory_combobox_values(config: AppConfig) -> list[DirectoryEntry]:
             )
         )
 
-    # 2. Config groups with ALL their scan paths (no filtering)
+    # 2. Config groups — only for multi-folder configs (more than one
+    #    non-empty scan path); single-folder configs are covered by step 3.
     for cfg in config.configurations:
         if not cfg.scan:
             continue
@@ -272,7 +278,7 @@ def get_directory_combobox_values(config: AppConfig) -> list[DirectoryEntry]:
         if not display_name:
             continue
         paths = [p for p in cfg.scan if p]
-        if not paths:
+        if len(paths) <= 1:
             continue
         entries.append(
             DirectoryEntry(

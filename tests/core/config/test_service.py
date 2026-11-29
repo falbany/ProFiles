@@ -12,6 +12,11 @@ from profiles.core.config.service import (
 )
 
 
+def _config_with_configs(configs: dict[str, MachineConfiguration]) -> AppConfig:
+    """Build an AppConfig from a ``{name: MachineConfiguration}`` mapping."""
+    return AppConfig(configurations=list(configs.values()))
+
+
 class TestFindConfigurationByHostname:
     """ConfigReader.find_configuration_by_hostname."""
 
@@ -104,7 +109,8 @@ class TestDirectoryComboboxValues:
         entries = get_directory_combobox_values(config)
         labels = [e.label for e in entries]
         assert "prod" in labels
-        assert "dev" in labels
+        # dev has a single scan path: no 📁 group entry (#255) — only its 📄 path.
+        assert all(not (e.label == "dev" and e.icon == "📁") for e in entries)
         assert "/prod/path1" in labels
         assert "/prod/path2" in labels
         assert "/dev/path" in labels
@@ -130,6 +136,28 @@ class TestDirectoryComboboxValues:
         assert entries[0].label == "/fallback/dir"
         assert entries[0].paths == ["/fallback/dir"]
         assert entries[0].icon == "📄"
+
+    def test_combobox_multi_folder_config_gets_group_and_path_entries(self) -> None:
+        """A 2-folder config yields a 📁 group entry plus individual 📄 entries."""
+        from profiles.core.config.service import get_directory_combobox_values
+
+        cfg = _config_with_configs(
+            {"station": MachineConfiguration(name="station", scan=("/a", "/b"))}
+        )
+        entries = get_directory_combobox_values(cfg)
+        group = [e for e in entries if e.label == "station"]
+        assert len(group) == 1 and group[0].icon == "📁"
+        assert group[0].paths == ["/a", "/b"]
+        assert sum(1 for e in entries if e.paths == ["/a"]) == 1  # 📄 entry still there
+
+    def test_combobox_single_folder_config_gets_no_group_entry(self) -> None:
+        """A 1-folder config contributes only its 📄 path entry — no duplicate group."""
+        from profiles.core.config.service import get_directory_combobox_values
+
+        cfg = _config_with_configs({"solo": MachineConfiguration(name="solo", scan=("/only",))})
+        entries = get_directory_combobox_values(cfg)
+        assert all(not (e.label == "solo" and e.icon == "📁") for e in entries)
+        assert [e.paths for e in entries] == [["/only"]]
 
 
 class TestFindConfigByName:
