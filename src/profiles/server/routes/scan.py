@@ -162,42 +162,41 @@ async def execute_scan(payload: ScanRequest, request: Request) -> dict:
         eff_recursive = True  # today's absence meaning (Pydantic default was True)
         max_depth_override = None
 
-    # Watch re-target (issue #223; refined by the final review; #240): a
-    # scan keeps a running watcher in step with the scanned directory —
-    # but a scan of the SAME directory with UNCHANGED search intent skips
-    # the stop/start cycle entirely: restarting on every rescan was
-    # needless churn, and every stop is a thread join (the costliest
-    # thing a route can do — hence the to_thread hops below keep that
-    # wait off the event loop). The intent compared here is the DERIVED
-    # one (eff_recursive plus the picked depth), not the raw payload
-    # fields: a depth pick alone must re-target the probe onto the
-    # boundary the scan walks (#240). When the intent changed or the
-    # directory moved, the watcher restarts onto the new root (a full
-    # restart IS the re-target: it re-baselines the snapshot and
-    # re-resolves the per-directory boundary), or stops when the root is
-    # dead so no poller is left watching a missing directory. A vanished
-    # root with an unchanged directory and intent is the watcher's own
-    # error path, not this branch's. The helpers serialize on
-    # ``watch_ops_lock``; no outer lock here (double-acquire on a
+    # Watch re-target (issue #223; refined by the final review; #240;
+    # per-root set #255): a scan keeps a running watch in step with the
+    # scanned selection — but a scan of the SAME roots with UNCHANGED
+    # search intent skips the stop/start cycle entirely: restarting on
+    # every rescan was needless churn, and every stop is a thread join
+    # (the costliest thing a route can do — hence the to_thread hops
+    # below keep that wait off the event loop). The intent compared here
+    # is the DERIVED one (eff_recursive plus the picked depth), not the
+    # raw payload fields: a depth pick alone must re-target the probes
+    # onto the boundary the scan walks (#240). When the intent changed or
+    # the root set moved, the whole set is rebuilt onto the roots the
+    # scan walks (a full restart IS the re-target: it re-baselines the
+    # snapshots and re-resolves the per-directory boundaries), or stops
+    # when no root exists so no poller is left watching a missing
+    # directory. A vanished root with an unchanged set and intent is the
+    # watcher's own error path, not this branch's. The helpers serialize
+    # on ``watch_ops_lock``; no outer lock here (double-acquire on a
     # non-reentrant Lock deadlocks).
     same_watch_target = (
-        state.watcher is not None
-        and state.watcher.directory == state.active_directory
+        [watcher.directory for watcher in state.watchers] == existing_roots
         and eff_recursive == state.watch_recursive
         and payload.max_depth == state.watch_max_depth
     )
     state.watch_recursive = eff_recursive
     state.watch_max_depth = payload.max_depth
-    if state.watcher is not None and not same_watch_target:
-        target = state.active_directory
-        if target is None or not target.exists():
+    if state.watchers and not same_watch_target:
+        if not existing_roots:
             await asyncio.to_thread(
-                _stop_watcher, state, error="Watch stopped: directory does not exist"
+                _stop_watchers, state, error="Watch stopped: directory does not exist"
             )
         else:
             await asyncio.to_thread(
-                _start_watcher,
+                _start_watchers,
                 state,
+                roots=existing_roots,
                 recursive=eff_recursive,
                 max_depth_override=max_depth_override,
             )
@@ -286,17 +285,17 @@ class WatchRequest(BaseModel):
     recursive: bool = True
 
 
-def _detach_watcher(state: ServerState) -> DirectoryWatcher | None:
-    """Swap the active watcher out of state under the cheap state lock.
+def _detach_watchers(state: ServerState) -> list[DirectoryWatcher]:
+    """Swap the active watcher set out of state under the cheap state lock.
 
-    Returns the detached watcher (or ``None``). The caller owns stopping
-    it — outside ``_watch_lock``, per the join discipline documented on
-    :func:`_stop_watcher`.
+    Returns the detached watchers (possibly empty). The caller owns
+    stopping them — outside ``_watch_lock``, per the join discipline
+    documented on :func:`_stop_watchers`.
     """
     with state._watch_lock:  # pylint: disable=protected-access
-        watcher = state.watcher
-        state.watcher = None
-        return watcher
+        watchers = state.watchers
+        state.watchers = []
+        return watchers
 
 
 def _watcher_error_exit(state: ServerState, owner: DirectoryWatcher, message: str) -> None:
@@ -304,18 +303,20 @@ def _watcher_error_exit(state: ServerState, owner: DirectoryWatcher, message: st
 
     ``on_error`` fires on the watcher's own thread as it exits — joining
     there is pointless, and any lock held across a join here would
-    deadlock the stop path (final review, #223). Clear the watch state
-    only when the failing watcher is STILL the active one: a replacement
-    started in the meantime must not be cleared by a stale error.
+    deadlock the stop path (final review, #223). Remove ONLY the failing
+    watcher, and only while it is STILL in the set: a replacement started
+    in the meantime must not be cleared by a stale error. With several
+    roots the remaining pollers keep running (graceful degradation, #255)
+    — the watch un-toggles only when the failing one was the last.
     """
     with state._watch_lock:  # pylint: disable=protected-access
-        if state.watcher is owner:
-            state.watcher = None
+        if any(watcher is owner for watcher in state.watchers):
+            state.watchers = [w for w in state.watchers if w is not owner]
             state.watch_error = message
 
 
-def _stop_watcher(state: ServerState, *, error: str | None = None) -> None:
-    """Stop the active watch and record or clear its error state.
+def _stop_watchers(state: ServerState, *, error: str | None = None) -> None:
+    """Stop the active watch set and record or clear its error state.
 
     Join discipline (final review, #223): the lifecycle serializes under
     ``state.watch_ops_lock``; ``_watch_lock`` guards only the brief state
@@ -326,105 +327,169 @@ def _stop_watcher(state: ServerState, *, error: str | None = None) -> None:
     worker thread (``asyncio.to_thread``) before invoking this helper.
     """
     with state.watch_ops_lock:  # pylint: disable=protected-access
-        watcher = _detach_watcher(state)
+        old = _detach_watchers(state)
         with state._watch_lock:  # pylint: disable=protected-access
             state.watch_error = error
-        if watcher is not None:
+        for watcher in old:
             watcher.stop()
 
 
-def _start_watcher(
+def _start_watchers(
     state: ServerState,
     *,
+    roots: list[Path],
     recursive: bool,
     max_depth_override: int | None = None,
 ) -> None:
-    """Start (or replace) the directory watcher on the active directory.
+    """Start (or replace) the per-root watcher set (#255).
 
-    The probe's depth and excludes come from
+    One :class:`DirectoryWatcher` per root in *roots* — the roots the
+    caller already filtered to the selection's existing ones (a
+    single-root enable may still pass a missing root: shipped
+    enable-then-error). Each probe's depth and excludes come from
     :func:`scanner.effective_search_boundary` — the same merge that
     governs a scan of the same root; *max_depth_override* (a scan's depth
-    pick, #240) threads through so the probe samples the depth the scan
+    pick, #240) threads through so every probe samples the depth the scan
     walks (``None`` defers to the config chain, as on enable). Same join
-    discipline as :func:`_stop_watcher` (:func:`_detach_watcher`, ops
-    lock, join outside ``_watch_lock``); the new watcher is stored BEFORE
-    the previous one is joined, so the watch never gaps to "off" during a
-    replacement, and a change noticed by the outgoing poller in that
-    overlap still bumps ``watch_seq`` (it was a real change). Callbacks
-    capture *state* only: ``on_change`` bumps ``watch_seq`` under the
-    cheap lock (the watcher-thread contract), ``on_error`` runs the
-    join-free identity-checked teardown (:func:`_watcher_error_exit`).
-    A fresh enable clears a stale ``watch_error``.
+    discipline as :func:`_stop_watchers` (:func:`_detach_watchers`, ops
+    lock, joins outside ``_watch_lock``); the new list is stored BEFORE
+    the previous watchers are joined, so the watch never gaps to "off"
+    during a replacement, and a change noticed by an outgoing poller in
+    that overlap still bumps ``watch_seq`` (it was a real change).
+    Callbacks capture *state* only: the shared ``on_change`` bumps
+    ``watch_seq`` under the cheap lock (the watcher-thread contract),
+    while each root's ``on_error`` closes over that root's OWN error box
+    via default-arg capture — the loop-closure trap: a plain closure would
+    leave every watcher identity-checking the LAST loop iteration's
+    watcher. ``on_error`` runs the join-free identity-checked teardown
+    (:func:`_watcher_error_exit`). A fresh start clears a stale
+    ``watch_error``.
     """
     with state.watch_ops_lock:  # pylint: disable=protected-access
-        old = _detach_watcher(state)
+        old = _detach_watchers(state)
         with state._watch_lock:  # pylint: disable=protected-access
             state.watch_error = None
-
-        directory = state.active_directory
-        if directory is None:  # The route 400s before this; fail safe.
-            if old is not None:
-                old.stop()
-            return
-
-        depth, exclude_dirs = scanner.effective_search_boundary(
-            str(directory), state.config, recursive=recursive, max_depth_override=max_depth_override
-        )
 
         def _on_change() -> None:
             with state._watch_lock:  # pylint: disable=protected-access
                 state.watch_seq += 1
 
-        # ``error_box`` bridges construction order: ``DirectoryWatcher``
-        # takes ``on_error`` at construction, but the identity check
-        # needs the instance — filled before ``start()``, so the first
-        # possible error always sees it.
-        error_box: list[DirectoryWatcher] = []
+        new_watchers: list[DirectoryWatcher] = []
+        for root in roots:
+            depth, exclude_dirs = scanner.effective_search_boundary(
+                str(root), state.config, recursive=recursive, max_depth_override=max_depth_override
+            )
+            # ``error_box`` bridges construction order: ``DirectoryWatcher``
+            # takes ``on_error`` at construction, but the identity check
+            # needs the instance — filled before ``start()``, so the first
+            # possible error always sees it. The ``_box=error_box`` default
+            # argument binds THIS iteration's box: each watcher's error
+            # exit removes ITSELF, never the last loop variable.
+            error_box: list[DirectoryWatcher] = []
 
-        def _on_error(message: str) -> None:
-            _watcher_error_exit(state, error_box[0], message)
+            # The mutable default IS the loop-closure fix: default-arg
+            # capture binds THIS iteration's box object (filled with the
+            # instance right after construction).
+            def _on_error(  # pylint: disable=dangerous-default-value
+                message: str,
+                *,
+                _box: list[DirectoryWatcher] = error_box,
+            ) -> None:
+                _watcher_error_exit(state, _box[0], message)
 
-        watcher = DirectoryWatcher(
-            directory,
-            exclude_dirs=exclude_dirs,
-            max_depth=depth,
-            on_change=_on_change,
-            on_error=_on_error,
-        )
-        error_box.append(watcher)
-        watcher.start()
+            watcher = DirectoryWatcher(
+                root,
+                exclude_dirs=exclude_dirs,
+                max_depth=depth,
+                on_change=_on_change,
+                on_error=_on_error,
+            )
+            error_box.append(watcher)
+            new_watchers.append(watcher)
+
+        for watcher in new_watchers:
+            watcher.start()
         with state._watch_lock:  # pylint: disable=protected-access
-            state.watcher = watcher
-        if old is not None:
-            old.stop()  # Join outside ``_watch_lock`` (ops lock only).
+            state.watchers = new_watchers
+        for watcher in old:
+            watcher.stop()  # Join outside ``_watch_lock`` (ops lock only).
+
+
+def _slowest_interval_s(state: ServerState) -> float | None:
+    """Slowest root's current adaptive interval (``None`` when not watching, #255).
+
+    The reported cadence is the ``max`` across the watcher set: the
+    slowest root paces how fresh the whole watch can be, so clients
+    polling on it never miss a change on any root.
+    """
+    return max((watcher.interval_s for watcher in state.watchers), default=None)
 
 
 @router.post("/watch")
 async def set_watch_mode(payload: WatchRequest, request: Request) -> dict:
-    """Enable or disable watch mode on the active directory.
+    """Enable or disable watch mode on the committed selection (#255).
 
-    Returns the resulting watching state and the watcher's current
-    adaptive interval (``None`` when not watching).
+    Single-root selections keep today's semantics: the root is started
+    even when missing — it errors on its own first walks (shipped
+    enable-then-error). A config-group selection starts one watcher per
+    EXISTING root only: when none exists the watch simply stays off (200,
+    no HTTP error) with ``watch_error`` naming every folder, and a
+    partially dead group names its skipped roots in ``watch_error`` and
+    the response ``warning``. Returns the resulting watching state and
+    the slowest watcher's current adaptive interval (``None`` when not
+    watching).
     """
     state: ServerState = request.app.state.server_state
     if payload.enabled:
-        if not state.active_directory:
+        active_directory = state.active_directory
+        if not active_directory:
             raise HTTPException(status_code=400, detail="Active directory is not set")
         # Record the recursion intent on enable too (#223): enable-with-
         # recursive-false must mirror the non-recursive boundary on a
         # later re-enable, exactly like a scan does.
         state.watch_recursive = payload.recursive
-        # to_thread hop (final review, #223): the start/stop lifecycle can
-        # join a poller thread — that wait must never block the event loop
-        # every route and the SSE tick share.
-        await asyncio.to_thread(_start_watcher, state, recursive=payload.recursive)
-    else:
-        await asyncio.to_thread(_stop_watcher, state)
-    watcher = state.watcher
-    return {
-        "watching": watcher is not None,
-        "interval_s": watcher.interval_s if watcher is not None else None,
-    }
+        # Resolve the enabled selection (#255): the committed group name,
+        # else the plain path — the same roots a scan of the selection
+        # would cover.
+        selection_value = state.active_config_name or str(active_directory)
+        resolution = resolve_selection(state.config, selection_value)
+        roots: list[Path] = (
+            [Path(p) for p in resolution.roots] if resolution is not None else [active_directory]
+        )
+        if len(roots) > 1:
+            # Group selection (#255): one watcher per EXISTING root.
+            existing_roots = [root for root in roots if root.exists()]
+            missing = [str(root) for root in roots if not root.exists()]
+            if not existing_roots:
+                # A fully-dead group stays off — a 200, not an HTTP error.
+                message = f"None of the {len(roots)} folders exists: {', '.join(missing)}"
+                await asyncio.to_thread(_stop_watchers, state, error=message)
+                return {"watching": False, "interval_s": None, "warning": message}
+            # to_thread hop (final review, #223): the start/stop lifecycle
+            # can join poller threads — that wait must never block the
+            # event loop every route and the SSE tick share.
+            await asyncio.to_thread(
+                _start_watchers, state, roots=existing_roots, recursive=payload.recursive
+            )
+            response: dict = {
+                "watching": bool(state.watchers),
+                "interval_s": _slowest_interval_s(state),
+            }
+            if missing:
+                message = (
+                    f"{len(missing)} of {len(roots)} folders do not exist: {', '.join(missing)}"
+                )
+                with state._watch_lock:  # pylint: disable=protected-access
+                    state.watch_error = message
+                response["warning"] = message
+            return response
+        # Single root: shipped enable-then-error, byte-for-byte — the root
+        # is started even when missing; its own first walks raise the
+        # error and the teardown un-toggles the watch.
+        await asyncio.to_thread(_start_watchers, state, roots=roots, recursive=payload.recursive)
+        return {"watching": bool(state.watchers), "interval_s": _slowest_interval_s(state)}
+    await asyncio.to_thread(_stop_watchers, state)
+    return {"watching": bool(state.watchers), "interval_s": _slowest_interval_s(state)}
 
 
 def _sort_key(column: str) -> Callable[[Any], Any]:
@@ -631,14 +696,13 @@ def _selection_label(state: ServerState) -> str:
 
 def scan_status_payload(state: ServerState) -> dict:
     """Build one `status` SSE event payload from the current scan state."""
-    watcher = state.watcher
     return {
         "in_progress": state.scan_in_progress,
         "count": len(state.cached_results),
         "progress": state.scan_progress_count,
         "directory": _selection_label(state),
-        "watching": watcher is not None,
-        "watch_interval_s": watcher.interval_s if watcher is not None else None,
+        "watching": bool(state.watchers),
+        "watch_interval_s": _slowest_interval_s(state),
         "watch_seq": state.watch_seq,
         "watch_error": state.watch_error,
     }

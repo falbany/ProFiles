@@ -71,14 +71,18 @@ class ServerState:
     # the /api/scan/events SSE payload (issue #152). Server-global by the
     # existing single-active-scan state model (see the #152 design spec).
     scan_progress_count: int = 0
-    # Watch-mode runtime (issue #223): the active directory-mtime probe
-    # plus its bookkeeping. ``watch_seq`` counts debounced change
-    # notifications; the watcher thread and route handlers both mutate
-    # the watch fields under ``_watch_lock`` (cheap counter bumps only —
-    # the watcher-thread callback contract). ``watch_recursive`` records
-    # the recursion intent of the last scan/enable so a re-enable mirrors
-    # the same boundary.
-    watcher: DirectoryWatcher | None = None
+    # Watch-mode runtime (issue #223; per-root set #255): one directory-
+    # mtime probe per EXISTING root of the committed selection, plus its
+    # bookkeeping. The set models "one watcher per existing root of the
+    # selection" — a group watches all its live folders, a single-root
+    # selection watches its one root (started even when missing: it errors
+    # on its own first walk). ``watch_seq`` counts debounced change
+    # notifications across the whole set; the watcher threads and route
+    # handlers both mutate the watch fields under ``_watch_lock`` (cheap
+    # counter bumps and list swaps only — the watcher-thread callback
+    # contract). ``watch_recursive`` records the recursion intent of the
+    # last scan/enable so a re-enable mirrors the same boundary.
+    watchers: list[DirectoryWatcher] = field(default_factory=list)
     watch_seq: int = 0
     watch_error: str | None = None
     watch_recursive: bool = True
