@@ -76,6 +76,9 @@ async def execute_scan(payload: ScanRequest, request: Request) -> dict:
     state.scan_progress_count = 0
     if payload.directory:
         state.active_directory = normalize_user_path(payload.directory)
+        # An explicit scan directory is a plain path selection (#255): the
+        # group echo must revert from the config name to the scanned path.
+        state.active_config_name = None
 
     # Derived scan intent (#240) — ONE derivation, before any use. An
     # explicit max_depth wins (depth 1 IS root-only); the legacy checkbox

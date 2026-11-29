@@ -845,3 +845,38 @@ async def test_max_depth_sentinel_scans_everything(
 
     assert resp.status_code == 200
     assert resp.json()["count"] == _DEEP_TREE_FILE_COUNT
+
+
+# ---------------------------------------------------------------------------
+# Explicit-directory scans clear the group selection (#255)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.anyio
+async def test_scan_with_explicit_directory_clears_group_selection(
+    test_state: ServerState, tmp_path: Path
+) -> None:
+    """POST /api/scan with an explicit path re-commits a plain path (#255).
+
+    Given: a session whose committed selection is the ``prod`` group
+    When: a scan targets an explicit directory
+    Then: ``active_config_name`` clears and ``active_directory`` is the
+        scanned path — the echo reverts from the group name
+    """
+    explicit_dir = tmp_path / "explicit"
+    explicit_dir.mkdir()
+    (explicit_dir / "app_2.0.mttl").write_text("launchable")
+    test_state.active_directory = explicit_dir
+    test_state.active_config_name = "prod"
+
+    app = create_app(test_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(
+            "/api/scan",
+            json={"directory": str(explicit_dir), "extension": ".mttl", "recursive": True},
+        )
+
+    assert resp.status_code == 200
+    assert resp.json()["count"] >= 1
+    assert test_state.active_config_name is None
+    assert test_state.active_directory == explicit_dir
