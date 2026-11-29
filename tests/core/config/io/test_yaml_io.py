@@ -50,10 +50,10 @@ class TestWriteValue:
 
     def test_updates_boolean(self, tmp_path: Path) -> None:
         conf = tmp_path / ".profiles"
-        conf.write_text("defaults:\n  recursive_search: false\n", encoding="utf-8")
-        write_value(conf, "defaults.recursive_search", True)
+        conf.write_text("defaults:\n  scan_metrics: false\n", encoding="utf-8")
+        write_value(conf, "defaults.scan_metrics", True)
         content = conf.read_text(encoding="utf-8")
-        assert "recursive_search: true" in content
+        assert "scan_metrics: true" in content
 
     def test_missing_file_creates(self, tmp_path: Path) -> None:
         conf = tmp_path / ".profiles"

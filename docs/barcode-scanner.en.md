@@ -40,14 +40,14 @@ When barcode mode is active, ProFiles installs a **document-level `keydown` list
 Barcode content is parsed as semicolon-delimited key=value pairs:
 
 ```
-filter=.py;ext=toml;recursive=0;dir=/Users/me/docs;scan=1
+filter=.py;ext=toml;depth=3;dir=/Users/me/docs;scan=1
 ```
 
 | Key | Alias(es) | Description |
 |-----|-----------|-------------|
 | `filter` | `query`, `search`, `filter_text` | Text filter applied to the file list |
 | `ext` | `extension`, `filetype` | File extension filter (e.g., `.py`, `.toml`) |
-| `recursive` | `recurse`, `recursive_search` | Legacy flag mapped to the scan depth: `0`/`false`/`off` → Depth 1 (selected directory only); `1`/`true`/`on` → configured max search depth |
+| `depth` | — | Scan depth: integer `N` — 1 = selected directory only, N = N levels below it; absent = keep the current depth |
 | `dir` | `directory`, `path`, `folder` | Directory path to scan. `~` expands to the OS home directory |
 | `scan` | — | `1`/`true` → auto-trigger scan after applying values; `0`/`false` → apply only |
 
@@ -140,7 +140,7 @@ The button uses consistent app styling:
 | Function | File | Description |
 |----------|------|-------------|
 | `parseBarcodeInput(raw)` | `utils/barcodeScanner.ts` | Parses the raw barcode string into `{ values, isPlainFilter }` |
-| `normalizeKey(key)` | `utils/barcodeScanner.ts` | Maps aliases (e.g., `directory` → `dir`, `recurse` → `recursive`) |
+| `normalizeKey(key)` | `utils/barcodeScanner.ts` | Maps aliases (e.g., `directory` → `dir`, `extension` → `ext`) |
 | `handleBarcodeToggle()` | `App.tsx` | Toggles barcode mode and manages the global keydown listener |
 | `handleBarcodeSubmit(raw)` | `App.tsx` | Applies parsed values and optionally triggers a scan |
 

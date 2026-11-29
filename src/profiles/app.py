@@ -18,7 +18,7 @@ from profiles.core import AppConfig, actions, load_config
 from profiles.core.config.io.yaml_io import PRIMARY_CONFIG_NAME
 from profiles.core.environment.system import format_user_host
 from profiles.core.paths import default_config_path
-from profiles.core.processing.scanner import scan_and_process
+from profiles.core.processing.scanner import effective_search_boundary, scan_and_process
 from profiles.core.telemetry import events
 from profiles.core.telemetry.diagnostics import (
     configure_logger,
@@ -488,10 +488,15 @@ class ProFileApp:
             for cfg in _config.configurations:
                 ext = _config.extensions[0] if _config.extensions else "All"
                 for directory in cfg.scan:
+                    # Recursion derives from the effective depth (#253):
+                    # depth > 1 scans that many levels below the directory,
+                    # depth <= 1 is a flat scan of the directory itself.
+                    eff_depth, _ = effective_search_boundary(directory, _config, recursive=True)
                     # Use scan_and_process to enable metrics logging
                     scanned_files = scan_and_process(
                         directory,
                         extension=ext,
+                        recursive=eff_depth > 1,
                         exclude_dirs=_config.search_exclude_dirs,
                         exclude_files=cfg.search_exclude_files,
                         config=_config,  # Pass config for scan_metrics

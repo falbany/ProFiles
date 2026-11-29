@@ -297,10 +297,10 @@ async def test_scan_applies_exclusions_from_config_matching_scan_path(
 
 
 @pytest.mark.anyio
-async def test_scan_recursive_flag_overrides_machine_recursive_entry(
+async def test_scan_legacy_recursive_flag_flat_and_deep(
     test_state: ServerState,
 ) -> None:
-    """The web checkbox is explicit intent: recursive=false beats recursive_search=True."""
+    """The legacy ``recursive`` request field (stale cached client) still works."""
     sub = test_state.active_directory / "sub"
     sub.mkdir()
     (sub / "nested.mttl").write_text("nested", encoding="utf-8")
@@ -308,13 +308,12 @@ async def test_scan_recursive_flag_overrides_machine_recursive_entry(
         MachineConfiguration(
             name="programs",
             scan=(str(test_state.active_directory),),
-            recursive_search=True,
         )
     ]
     app = create_app(test_state)
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
-        # recursive=false wins over the matching entry's recursive_search=True.
+        # recursive=false scans the selected directory only.
         await client.post("/api/scan", json={"recursive": False})
         flat_response = await client.get("/api/scan/results")
         flat_names = [item["filename"] for item in flat_response.json()["items"]]

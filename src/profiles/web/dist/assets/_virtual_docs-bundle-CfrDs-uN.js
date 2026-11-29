@@ -1881,7 +1881,6 @@ This section defines default parameters applicable to all machines.
 | \`theme\`               | enum               | \`"auto"\`             | UI theme: \`"light"\`, \`"dark"\`, or \`"auto"\` (Material Design 3; the web UI resolves \`"auto"\` and unknown values to dark)                                                                                                       |
 | \`language\`            | enum               | \`"en"\`               | GUI language: \`"en"\` (English) or \`"fr"\` (French); toggled from the status-bar language button (cycles en → fr → en)                                                  |
 | \`search_dir\`          | string             | \`""\`                 | Default search directory for Directory field                                                                                                                      |
-| \`recursive_search\`    | bool               | \`false\`              | **Deprecated.** Formerly the Recursive checkbox initial state; superseded by \`max_search_depth\`, which now drives the UI Depth dropdown. Still parsed (the scanner honors it when no explicit override arrives); the web UI ignores it; a deprecation warning is logged on load. |
 | \`extensions\`          | array of strings   | \`[All, .lnk]\`        | Extension combobox presets (fallback for \`configs\` sections)                                                                                                     |
 | \`filters\`             | array of strings   | \`["", PROD, DEV]\` | Filter combobox presets ("" = show all files)                                                                                                                     |
 | \`row_colors\`          | array of objects   | \`[]\`                 | Generic row-coloring rules applied to ALL configurations. Each object has \`pattern\` (string) and \`color\` (#RRGGBB)                                                |
@@ -1905,7 +1904,6 @@ defaults:
   theme: dark
   language: en
   search_dir: "C:/Users/YourName/Workspace"
-  # recursive_search: deprecated — use max_search_depth
   extensions: [All, .lnk, .pdf, .docx]
   filters: ["", PROD, DEV, DEV]
   row_colors:
@@ -1959,7 +1957,6 @@ Configurations can \`extend\` another configuration to inherit settings. Lists a
 | \`search_exclude_files\` | array of strings | No | Per-station file exclusion patterns. APPENDED to \`defaults.search_exclude_files\`. Same wildcard syntax. |
 | \`search_exclude_dirs\` | array of strings | No | Per-station directory exclusion patterns (overrides \`defaults.search_exclude_dirs\`). |
 | \`max_search_depth\`    | integer            | No       | Per-station maximum scan depth override (1 = selected directory only; ∞ = unlimited). Drives the UI Depth dropdown. |
-| \`recursive_search\`    | bool               | No       | **Deprecated.** Formerly the per-station recursion override; superseded by \`max_search_depth\`, which now drives the UI Depth dropdown. Still parsed (the scanner honors it when no explicit override arrives); the web UI ignores it; a deprecation warning is logged on load. |
 
 ### \`match\` Field
 
@@ -2222,7 +2219,6 @@ defaults:
   close_after_execute: false
   theme: dark
   search_dir: /path/to/production/root
-  # recursive_search: deprecated — use max_search_depth
   extensions: [All, .lnk, .pdf, .docx, .xlsx]
   filters: ["", PROD, DEV, DEV, TMP]
   row_colors:
@@ -2635,7 +2631,6 @@ Cette section définit les paramètres par défaut applicables à toutes les mac
 | \`theme\`               | enum               | \`"auto"\`             | Thème d'interface : \`"light"\`, \`"dark"\` ou \`"auto"\` (Material Design 3)     |
 | \`language\`            | enum               | \`"en"\`               | Langue de l'interface : \`"en"\` (anglais) ou \`"fr"\` (français) ; basculable via le bouton langue de la barre de statut (cycle en → fr → en) |
 | \`search_dir\`          | string             | \`""\`                 | Répertoire de recherche par défaut pour le champ Directory                  |
-| \`recursive_search\`    | bool               | \`false\`              | **Déprécié.** Anciennement l'état initial de la case à cocher Recursive ; remplacé par \`max_search_depth\`, qui pilote désormais le menu déroulant Depth de l'interface. Toujours analysé (le scanner l'honore en l'absence de surcharge explicite) ; l'interface web l'ignore ; un avertissement de dépréciation est journalisé au chargement. |
 | \`extensions\`          | array of strings   | \`[All, .lnk]\`        | Présélections du combobox Extension (remplies par \`configs\`)      |
 | \`filters\`             | array of strings   | \`["", PROD, DEV]\` | Présélections du combobox Filter ("" = tous les fichiers)                   |
 | \`row_colors\`          | array of objects   | \`[]\`                 | Règles de coloration génériques appliquées à TOUS les configurations. Chaque objet a \`pattern\` (string) et \`color\` (#RRGGBB)        |
@@ -2659,7 +2654,6 @@ defaults:
   theme: dark
   language: en
   search_dir: "C:/Users/YourName/Workspace"
-  # recursive_search : déprécié — utilisez max_search_depth
   extensions: [All, .lnk, .pdf, .docx]
   filters: ["", PROD, DEV, ENG]
   row_colors:
@@ -2713,7 +2707,6 @@ Les configurations peuvent \`extend\` une autre configuration pour hériter des 
 | \`search_exclude_files\` | array of strings | Non | Motifs d'exclusion de fichiers par station. AJOUTÉS à \`defaults.search_exclude_files\`. Même syntaxe de jokers. |
 | \`search_exclude_dirs\` | array of strings | Non | Motifs d'exclusion de répertoires par station (remplace \`defaults.search_exclude_dirs\`). |
 | \`max_search_depth\`    | integer            | Non         | Profondeur de scan maximale par station (1 = répertoire sélectionné uniquement ; ∞ = illimité). Pilote le menu déroulant Depth de l'interface. |
-| \`recursive_search\`    | bool               | Non         | **Déprécié.** Anciennement la surcharge de récursivité par station ; remplacé par \`max_search_depth\`, qui pilote désormais le menu déroulant Depth de l'interface. Toujours analysé (le scanner l'honore en l'absence de surcharge explicite) ; l'interface web l'ignore ; un avertissement de dépréciation est journalisé au chargement. |
 
 ### Champ \`match\`
 
@@ -2978,7 +2971,6 @@ defaults:
   close_after_execute: false
   theme: dark
   search_dir: /chemin/vers/racine/production
-  # recursive_search : déprécié — utilisez max_search_depth
   extensions: [All, .lnk, .pdf, .docx, .xlsx]
   filters: ["", PROD, DEV, DEV, TMP]
   row_colors:
@@ -5436,14 +5428,14 @@ When barcode mode is active, ProFiles installs a **document-level \`keydown\` li
 Barcode content is parsed as semicolon-delimited key=value pairs:
 
 \`\`\`
-filter=.py;ext=toml;recursive=0;dir=/Users/me/docs;scan=1
+filter=.py;ext=toml;depth=3;dir=/Users/me/docs;scan=1
 \`\`\`
 
 | Key | Alias(es) | Description |
 |-----|-----------|-------------|
 | \`filter\` | \`query\`, \`search\`, \`filter_text\` | Text filter applied to the file list |
 | \`ext\` | \`extension\`, \`filetype\` | File extension filter (e.g., \`.py\`, \`.toml\`) |
-| \`recursive\` | \`recurse\`, \`recursive_search\` | Legacy flag mapped to the scan depth: \`0\`/\`false\`/\`off\` → Depth 1 (selected directory only); \`1\`/\`true\`/\`on\` → configured max search depth |
+| \`depth\` | — | Scan depth: integer \`N\` — 1 = selected directory only, N = N levels below it; absent = keep the current depth |
 | \`dir\` | \`directory\`, \`path\`, \`folder\` | Directory path to scan. \`~\` expands to the OS home directory |
 | \`scan\` | — | \`1\`/\`true\` → auto-trigger scan after applying values; \`0\`/\`false\` → apply only |
 
@@ -5536,7 +5528,7 @@ The button uses consistent app styling:
 | Function | File | Description |
 |----------|------|-------------|
 | \`parseBarcodeInput(raw)\` | \`utils/barcodeScanner.ts\` | Parses the raw barcode string into \`{ values, isPlainFilter }\` |
-| \`normalizeKey(key)\` | \`utils/barcodeScanner.ts\` | Maps aliases (e.g., \`directory\` → \`dir\`, \`recurse\` → \`recursive\`) |
+| \`normalizeKey(key)\` | \`utils/barcodeScanner.ts\` | Maps aliases (e.g., \`directory\` → \`dir\`, \`extension\` → \`ext\`) |
 | \`handleBarcodeToggle()\` | \`App.tsx\` | Toggles barcode mode and manages the global keydown listener |
 | \`handleBarcodeSubmit(raw)\` | \`App.tsx\` | Applies parsed values and optionally triggers a scan |
 
@@ -5660,14 +5652,14 @@ Lorsque le mode code-barres est actif, ProFiles installe un **écouteur \`keydow
 Le contenu du code-barres est analysé en paires \`key=value\` séparées par des points-virgules :
 
 \`\`\`
-filter=.py;ext=toml;recursive=0;dir=/Users/me/docs;scan=1
+filter=.py;ext=toml;depth=3;dir=/Users/me/docs;scan=1
 \`\`\`
 
 | Clé | Alias(es) | Description |
 |-----|-----------|-------------|
 | \`filter\` | \`query\`, \`search\`, \`filter_text\` | Texte de filtre appliqué à la liste des fichiers |
 | \`ext\` | \`extension\`, \`filetype\` | Filtre d'extension de fichier (ex. : \`.py\`, \`.toml\`) |
-| \`recursive\` | \`recurse\`, \`recursive_search\` | Ancien indicateur mappé sur la profondeur de scan : \`0\`/\`false\`/\`off\` → Depth 1 (répertoire sélectionné uniquement) ; \`1\`/\`true\`/\`on\` → profondeur maximale configurée |
+| \`depth\` | — | Profondeur de scan : entier \`N\` — 1 = répertoire sélectionné uniquement, N = N niveaux sous la racine ; absent = conserve la profondeur actuelle |
 | \`dir\` | \`directory\`, \`path\`, \`folder\` | Chemin du répertoire à scanner. \`~\` se développe en le répertoire personnel du système d'exploitation |
 | \`scan\` | — | \`1\`/\`true\` → déclencher automatiquement un scan après application des valeurs ; \`0\`/\`false\` → appliquer uniquement |
 
@@ -5760,7 +5752,7 @@ Le bouton utilise le style cohérent de l'application :
 | Fonction | Fichier | Description |
 |----------|------|-------------|
 | \`parseBarcodeInput(raw)\` | \`utils/barcodeScanner.ts\` | Analyse la chaîne brute en \`{ values, isPlainFilter }\` |
-| \`normalizeKey(key)\` | \`utils/barcodeScanner.ts\` | Mappe les alias (ex. : \`directory\` → \`dir\`, \`recurse\` → \`recursive\`) |
+| \`normalizeKey(key)\` | \`utils/barcodeScanner.ts\` | Mappe les alias (ex. : \`directory\` → \`dir\`, \`extension\` → \`ext\`) |
 | \`handleBarcodeToggle()\` | \`App.tsx\` | Active/désactive le mode code-barres et gère l'écouteur keydown global |
 | \`handleBarcodeSubmit(raw)\` | \`App.tsx\` | Applique les valeurs analysées et déclenche éventuellement un scan |
 
@@ -6720,14 +6712,14 @@ ProFiles supports USB HID barcode scanner input as a keyboard wedge device. When
 **Quick reference — payload format:**
 
 \`\`\`
-filter=.py;ext=toml;recursive=0;dir=/path/to/scannedir;scan=1
+filter=.py;ext=toml;depth=3;dir=/path/to/scannedir;scan=1
 \`\`\`
 
 | Key | Aliases | Description |
 |-----|---------|-------------|
 | \`filter\` | \`query\`, \`search\` | Text filter for the file list |
 | \`ext\` | \`extension\`, \`filetype\` | File extension filter |
-| \`recursive\` | \`recurse\` | Legacy flag mapped to the scan depth: \`0\` → Depth 1 (directory only), \`1\` → configured depth |
+| \`depth\` | — | Scan depth: 1 = selected directory only, N = N levels below it; absent = keep the current depth |
 | \`dir\` | \`directory\`, \`path\` | Directory path (\`~\` expands to home) |
 | \`scan\` | — | \`1\` to auto-trigger scan, \`0\` to apply only |
 
@@ -7357,14 +7349,14 @@ ProFiles prend en charge la saisie par code-barres USB HID en tant que périphé
 **Référence rapide — format de la donnée :**
 
 \`\`\`
-filter=.py;ext=toml;recursive=0;dir=/path/to/scannedir;scan=1
+filter=.py;ext=toml;depth=3;dir=/path/to/scannedir;scan=1
 \`\`\`
 
 | Clé | Alias(es) | Description |
 |-----|-----------|-------------|
 | \`filter\` | \`query\`, \`search\` | Filtre texte pour la liste des fichiers |
 | \`ext\` | \`extension\`, \`filetype\` | Filtre d'extension de fichier |
-| \`recursive\` | \`recurse\` | Ancien indicateur mappé sur la profondeur de scan : \`0\` → Depth 1 (répertoire uniquement), \`1\` → profondeur configurée |
+| \`depth\` | — | Profondeur de scan : 1 = répertoire sélectionné uniquement, N = N niveaux sous la racine ; absent = conserve la profondeur actuelle |
 | \`dir\` | \`directory\`, \`path\` | Chemin du répertoire (\`~\` se développe en répertoire personnel) |
 | \`scan\` | — | \`1\` pour déclencher automatiquement le scan, \`0\` pour appliquer uniquement |
 
@@ -8933,7 +8925,6 @@ columns:
 defaults:
   title: Project Launcher
   theme: light
-  # recursive_search : déprécié — utilisez max_search_depth
   extensions: [mttl OR mttx -backup, mttl, mttx]
   filters: ["", QTY_PRO, QTY_ENG]
 

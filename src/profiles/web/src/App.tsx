@@ -17,7 +17,7 @@ import {
 } from "./api/client";
 import type { AppConfigData, ScannedFileItem, SystemInfo } from "./api/types";
 import { resolveSessionTheme } from "./utils/theme";
-import { barcodeRecursiveToDepth, clampDepth, mergeDirectoryPreference } from "./utils/scanDefaults";
+import { clampDepth, mergeDirectoryPreference } from "./utils/scanDefaults";
 import { useScanController } from "./hooks/useScanController";
 import { useScanProgress } from "./hooks/useScanProgress";
 import { useToast } from "./hooks/useToast";
@@ -230,11 +230,10 @@ export default function App() {
     showToast,
     scanWith: scan.scanWith,
     getScanParams,
-    configDepth,
     onApplyValues: (values) => {
       if (values.filter !== undefined) setFilterText(values.filter);
       if (values.ext !== undefined) setActiveExtension(values.ext);
-      if (values.recursive !== undefined) setDepth(barcodeRecursiveToDepth(values.recursive, depth, configDepth));
+      if (values.depth !== undefined) setDepth(clampDepth(values.depth));
       if (values.dir !== undefined) setActiveDirectory(values.dir);
     },
     onSingleMatch: setSingleMatchFile,

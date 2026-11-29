@@ -10,7 +10,7 @@
 export interface BarcodeParsedInput {
   filter: string;
   ext: string;
-  recursive: boolean;
+  depth: number;
   dir: string;
   scan: boolean;
 }
@@ -28,7 +28,7 @@ export function barcodeShouldScan(values: Partial<BarcodeParsedInput>): boolean 
   return values.scan === true ||
     values.filter !== undefined ||
     values.ext !== undefined ||
-    values.recursive !== undefined ||
+    values.depth !== undefined ||
     values.dir !== undefined;
 }
 
@@ -44,7 +44,6 @@ function normalizeKey(key: string): string {
   // Accept common aliases
   if (k === "extension" || k === "file_ext" || k === "filetype") return "ext";
   if (k === "directory" || k === "path" || k === "folder") return "dir";
-  if (k === "recurse" || k === "recursive_search") return "recursive";
   if (k === "filter_text" || k === "query" || k === "search") return "filter";
   return k;
 }
@@ -53,7 +52,7 @@ function normalizeKey(key: string): string {
  * Parse a raw barcode string into structured key=value pairs.
  *
  * Format: `key=value;key=value;...`
- * Example: `filter=.py;ext=toml;recursive=0;dir=/Users/me/docs;scan=1`
+ * Example: `filter=.py;ext=toml;depth=3;dir=/Users/me/docs;scan=1`
  *
  * If the string contains no `=` at all, it is treated as a plain filter
  * value (isPlainFilter = true).
@@ -88,9 +87,11 @@ export function parseBarcodeInput(raw: string): BarcodeParseResult {
       case "ext":
         values.ext = value;
         break;
-      case "recursive":
-        values.recursive = parseBoolean(value, true);
+      case "depth": {
+        const parsed = Number.parseInt(value, 10);
+        if (!Number.isNaN(parsed)) values.depth = parsed;
         break;
+      }
       case "dir":
         values.dir = value;
         break;

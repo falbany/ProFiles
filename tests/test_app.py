@@ -14,7 +14,7 @@ from packaging.version import Version
 
 import profiles
 from profiles.app import ProFileApp, init_default_config, main
-from profiles.core.config.models import AppConfig
+from profiles.core.config.models import AppConfig, MachineConfiguration
 from profiles.core.telemetry.diagnostics import default_log_path
 from profiles.desktop.handoff import HandoffResult
 from profiles.desktop.lifecycle import ServerStartError
@@ -200,6 +200,45 @@ class TestRunHeadless:
         app._config = mocker.MagicMock()
         exit_code = app.run_headless(file_path=Path("C:/nonexistent_xyz.mttl"))
         assert exit_code == 1
+
+    def test_scan_recursion_derives_from_depth(self, tmp_path: Path, mocker) -> None:  # type: ignore[no-untyped-def]
+        """No key and default depth 10 → recursive launch scan (#253)."""
+        (tmp_path / "top.mttl").write_text("", encoding="utf-8")
+        mocker.patch("profiles.app.configure_logger")
+        mocker.patch("profiles.app.load_config")
+        scan_spy = mocker.patch("profiles.app.scan_and_process", return_value=[])
+        mocker.patch("profiles.core.actions.launch_selected_file")
+
+        app = ProFileApp()
+        app._logger = mocker.MagicMock()
+        app._config = AppConfig(
+            search_dir=str(tmp_path),
+            skip_config_prompt=True,
+            configurations=[MachineConfiguration(scan=(str(tmp_path),))],
+        )
+        exit_code = app.run_headless()
+        assert exit_code == 0
+        kwargs = scan_spy.call_args.kwargs
+        assert kwargs["recursive"] is True  # default depth 10 > 1
+
+    def test_scan_depth_one_is_flat(self, tmp_path: Path, mocker) -> None:  # type: ignore[no-untyped-def]
+        """``max_search_depth: 1`` → flat launch scan (#253)."""
+        mocker.patch("profiles.app.configure_logger")
+        mocker.patch("profiles.app.load_config")
+        scan_spy = mocker.patch("profiles.app.scan_and_process", return_value=[])
+        mocker.patch("profiles.core.actions.launch_selected_file")
+
+        app = ProFileApp()
+        app._logger = mocker.MagicMock()
+        app._config = AppConfig(
+            search_dir=str(tmp_path),
+            skip_config_prompt=True,
+            configurations=[MachineConfiguration(scan=(str(tmp_path),), max_search_depth=1)],
+        )
+        exit_code = app.run_headless()
+        assert exit_code == 0
+        kwargs = scan_spy.call_args.kwargs
+        assert kwargs["recursive"] is False  # depth 1 = directory only
 
     def test_launch_fails(self, tmp_path: Path, mocker) -> None:  # type: ignore[no-untyped-def]
         f = tmp_path / "fail.mttl"

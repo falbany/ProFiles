@@ -147,7 +147,6 @@ class Defaults(BaseModel):
     theme: Literal["light", "dark", "auto"] = "auto"
     language: Literal["en", "fr"] = "en"
     search_dir: str = ""
-    recursive_search: bool = False
     extensions: list[str] = Field(default_factory=lambda: ["All", ".lnk"])
     filters: list[str] = Field(default_factory=lambda: ["", "PROD", "DEV"])
     row_colors: list[RowColor] = Field(default_factory=list)
@@ -204,7 +203,6 @@ class MachineConfig(BaseModel):
     row_colors: list[RowColor] | None = None
     search_exclude_files: list[str] | None = None
     max_search_depth: int | None = Field(default=None, ge=0)
-    recursive_search: bool | None = None
     search_exclude_dirs: list[str] | None = None
 
     @field_validator("scan", mode="before")

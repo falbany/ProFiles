@@ -30,29 +30,6 @@ _DEFAULT_FILE_COLUMN_WIDTH = 600
 _DEFAULT_COLUMN_WIDTH = 150
 
 _LOGGER = logging.getLogger(__name__)
-_RECURSIVE_SEARCH_DEPRECATED_MSG = (
-    "recursive_search is deprecated and will be removed; use max_search_depth"
-)
-
-
-def _warn_recursive_search_deprecation(raw: dict) -> None:
-    """Log a deprecation warning for every declared ``recursive_search`` key.
-
-    Warn-but-honored (issue #240): the values are still parsed into the
-    configuration — the scanner keeps honoring them — only this log line
-    announces the upcoming removal.
-
-    Args:
-        raw: The parsed YAML configuration mapping (``defaults`` + ``configs``).
-    """
-    defaults = raw.get("defaults")
-    if isinstance(defaults, dict) and "recursive_search" in defaults:
-        _LOGGER.warning(_RECURSIVE_SEARCH_DEPRECATED_MSG)
-    configs = raw.get("configs")
-    if isinstance(configs, dict):
-        for name, entry in configs.items():
-            if isinstance(entry, dict) and "recursive_search" in entry:
-                _LOGGER.warning("configs.%s.%s", name, _RECURSIVE_SEARCH_DEPRECATED_MSG)
 
 
 class ConfigReader:
@@ -115,7 +92,6 @@ class ConfigReader:
                 raise ValueError("configuration file is empty")
             validate(raw)
             schema = AppConfigYaml.model_validate(raw)
-            _warn_recursive_search_deprecation(raw)
             config = AppConfig()
             # A throwaway reader bound to a <memory> sentinel: the apply
             # helpers are instance methods but never read instance state
@@ -195,7 +171,6 @@ class ConfigReader:
             self._build_column_configs(config)
             return config
 
-        _warn_recursive_search_deprecation(raw)
         return config
 
     def _apply_defaults(self, config: AppConfig, schema: AppConfigYaml) -> None:
@@ -207,7 +182,6 @@ class ConfigReader:
         config.theme = d.theme
         config.language = d.language
         config.search_dir = d.search_dir
-        config.recursive_search = d.recursive_search
         config.extensions = tuple(d.extensions)
         config.filters = tuple(d.filters)
         config.search_exclude_dirs = tuple(d.search_exclude_dirs)
@@ -279,7 +253,6 @@ class ConfigReader:
                 row_colors=tuple((rc.pattern, rc.color) for rc in m.row_colors or ()),
                 search_exclude_files=tuple(m.search_exclude_files or ()),
                 max_search_depth=m.max_search_depth,
-                recursive_search=m.recursive_search,
                 search_exclude_dirs=tuple(m.search_exclude_dirs or ()),
             )
             for name, m in resolved.items()

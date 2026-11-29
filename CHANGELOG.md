@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **`recursive_search` configuration key** (issue #253): removed outright
+  after the #240 deprecation — `max_search_depth` is now the sole scan-depth
+  and recursion control on every surface (`depth > 1` ⇔ recursive;
+  `1` = selected directory only). The CLI headless scan derives recursion
+  from the resolved depth, so sites that relied on the flat-by-default
+  behavior must set `max_search_depth: 1`. Barcode payloads switch from the
+  `recursive` flag to `depth=N`; labels carrying the legacy flag are ignored.
+
 ### Added
 
 - **Per-user configuration path policy** (issue #191): launcher-style

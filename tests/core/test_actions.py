@@ -41,7 +41,6 @@ def _make_config_for_actions(tmp_path: Path) -> AppConfig:
         column_headers=("File", "Version"),
         column_widths=(600, 150),
         column_stretches=(True, False),
-        recursive_search=False,
         close_after_execute=False,
         theme="light",
         skip_config_prompt=True,

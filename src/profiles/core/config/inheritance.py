@@ -91,14 +91,6 @@ def _resolve_machine(
         if base is not None
         else None
     )
-    recursive = (
-        cfg.recursive_search
-        if "recursive_search" in cfg.model_fields_set
-        else base.recursive_search
-        if base is not None
-        else None
-    )
-
     return MachineConfig(
         name=cfg.name,
         extends=cfg.extends,
@@ -111,7 +103,6 @@ def _resolve_machine(
             defaults.search_exclude_files, pick_str_list("search_exclude_files")
         ),
         max_search_depth=max_depth if max_depth is not None else defaults.max_search_depth,
-        recursive_search=recursive if recursive is not None else defaults.recursive_search,
         search_exclude_dirs=_merge_str(
             defaults.search_exclude_dirs, pick_str_list("search_exclude_dirs")
         ),

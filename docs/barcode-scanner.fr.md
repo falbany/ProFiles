@@ -40,14 +40,14 @@ Lorsque le mode code-barres est actif, ProFiles installe un **écouteur `keydown
 Le contenu du code-barres est analysé en paires `key=value` séparées par des points-virgules :
 
 ```
-filter=.py;ext=toml;recursive=0;dir=/Users/me/docs;scan=1
+filter=.py;ext=toml;depth=3;dir=/Users/me/docs;scan=1
 ```
 
 | Clé | Alias(es) | Description |
 |-----|-----------|-------------|
 | `filter` | `query`, `search`, `filter_text` | Texte de filtre appliqué à la liste des fichiers |
 | `ext` | `extension`, `filetype` | Filtre d'extension de fichier (ex. : `.py`, `.toml`) |
-| `recursive` | `recurse`, `recursive_search` | Ancien indicateur mappé sur la profondeur de scan : `0`/`false`/`off` → Depth 1 (répertoire sélectionné uniquement) ; `1`/`true`/`on` → profondeur maximale configurée |
+| `depth` | — | Profondeur de scan : entier `N` — 1 = répertoire sélectionné uniquement, N = N niveaux sous la racine ; absent = conserve la profondeur actuelle |
 | `dir` | `directory`, `path`, `folder` | Chemin du répertoire à scanner. `~` se développe en le répertoire personnel du système d'exploitation |
 | `scan` | — | `1`/`true` → déclencher automatiquement un scan après application des valeurs ; `0`/`false` → appliquer uniquement |
 
@@ -140,7 +140,7 @@ Le bouton utilise le style cohérent de l'application :
 | Fonction | Fichier | Description |
 |----------|------|-------------|
 | `parseBarcodeInput(raw)` | `utils/barcodeScanner.ts` | Analyse la chaîne brute en `{ values, isPlainFilter }` |
-| `normalizeKey(key)` | `utils/barcodeScanner.ts` | Mappe les alias (ex. : `directory` → `dir`, `recurse` → `recursive`) |
+| `normalizeKey(key)` | `utils/barcodeScanner.ts` | Mappe les alias (ex. : `directory` → `dir`, `extension` → `ext`) |
 | `handleBarcodeToggle()` | `App.tsx` | Active/désactive le mode code-barres et gère l'écouteur keydown global |
 | `handleBarcodeSubmit(raw)` | `App.tsx` | Applique les valeurs analysées et déclenche éventuellement un scan |
 

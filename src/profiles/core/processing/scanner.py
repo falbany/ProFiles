@@ -130,9 +130,10 @@ def _resolve_scan_config(
 ) -> tuple[bool, int, tuple[str, ...], tuple[str, ...]]:
     """Resolve effective search configuration for a directory.
 
-    Recursive precedence: ``recursive_override`` (explicit request-time
-    intent, when not ``None``) → ``active.recursive_search`` (matching
-    machine/directory config entry, when defined) → ``recursive`` param.
+    Recursive intent: ``recursive_override`` (explicit request-time
+    intent, when not ``None``) → the ``recursive`` param. Callers derive
+    recursion from the effective depth (issue #253: ``max_search_depth``
+    is the sole depth/recursion control).
 
     Depth precedence: ``max_depth_override`` (explicit request-time
     intent, when not ``None``) → ``active.max_search_depth`` (matching
@@ -140,12 +141,7 @@ def _resolve_scan_config(
     ``config.max_search_depth`` → ``DEFAULT_MAX_SEARCH_DEPTH``.
     """
     active = config_service.find_active_config(config, directory) if config else None
-    if recursive_override is not None:
-        eff_recursive = recursive_override
-    elif active and active.recursive_search is not None:
-        eff_recursive = active.recursive_search
-    else:
-        eff_recursive = recursive
+    eff_recursive = recursive_override if recursive_override is not None else recursive
     eff_depth = (
         max_depth_override
         if max_depth_override is not None

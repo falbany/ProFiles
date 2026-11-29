@@ -64,8 +64,8 @@ async def test_config_payload_exposes_resolved_depth(test_state: ServerState) ->
 
     Given: a config whose defaults set ``max_search_depth = 7``
     When: the config payload is built
-    Then: ``max_search_depth`` is 7 and the deprecated ``recursive_search``
-        key is gone from the payload
+    Then: ``max_search_depth`` is 7 and the removed ``recursive_search``
+        key is absent from the payload
     """
     test_state.config.max_search_depth = 7
     app = create_app(test_state)

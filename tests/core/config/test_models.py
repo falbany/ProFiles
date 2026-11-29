@@ -22,7 +22,6 @@ class TestAppConfig:
         assert config.gui_auto_launch is True
         assert config.close_after_execute is False
         assert config.search_dir == ""
-        assert config.recursive_search is False
         assert config.column_names == ()  # Empty by default, built from "columns" section
         assert config.column_widths == ()  # Empty by default
         assert config.extensions == ("All", ".lnk")
@@ -40,7 +39,6 @@ class TestAppConfig:
             gui_auto_launch=False,
             close_after_execute=True,
             search_dir="M:/tests",
-            recursive_search=True,
             column_names=("A", "B"),
             column_headers=("A", "B"),
             column_widths=(100, 200),

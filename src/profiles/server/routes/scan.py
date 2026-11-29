@@ -161,11 +161,10 @@ async def execute_scan(payload: ScanRequest, request: Request) -> dict:
             extension=payload.extension,
             filter_text=payload.filter_text,
             recursive=eff_recursive,
-            # The derived intent (#240) is explicit user intent: it always
-            # wins over any matching machine-config recursive_search
-            # override, and an explicit depth wins over the config chain
-            # for this scan (recursive= is still honored when the override
-            # is somehow None).
+            # The derived intent (#240) is explicit user intent: recursion
+            # is governed by the derived recursive/depth alone, and an
+            # explicit depth wins over the config chain for this scan
+            # (#253 removed the recursive_search config fallback).
             recursive_override=eff_recursive,
             max_depth_override=max_depth_override,
             column_names=state.config.column_names,
