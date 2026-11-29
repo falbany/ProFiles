@@ -386,3 +386,148 @@ async def test_create_with_group_selected_writes_primary_path(
     starter = ConfigReader(written).load()
     assert starter.search_dir == str(dir_a)
     assert starter.search_dir != "prod"
+
+
+# ---------------------------------------------------------------------------
+# select-directory accepts config names (issue #255)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.anyio
+async def test_select_directory_by_group_name(test_state: ServerState, tmp_path: Path) -> None:
+    """Posting the config name selects the group: echo = name, path = primary.
+
+    Given: a ``prod`` machine config scanning two folders, only the first
+        of which exists on disk
+    When: ``POST /api/config/select-directory`` is sent the NAME ``prod``
+    Then: the response echoes the committed group name, and the state
+        commits the name with the group's primary (first existing) scan
+        root as the filesystem path
+    """
+    dir_a = tmp_path / "dir_a"
+    dir_a.mkdir()
+    dir_b = tmp_path / "dir_b"  # intentionally absent: primary is dir_a
+    test_state.config.configurations = [
+        MachineConfiguration(
+            name="prod",
+            match=MatchCriteria(hostname=("*",)),
+            scan=(str(dir_a), str(dir_b)),
+        )
+    ]
+    app = create_app(test_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/config/select-directory", json={"directory": "prod"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["active_directory"] == "prod"
+    assert body["active_directory_path"] == str(dir_a)
+    assert test_state.active_config_name == "prod"
+    assert test_state.active_directory == dir_a
+
+
+@pytest.mark.anyio
+async def test_select_directory_group_name_case_insensitive(
+    test_state: ServerState, tmp_path: Path
+) -> None:
+    """The name match is case-insensitive: ``PROD`` selects ``prod`` (#255).
+
+    Given: a machine config named ``prod`` scanning two existing folders
+    When: the selection is posted as ``PROD``
+    Then: the request succeeds and echoes the config's canonical name
+    """
+    dir_a = tmp_path / "dir_a"
+    dir_a.mkdir()
+    dir_b = tmp_path / "dir_b"
+    dir_b.mkdir()
+    test_state.config.configurations = [
+        MachineConfiguration(
+            name="prod",
+            match=MatchCriteria(hostname=("*",)),
+            scan=(str(dir_a), str(dir_b)),
+        )
+    ]
+    app = create_app(test_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/config/select-directory", json={"directory": "PROD"})
+
+    assert response.status_code == 200
+    assert response.json()["active_directory"] == "prod"
+
+
+@pytest.mark.anyio
+async def test_select_directory_single_folder_name_lands_on_path(
+    test_state: ServerState, tmp_path: Path
+) -> None:
+    """A single-folder config name resolves to its scan path (#255).
+
+    Given: a machine config named ``solo`` scanning exactly one folder
+    When: the selection is posted as ``solo``
+    Then: the response echoes the PATH (never a group) and the state
+        commits that folder as a plain directory selection
+    """
+    only_root = tmp_path / "solo_root"
+    only_root.mkdir()
+    test_state.config.configurations = [
+        MachineConfiguration(
+            name="solo",
+            match=MatchCriteria(hostname=("*",)),
+            scan=(str(only_root),),
+        )
+    ]
+    app = create_app(test_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/config/select-directory", json={"directory": "solo"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["active_directory"] == str(only_root)
+    assert test_state.active_directory == only_root
+    assert test_state.active_config_name is None
+
+
+@pytest.mark.anyio
+async def test_select_directory_unknown_name_still_400s(test_state: ServerState) -> None:
+    """An unknown name that is not an existing path is refused as today.
+
+    Given: a value matching no config name and no directory on disk
+    When: the selection is posted
+    Then: the historical 400 with the exact legacy message is returned
+    """
+    app = create_app(test_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/config/select-directory", json={"directory": "nope"})
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Directory does not exist"
+
+
+@pytest.mark.anyio
+async def test_select_directory_group_with_no_existing_root_400s(
+    test_state: ServerState, tmp_path: Path
+) -> None:
+    """A group whose scan roots exist nowhere is refused, never committed (#255).
+
+    Given: a machine config named ``ghost`` scanning two folders, neither
+        of which exists on disk
+    When: the selection is posted as ``ghost``
+    Then: the historical 400 with the exact legacy message is returned and
+        the previous selection is left untouched
+    """
+    ghost_a = tmp_path / "ghost_a"  # intentionally absent from disk
+    ghost_b = tmp_path / "ghost_b"  # intentionally absent from disk
+    test_state.config.configurations = [
+        MachineConfiguration(
+            name="ghost",
+            match=MatchCriteria(hostname=("*",)),
+            scan=(str(ghost_a), str(ghost_b)),
+        )
+    ]
+    app = create_app(test_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/config/select-directory", json={"directory": "ghost"})
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Directory does not exist"
+    assert test_state.active_config_name is None
+    assert test_state.active_directory == tmp_path / "programs"

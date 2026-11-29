@@ -11,6 +11,7 @@ from profiles.core.config.diagnostics import collect_config_issues
 from profiles.core.config.io.yaml_io import content_hash, is_config_file_name, write_text_atomic
 from profiles.core.config.models import AppConfig
 from profiles.core.config.reader import ConfigReader
+from profiles.core.config.service import resolve_selection
 from profiles.core.config.template import STARTER_CONFIG_TEMPLATE
 from profiles.core.paths import default_search_directory
 from profiles.core.processing import scanner
@@ -614,13 +615,44 @@ async def save_as_config_endpoint(payload: SaveAsRequest, request: Request) -> d
 
 @router.post("/select-directory")
 async def select_directory(payload: SelectDirectoryRequest, request: Request) -> dict:
-    """Update active directory."""
+    """Update the active selection: a config name or a plain directory.
+
+    Resolution order (#255): ① the posted value is normalized; ② it is
+    resolved against the configuration with
+    :func:`~profiles.core.config.service.resolve_selection`, so a config
+    NAME wins over a path interpretation; ③ a multi-folder group (a name
+    matching a config with more than one scan path) commits the NAME as
+    the selection echo and the group's primary (first existing) scan root
+    as the filesystem path — refused with 400 when no root exists; ④
+    anything else (plain path, single-folder name → its path, unknown
+    value) keeps the historical behaviour exactly: the target must be an
+    existing directory or the legacy ``"Directory does not exist"`` 400
+    is raised. Single-folder selections are therefore byte-identical to
+    the pre-#255 endpoint.
+    """
     state: ServerState = request.app.state.server_state
-    path = normalize_user_path(payload.directory)
+    # ① Normalize first: resolve_selection is pure and expects a
+    # normalized value.
+    normalized = normalize_user_path(payload.directory)
+    # ② A config name match takes precedence over the path reading.
+    resolution = resolve_selection(state.config, str(normalized))
+    # ③ Group selection (#255): commit the NAME as the echo and the
+    # group's primary scan root as the filesystem anchor. A group with no
+    # existing root is refused — it must never become the active
+    # selection.
+    if resolution is not None and resolution.config_name is not None:
+        if resolution.primary is None:
+            raise HTTPException(status_code=400, detail="Directory does not exist")
+        state.active_config_name = resolution.config_name
+        state.active_directory = Path(resolution.primary)
+        return _config_response(state)
+    # ④ Plain path or single-folder name (→ its scan path): the
+    # historical behaviour, unchanged. A picked directory is a plain path
+    # selection, never a group (#255): the echo reverts from the group
+    # name to the selected path.
+    state.active_config_name = None
+    path = Path(resolution.primary) if resolution is not None and resolution.primary else normalized
     if not path.exists() or not path.is_dir():
         raise HTTPException(status_code=400, detail="Directory does not exist")
     state.active_directory = path
-    # A picked directory is a plain path selection, never a group (#255):
-    # the echo reverts from the group name to the selected path.
-    state.active_config_name = None
     return _config_response(state)
