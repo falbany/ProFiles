@@ -34,9 +34,14 @@ Every line follows this shape:
 | `CONFIG_INVALID` | YAML/validation error | `error` |
 | `CONFIG_RELOAD_FAILED` | Reload raised | `error` |
 | `CONFIG_CREATE_FAILED` | Starter write failed | `error` |
-| `SCAN_COMPLETE` | Directory scan finished (INFO) | `dir`, `ext`, `filter`, `files`, `recursive` |
-| `SCAN_METRICS` | Same scan, DEBUG only | `dir`, `duration_ms`, `rate`, `errors` |
+| `SCAN_COMPLETE` | Directory scan finished (INFO) | `dir`, `roots` (multi-root scans only), `ext`, `filter`, `files`, `recursive` |
+| `SCAN_METRICS` | Same scan, DEBUG only | `dir`, `roots` (multi-root scans only), `duration_ms`, `rate`, `errors` |
+| `SLOW_SCAN` | Scan slower than 5 s (WARNING) | `dir`, `roots` (multi-root scans only), `duration_ms`, `files`, `errors` |
 | `SCAN_FAILED` | Scan exception | `dir`, `error` |
+| `SCAN_ROOT_SKIPPED` | A configured root missing on disk was excluded from the scan/watch set (DEBUG) | `root`, `reason` |
+| `WATCH_ENABLED` | Watcher set (re)built — user enable or scan re-target | `roots` |
+| `WATCH_DISABLED` | Watcher set stopped — INFO on user disable, WARNING with `reason` on degradation | `roots`, `reason` |
+| `WATCH_ERROR` | One root's watcher died; the others keep watching (WARNING) | `root`, `error`, `remaining` |
 | `THEME_SWITCHED` | User changed theme | `value`, `warnings` |
 | `LANG_SWITCHED` | User changed language | `value` |
 | `WCAG_CONTRAST_FAINT` | Theme pair below AA ratio | `pair`, `ratio`, `fg`, `bg` |
@@ -122,6 +127,11 @@ grep 'FILTER_CHANGED' profiles.log
 **All hash verifications that mismatched (WARNING):**
 ```bash
 grep 'HASH_VERIFIED.*match=false' profiles.log
+```
+
+**Watch degradation post-mortem (which root dropped, what survived):**
+```bash
+grep -E '(WATCH_ERROR|WATCH_DISABLED.*reason=|SCAN_ROOT_SKIPPED)' profiles.log
 ```
 
 **All right-click reveal/launch failures:**

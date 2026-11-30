@@ -42,8 +42,12 @@ from profiles.core.telemetry.events import (
     processing_failed,
     scan_complete,
     scan_failed,
+    scan_root_skipped,
     theme_switched,
     toast,
+    watch_disabled,
+    watch_enabled,
+    watch_error,
     wcag_contrast_faint,
     web_client,
     web_client_left,
@@ -278,6 +282,92 @@ class TestScanEvents:
                 duration_ms=25.0,
             )
         assert "SLOW_SCAN" not in caplog.text
+
+    def test_multi_root_attribution(self, caplog: pytest.LogCaptureFixture) -> None:
+        """roots=N lands on SCAN_COMPLETE, SLOW_SCAN and SCAN_METRICS when > 1."""
+        logger = logging.getLogger("test_scan_roots")
+        with caplog.at_level(logging.DEBUG, logger=logger.name):
+            scan_complete(
+                logger,
+                directory="base",
+                extension="*",
+                filter_text="",
+                files=1612,
+                recursive=True,
+                duration_ms=7500.0,
+                errors=0,
+                roots=2,
+            )
+        text = caplog.text
+        assert "SCAN_COMPLETE dir=base roots=2 ext=" in text
+        assert "SLOW_SCAN dir=base roots=2 duration_ms=7500.000" in text
+        assert "SCAN_METRICS dir=base roots=2 duration_ms=" in text
+
+    def test_single_root_keeps_legacy_shape(self, caplog: pytest.LogCaptureFixture) -> None:
+        """The default roots=1 emits no roots= field (log-parser back-compat)."""
+        logger = logging.getLogger("test_scan_single_root")
+        with caplog.at_level(logging.DEBUG, logger=logger.name):
+            scan_complete(
+                logger,
+                directory="base",
+                extension="*",
+                filter_text="",
+                files=10,
+                recursive=True,
+                duration_ms=1.0,
+            )
+        assert "roots=" not in caplog.text
+
+    def test_root_skipped_debug(self, caplog: pytest.LogCaptureFixture) -> None:
+        """A skipped configured root is logged at DEBUG with its reason."""
+        logger = logging.getLogger("test_scan_root_skipped")
+        with caplog.at_level(logging.DEBUG, logger=logger.name):
+            scan_root_skipped(logger, root="/gone", reason="folder does not exist")
+        assert 'SCAN_ROOT_SKIPPED root=/gone reason="folder does not exist"' in caplog.text
+
+    def test_root_skipped_quotes_paths_with_spaces(self, caplog: pytest.LogCaptureFixture) -> None:
+        """Root paths containing spaces are emitted quoted (grammar-valid)."""
+        logger = logging.getLogger("test_scan_root_skipped_quoted")
+        with caplog.at_level(logging.DEBUG, logger=logger.name):
+            scan_root_skipped(logger, root="/home/My Files", reason="folder does not exist")
+        assert 'SCAN_ROOT_SKIPPED root="/home/My Files"' in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# Watch mode
+# ---------------------------------------------------------------------------
+
+
+class TestWatchEvents:
+    def test_watch_enabled(self, caplog: pytest.LogCaptureFixture) -> None:
+        """WATCH_ENABLED carries the watched root count at INFO."""
+        logger = logging.getLogger("test_watch_enabled")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            watch_enabled(logger, roots=2)
+        assert "WATCH_ENABLED roots=2" in caplog.text
+
+    def test_watch_disabled_plain_info(self, caplog: pytest.LogCaptureFixture) -> None:
+        """A plain user disable logs WATCH_DISABLED at INFO with no reason."""
+        logger = logging.getLogger("test_watch_disabled")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            watch_disabled(logger, roots=1)
+        assert "WATCH_DISABLED roots=1" in caplog.text
+
+    def test_watch_disabled_with_reason_is_warning(self, caplog: pytest.LogCaptureFixture) -> None:
+        """A degradation stop (dead directory) logs WATCH_DISABLED at WARNING."""
+        logger = logging.getLogger("test_watch_disabled_reason")
+        with caplog.at_level(logging.WARNING, logger=logger.name):
+            watch_disabled(logger, roots=2, reason="Watch stopped: directory does not exist")
+        assert (
+            'WATCH_DISABLED roots=2 reason="Watch stopped: directory does not exist"' in caplog.text
+        )
+
+    def test_watch_error(self, caplog: pytest.LogCaptureFixture) -> None:
+        """WATCH_ERROR names the dead root, the message and the survivors."""
+        logger = logging.getLogger("test_watch_error")
+        with caplog.at_level(logging.WARNING, logger=logger.name):
+            watch_error(logger, root="/dead root", error="cannot walk", remaining=1)
+        assert 'WATCH_ERROR root="/dead root" error="cannot walk" remaining=1' in caplog.text
 
 
 # ---------------------------------------------------------------------------

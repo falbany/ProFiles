@@ -12,6 +12,7 @@ tests.
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
 from collections.abc import Sequence
 from pathlib import Path
@@ -758,3 +759,158 @@ def test_interval_s_reports_slowest(test_state: ServerState) -> None:
     payload = scan_status_payload(test_state)
     assert payload["watching"] is True
     assert payload["watch_interval_s"] == 4.2
+
+
+# ---------------------------------------------------------------------------
+# Watch telemetry (issue #257): the lifecycle is reconstructible from the log
+# ---------------------------------------------------------------------------
+
+
+def _watch_records(caplog: pytest.LogCaptureFixture, event: str) -> list[logging.LogRecord]:
+    """Caplog records whose formatted message carries *event*."""
+    return [r for r in caplog.records if event in r.message]
+
+
+@pytest.mark.anyio
+async def test_watch_enable_disable_logged(
+    test_state: ServerState, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Enable logs WATCH_ENABLED roots=N; a plain disable logs INFO, no reason."""
+    app = create_app(test_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            await client.post("/api/scan/watch", json={"enabled": True, "recursive": True})
+            await client.post("/api/scan/watch", json={"enabled": False})
+
+    enabled = _watch_records(caplog, "WATCH_ENABLED")
+    disabled = _watch_records(caplog, "WATCH_DISABLED")
+    assert enabled and "roots=1" in enabled[0].message
+    assert disabled and "roots=1" in disabled[0].message
+    # A user disable is an INFO state change without a degradation reason.
+    assert "reason=" not in disabled[0].message
+    assert disabled[0].levelno == logging.INFO
+
+
+@pytest.mark.anyio
+async def test_scan_dead_dir_stop_logs_reason(
+    test_state: ServerState, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A scan onto a dead root logs WATCH_DISABLED WARNING with the reason."""
+    app = create_app(test_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        await client.post("/api/scan/watch", json={"enabled": True, "recursive": True})
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            await client.post(
+                "/api/scan",
+                json={
+                    "directory": str(tmp_path / "nope"),
+                    "recursive": True,
+                    "extension": "",
+                    "filter_text": "",
+                },
+            )
+
+    disabled = _watch_records(caplog, "WATCH_DISABLED")
+    assert disabled
+    assert "roots=1" in disabled[0].message
+    assert 'reason="Watch stopped: directory does not exist"' in disabled[0].message
+    assert disabled[0].levelno == logging.WARNING
+
+
+def test_dead_root_emits_watch_error(
+    test_state: ServerState, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """One root's death logs WATCH_ERROR naming the root and the survivor."""
+    dir_b = tmp_path / "other"
+    dir_b.mkdir()
+    directory = test_state.active_directory
+    assert directory is not None
+    with caplog.at_level(logging.DEBUG, logger="profiles"):
+        scan_routes._start_watchers(test_state, roots=[directory, dir_b], recursive=True)
+        watchers = list(test_state.watchers)
+        assert len(watchers) == 2
+
+        watchers[0]._on_error("share down")  # pylint: disable=protected-access
+
+    errors = _watch_records(caplog, "WATCH_ERROR")
+    assert len(errors) == 1
+    assert f"root={directory}" in errors[0].message
+    assert 'error="share down"' in errors[0].message
+    assert "remaining=1" in errors[0].message
+    assert errors[0].levelno == logging.WARNING
+
+
+def test_last_root_death_logs_remaining_zero(
+    test_state: ServerState, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The last watcher's death logs WATCH_ERROR remaining=0 (watch fully off)."""
+    directory = test_state.active_directory
+    assert directory is not None
+    with caplog.at_level(logging.DEBUG, logger="profiles"):
+        scan_routes._start_watchers(test_state, roots=[directory], recursive=True)
+        watchers = list(test_state.watchers)
+        assert len(watchers) == 1
+
+        watchers[0]._on_error("disk gone")  # pylint: disable=protected-access
+
+    errors = _watch_records(caplog, "WATCH_ERROR")
+    assert len(errors) == 1
+    assert "remaining=0" in errors[0].message
+
+
+@pytest.mark.anyio
+async def test_group_enable_logs_skipped_roots(
+    tmp_path: Path, request: pytest.FixtureRequest, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A partially dead group logs SCAN_ROOT_SKIPPED per missing root + WATCH_ENABLED."""
+    dir_a = tmp_path / "a"
+    dir_c = tmp_path / "c"
+    for directory in (dir_a, dir_c):
+        directory.mkdir()
+        (directory / "app_1.0_PROD.mttl").write_text("launchable")
+    missing = tmp_path / "gone"
+    state = _group_state((str(dir_a), str(missing), str(dir_c)), dir_a)
+    request.addfinalizer(lambda: _stop_all(state))
+
+    app = create_app(state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            response = await client.post(
+                "/api/scan/watch", json={"enabled": True, "recursive": True}
+            )
+
+    assert response.status_code == 200
+    assert len(state.watchers) == 2
+    skipped = _watch_records(caplog, "SCAN_ROOT_SKIPPED")
+    assert len(skipped) == 1
+    assert f"root={missing}" in skipped[0].message
+    assert 'reason="folder does not exist"' in skipped[0].message
+    enabled = _watch_records(caplog, "WATCH_ENABLED")
+    assert enabled and "roots=2" in enabled[0].message
+
+
+@pytest.mark.anyio
+async def test_scan_group_missing_roots_logged(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """execute_scan on a partially dead group logs SCAN_ROOT_SKIPPED per missing root."""
+    dir_a = tmp_path / "a"
+    dir_c = tmp_path / "c"
+    for directory in (dir_a, dir_c):
+        directory.mkdir()
+        (directory / "app_1.0_PROD.mttl").write_text("launchable")
+    missing = tmp_path / "gone"
+    state = _group_state((str(dir_a), str(missing), str(dir_c)), dir_a)
+
+    app = create_app(state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            response = await client.post("/api/scan", json={"recursive": True})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert "warning" in body  # the toast channel and the log now agree
+    skipped = _watch_records(caplog, "SCAN_ROOT_SKIPPED")
+    assert len(skipped) == 1
+    assert f"root={missing}" in skipped[0].message
+    assert 'reason="folder does not exist"' in skipped[0].message

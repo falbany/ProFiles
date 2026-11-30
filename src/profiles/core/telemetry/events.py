@@ -198,11 +198,21 @@ def scan_complete(
     recursive: bool,
     duration_ms: float,
     errors: int = 0,
+    roots: int = 1,
 ) -> None:
-    """Emit SCAN_COMPLETE at INFO; SCAN_METRICS at DEBUG; SLOW_SCAN at WARNING."""
+    """Emit SCAN_COMPLETE at INFO; SCAN_METRICS at DEBUG; SLOW_SCAN at WARNING.
+
+    ``roots`` is the number of filesystem roots the scan merged (#255).
+    Single-root scans (the default) keep today's exact log shape; only a
+    multi-root scan gains a ``roots=N`` attribution field right after
+    ``dir=`` so a merged pass is distinguishable from a single scan of its
+    first folder (issue #257).
+    """
+    attribution = f" roots={roots}" if roots > 1 else ""
     logger.info(
-        "SCAN_COMPLETE dir=%s ext=%s filter=%s files=%d recursive=%s",
+        "SCAN_COMPLETE dir=%s%s ext=%s filter=%s files=%d recursive=%s",
         _quote(directory),
+        attribution,
         _quote(extension),
         _quote(filter_text),
         files,
@@ -210,8 +220,9 @@ def scan_complete(
     )
     if duration_ms > SLOW_SCAN_THRESHOLD_MS:
         logger.warning(
-            "SLOW_SCAN dir=%s duration_ms=%.3f files=%d errors=%d",
+            "SLOW_SCAN dir=%s%s duration_ms=%.3f files=%d errors=%d",
             _quote(directory),
+            attribution,
             duration_ms,
             files,
             errors,
@@ -219,8 +230,9 @@ def scan_complete(
     if logger.isEnabledFor(logging.DEBUG):
         rate = files / (duration_ms / 1000) if duration_ms > 0 else 0.0
         logger.debug(
-            "SCAN_METRICS dir=%s duration_ms=%.3f rate=%.2f errors=%d",
+            "SCAN_METRICS dir=%s%s duration_ms=%.3f rate=%.2f errors=%d",
             _quote(directory),
+            attribution,
             duration_ms,
             rate,
             errors,
@@ -235,6 +247,59 @@ def scan_failed(logger: logging.Logger, *, directory: str, error: str) -> None:
 def scan_skipped(logger: logging.Logger, *, path: str, error: str) -> None:
     """Emit SCAN_SKIPPED at DEBUG (per-entry / per-directory scan skip)."""
     logger.debug('SCAN_SKIPPED path=%s error="%s"', _quote(path), error)
+
+
+def scan_root_skipped(logger: logging.Logger, *, root: str, reason: str) -> None:
+    """Emit SCAN_ROOT_SKIPPED at DEBUG — a configured root excluded from the scan.
+
+    A multi-root selection's missing folders are filtered before the
+    pipeline walks anything (#255); this line names each skipped root so
+    the log records what was NOT scanned and the response warning and
+    ``profiles.log`` agree (issue #257).
+    """
+    logger.debug('SCAN_ROOT_SKIPPED root=%s reason="%s"', _quote(root), reason)
+
+
+# ---------------------------------------------------------------------------
+# Watch mode
+# ---------------------------------------------------------------------------
+
+
+def watch_enabled(logger: logging.Logger, *, roots: int) -> None:
+    """Emit WATCH_ENABLED — the watcher set was (re)built onto *roots* folders.
+
+    INFO like the other state transitions. Covers both a user enable and a
+    scan's re-target onto changed roots/intent (the same
+    ``_start_watchers`` path), so which roots were watched stays
+    reconstructible from the log (issue #257).
+    """
+    logger.info("WATCH_ENABLED roots=%d", roots)
+
+
+def watch_disabled(logger: logging.Logger, *, roots: int, reason: str = "") -> None:
+    """Emit WATCH_DISABLED — the active watcher set was stopped.
+
+    INFO for a plain user disable; WARNING when *reason* names a
+    degradation (e.g. the scanned directory vanished). *roots* is the
+    number of pollers that were running. Nothing is logged when no
+    watcher was active — a no-op disable is not a state change.
+    """
+    if reason:
+        logger.warning('WATCH_DISABLED roots=%d reason="%s"', roots, reason)
+    else:
+        logger.info("WATCH_DISABLED roots=%d", roots)
+
+
+def watch_error(logger: logging.Logger, *, root: str, error: str, remaining: int) -> None:
+    """Emit WATCH_ERROR — one root's watcher died and left the set.
+
+    WARNING: *root* is the dead root, *remaining* the watcher count after
+    its removal (0 = the watch degraded fully off; the other roots of a
+    group keep watching — graceful degradation, #255). Makes post-mortems
+    like "which root dropped, when, did the rest survive?" reconstructible
+    from the log alone (issue #257).
+    """
+    logger.warning('WATCH_ERROR root=%s error="%s" remaining=%d', _quote(root), error, remaining)
 
 
 # ---------------------------------------------------------------------------

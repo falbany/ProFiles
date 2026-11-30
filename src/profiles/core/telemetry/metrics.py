@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -28,10 +29,14 @@ class ScanMetrics:
     files_per_second: float
     recursive: bool
     error_count: int = 0
+    # Number of filesystem roots the scan merged (#255); 1 for a plain
+    # single-folder scan. Surfaced in to_dict()/the log only when > 1, so
+    # single-root consumers keep today's exact shape (issue #257).
+    root_count: int = 1
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for logging/serialization."""
-        return {
+        result: dict[str, Any] = {
             "directory": self.directory,
             "file_count": self.file_count,
             "duration_ms": self.duration_ms,
@@ -39,6 +44,9 @@ class ScanMetrics:
             "recursive": self.recursive,
             "error_count": self.error_count,
         }
+        if self.root_count > 1:
+            result["root_count"] = self.root_count
+        return result
 
 
 class ScanTimer:
@@ -46,12 +54,19 @@ class ScanTimer:
 
     def __init__(
         self,
-        directory: str,
+        directory: str | Sequence[str],
         recursive: bool = False,
         extension: str = "*",
         filter_text: str = "",
     ) -> None:
-        self.directory = directory
+        # Roots attribution (issue #257): a multi-root scan passes the
+        # whole root list. ``directory`` stays the FIRST root so single-
+        # root timers keep today's value byte-identically; ``root_count``
+        # is what lets the log tell a merged pass apart from a scan of
+        # that first folder.
+        self.roots = (directory,) if isinstance(directory, str) else tuple(directory)
+        self.directory = self.roots[0] if self.roots else ""
+        self.root_count = len(self.roots)
         self.recursive = recursive
         self.extension = extension
         self.filter_text = filter_text
@@ -88,6 +103,7 @@ class ScanTimer:
             files_per_second=files_per_second,
             recursive=self.recursive,
             error_count=self.error_count,
+            root_count=self.root_count,
         )
 
     def finish(self, file_count: int) -> ScanMetrics | None:
@@ -116,5 +132,6 @@ class ScanTimer:
                 recursive=metrics.recursive,
                 duration_ms=metrics.duration_ms,
                 errors=metrics.error_count,
+                roots=metrics.root_count,
             )
         return metrics

@@ -516,13 +516,14 @@ candidates during collection. Must not raise.
     Returns:
         Processed results in scan order (failing files are skipped).
     """
-    if isinstance(directories, str):
-        first_dir = directories
-    else:
-        first_dir = directories[0] if directories else ""
+    # Timer attribution carries the WHOLE root list (issue #257): a
+    # multi-root scan logs roots=N instead of posing as a scan of its
+    # first folder. Empty entries walk nothing and are dropped; with no
+    # root at all there is nothing to time (today's gate).
+    roots = [directories] if isinstance(directories, str) else [d for d in directories if d]
     timer = (
-        ScanTimer(first_dir, recursive, extension=extension, filter_text=filter_text)
-        if enable_metrics and first_dir
+        ScanTimer(roots, recursive, extension=extension, filter_text=filter_text)
+        if enable_metrics and roots
         else None
     )
     timer_cm = timer if timer is not None else contextlib.nullcontext()
