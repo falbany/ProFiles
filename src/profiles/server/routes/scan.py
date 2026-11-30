@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -20,10 +21,15 @@ from profiles.core.processing import scanner
 from profiles.core.processing.column_extractor import ATTRIBUTE_KEYWORDS
 from profiles.core.processing.file_metadata import FileAttrs
 from profiles.core.processing.watcher import DirectoryWatcher
+from profiles.core.telemetry import events
 from profiles.server.state import ServerState
 from profiles.utils.path_utils import normalize_user_path
 
 router = APIRouter(prefix="/api/scan", tags=["scan"])
+
+# Telemetry logger (issue #257): watch lifecycle and skipped-root events
+# go to the "profiles" logger — same module-level lookup as state.py.
+_LOGGER = logging.getLogger("profiles")
 
 # Attribute keyword → :class:`FileAttrs` field read for typed sorting.
 # ``ATTRIBUTE_KEYWORDS`` (core) gates which keywords resolve at all; this
@@ -106,11 +112,13 @@ def _resolve_scan_roots(
         roots = [Path(p) for p in resolution.roots]
     else:
         roots = [state.active_directory] if state.active_directory else []
-    return (
-        roots,
-        [r for r in roots if r.exists()],
-        [str(r) for r in roots if not r.exists()],
-    )
+    existing_roots = [r for r in roots if r.exists()]
+    missing_roots = [r for r in roots if not r.exists()]
+    for missing_root in missing_roots:
+        # DEBUG trace (issue #257): the root is filtered out of the walk;
+        # the log names it so the response warning and profiles.log agree.
+        events.scan_root_skipped(_LOGGER, root=str(missing_root), reason="folder does not exist")
+    return (roots, existing_roots, [str(r) for r in missing_roots])
 
 
 @router.post("")
@@ -308,11 +316,18 @@ def _watcher_error_exit(state: ServerState, owner: DirectoryWatcher, message: st
     in the meantime must not be cleared by a stale error. With several
     roots the remaining pollers keep running (graceful degradation, #255)
     — the watch un-toggles only when the failing one was the last.
+
+    The removal emits WATCH_ERROR with the dead root, the message and the
+    surviving watcher count (issue #257); the log line is written OUTSIDE
+    ``_watch_lock`` so the cheap lock stays a state swap.
     """
     with state._watch_lock:  # pylint: disable=protected-access
-        if any(watcher is owner for watcher in state.watchers):
-            state.watchers = [w for w in state.watchers if w is not owner]
-            state.watch_error = message
+        if not any(watcher is owner for watcher in state.watchers):
+            return
+        state.watchers = [w for w in state.watchers if w is not owner]
+        state.watch_error = message
+        remaining = len(state.watchers)
+    events.watch_error(_LOGGER, root=str(owner.directory), error=message, remaining=remaining)
 
 
 def _stop_watchers(state: ServerState, *, error: str | None = None) -> None:
@@ -330,6 +345,11 @@ def _stop_watchers(state: ServerState, *, error: str | None = None) -> None:
         old = _detach_watchers(state)
         with state._watch_lock:  # pylint: disable=protected-access
             state.watch_error = error
+        if old:
+            # Transition log (issue #257): only a real stop logs — a no-op
+            # disable is not a state change. The reason separates a user
+            # disable (none) from a dead-directory stop.
+            events.watch_disabled(_LOGGER, roots=len(old), reason=error or "")
         for watcher in old:
             watcher.stop()
 
@@ -411,6 +431,9 @@ def _start_watchers(
             watcher.start()
         with state._watch_lock:  # pylint: disable=protected-access
             state.watchers = new_watchers
+        # WATCH_ENABLED (issue #257): the watched root count, covering both
+        # a user enable and a scan's re-target onto changed roots/intent.
+        events.watch_enabled(_LOGGER, roots=len(new_watchers))
         for watcher in old:
             watcher.stop()  # Join outside ``_watch_lock`` (ops lock only).
 
@@ -459,7 +482,14 @@ async def set_watch_mode(payload: WatchRequest, request: Request) -> dict:
         if len(roots) > 1:
             # Group selection (#255): one watcher per EXISTING root.
             existing_roots = [root for root in roots if root.exists()]
-            missing = [str(root) for root in roots if not root.exists()]
+            missing_roots = [root for root in roots if not root.exists()]
+            missing = [str(root) for root in missing_roots]
+            for missing_root in missing_roots:
+                # DEBUG trace (issue #257): the watch set skips dead roots
+                # exactly like a scan does; log agrees with the warning.
+                events.scan_root_skipped(
+                    _LOGGER, root=str(missing_root), reason="folder does not exist"
+                )
             if not existing_roots:
                 # A fully-dead group stays off — a 200, not an HTTP error.
                 message = f"None of the {len(roots)} folders exists: {', '.join(missing)}"

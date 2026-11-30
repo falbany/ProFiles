@@ -159,6 +159,92 @@ class TestScanTimerExtensionFilter:
         assert 'filter=""' in scan_lines[0]
 
 
+class TestScanTimerMultiRoot:
+    """Multi-root timers attribute the whole root list, not the first folder (#257)."""
+
+    def test_timer_accepts_root_list(self, tmp_path: Path) -> None:
+        """A root-list timer keeps the first root as directory and counts the roots."""
+        root_a = tmp_path / "a"
+        root_b = tmp_path / "b"
+        root_a.mkdir()
+        root_b.mkdir()
+
+        with ScanTimer([str(root_a), str(root_b)], recursive=True) as timer:
+            timer.record_files(3)
+
+        metrics = timer.get_metrics()
+        assert metrics is not None
+        assert metrics.directory == str(root_a)
+        assert metrics.root_count == 2
+
+    def test_single_root_keeps_count_one(self, tmp_path: Path) -> None:
+        """The plain string form still means exactly one root."""
+        with ScanTimer(str(tmp_path), recursive=False) as timer:
+            timer.record_files(1)
+
+        metrics = timer.get_metrics()
+        assert metrics is not None
+        assert metrics.directory == str(tmp_path)
+        assert metrics.root_count == 1
+
+    def test_finish_logs_roots_field(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A multi-root finish emits SCAN_COMPLETE and SCAN_METRICS with roots=2."""
+        import logging
+
+        root_a = tmp_path / "a"
+        root_b = tmp_path / "b"
+        root_a.mkdir()
+        root_b.mkdir()
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            with ScanTimer([str(root_a), str(root_b)], recursive=False) as timer:
+                pass
+
+            timer.finish(7)
+
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert complete and "roots=2" in complete[0]
+        metrics = [r.message for r in caplog.records if "SCAN_METRICS" in r.message]
+        assert metrics and "roots=2" in metrics[0]
+
+    def test_single_root_finish_has_no_roots_field(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Single-root log lines keep today's exact shape (no roots= field)."""
+        import logging
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            with ScanTimer(str(tmp_path), recursive=False) as timer:
+                pass
+
+            timer.finish(2)
+
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert complete and "roots=" not in complete[0]
+
+    def test_to_dict_root_count_visibility(self) -> None:
+        """root_count appears in to_dict only for multi-root metrics."""
+        single = ScanMetrics(
+            directory="/one",
+            file_count=1,
+            duration_ms=1.0,
+            files_per_second=1.0,
+            recursive=False,
+        )
+        multi = ScanMetrics(
+            directory="/one",
+            file_count=1,
+            duration_ms=1.0,
+            files_per_second=1.0,
+            recursive=False,
+            root_count=3,
+        )
+        assert "root_count" not in single.to_dict()
+        assert multi.to_dict()["root_count"] == 3
+
+
 class TestScanExtensionFilterIntegration:
     """Scanner-level SCAN_COMPLETE carries the actual extension/filter text."""
 
@@ -186,6 +272,49 @@ class TestScanExtensionFilterIntegration:
         assert scan_lines
         assert "ext=.txt" in ";".join(scan_lines)
         assert "filter=alpha" in ";".join(scan_lines)
+
+
+class TestMultiRootScanAttribution:
+    """A merged multi-root scan logs roots=N with dir=<first root> (#257)."""
+
+    def test_multi_root_scan_logs_roots(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """scan_and_process over two roots emits SCAN_COMPLETE with roots=2."""
+        import logging
+
+        root_a = tmp_path / "root_a"
+        root_b = tmp_path / "root_b"
+        root_a.mkdir()
+        root_b.mkdir()
+        (root_a / "a.txt").write_text("x")
+        (root_b / "b.txt").write_text("x")
+
+        config = AppConfig(scan_metrics=True)
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            results = scan_and_process([str(root_a), str(root_b)], extension=".txt", config=config)
+
+        assert len(results) == 2
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(complete) == 1
+        assert "roots=2" in complete[0]
+        assert f"dir={tmp_path / 'root_a'}" in complete[0]
+
+    def test_single_root_scan_stays_legacy(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A single-root scan's SCAN_COMPLETE carries no roots= field."""
+        import logging
+
+        (tmp_path / "a.txt").write_text("x")
+
+        config = AppConfig(scan_metrics=True)
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            results = scan_and_process(str(tmp_path), extension=".txt", config=config)
+
+        assert len(results) == 1
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert complete and "roots=" not in complete[0]
 
 
 class TestScanMetricsIntegration:
