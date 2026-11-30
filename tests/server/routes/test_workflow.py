@@ -8,7 +8,7 @@ from unittest.mock import patch
 import pytest
 from httpx import ASGITransport, AsyncClient
 
-from profiles.core.config.models import AppConfig, WorkflowStep
+from profiles.core.config.models import AppConfig, MachineConfiguration, WorkflowStep
 from profiles.server.app import create_app
 from profiles.server.state import ServerState
 
@@ -69,6 +69,32 @@ async def test_workflow_start_keeps_symlink_form_of_user_path(
     session = resp.json()
     assert session["status"] == "waiting_notify"
     assert session["notify_message"] == f"Path is {link / 'tool.mttl'}"
+
+
+@pytest.mark.anyio
+async def test_workflow_start_accepts_row_path_in_secondary_root(tmp_path: Path) -> None:
+    """The row path (#262) addresses non-primary group roots directly."""
+    root_a = tmp_path / "a"
+    root_a.mkdir()
+    root_b = tmp_path / "b"
+    root_b.mkdir()
+    (root_b / "tool.mttl").write_text("content", encoding="utf-8")
+
+    config = AppConfig(
+        title="Test Bench",
+        launch_hooks={"*.mttl": (WorkflowStep(action="notify", message="Notice: {{filename}}"),)},
+        configurations=[MachineConfiguration(name="user_folders", scan=[str(root_a), str(root_b)])],
+    )
+    state = ServerState(config=config, active_directory=root_a, active_config_name="user_folders")
+    app = create_app(state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post("/api/workflow/start", json={"path": str(root_b / "tool.mttl")})
+
+    assert resp.status_code == 200
+    session = resp.json()
+    assert session["status"] == "waiting_notify"
+    assert session["notify_message"] == "Notice: tool.mttl"
+    assert session["filename"] == "tool.mttl"
 
 
 @pytest.mark.anyio

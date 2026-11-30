@@ -43,7 +43,9 @@ function makeSession(overrides: Partial<WorkflowSessionState> = {}): WorkflowSes
   };
 }
 
-function renderModal(overrides: { onClose?: () => void } = {}) {
+function renderModal(
+  overrides: { onClose?: () => void; path?: string } = {},
+) {
   const onClose = vi.fn(overrides.onClose);
   const onFinished = vi.fn();
   render(
@@ -52,6 +54,7 @@ function renderModal(overrides: { onClose?: () => void } = {}) {
       onClose={onClose}
       directory="C:/d"
       filename="build.mttl"
+      path={overrides.path}
       release="1.0"
       onFinished={onFinished}
     />,
@@ -69,6 +72,28 @@ beforeEach(() => {
   startSpy.mockResolvedValue(makeSession());
   respondSpy.mockResolvedValue(makeSession({ status: "completed", current_index: 2 }));
   abortSpy.mockResolvedValue(undefined as never);
+});
+
+describe("row-path launch (#262)", () => {
+  it("forwards the absolute row path to the start request", async () => {
+    renderModal({ path: "C:/root-b/sub/tool.mttl" });
+    await screen.findByRole("dialog");
+    expect(startSpy).toHaveBeenCalledWith({
+      path: "C:/root-b/sub/tool.mttl",
+      directory: "C:/d",
+      filename: "build.mttl",
+      release: "1.0",
+      args: undefined,
+    });
+  });
+
+  it("omits path when only the legacy pair is provided", async () => {
+    renderModal();
+    await screen.findByRole("dialog");
+    const body = startSpy.mock.calls[0][0];
+    expect(body.path).toBeUndefined();
+    expect(body.directory).toBe("C:/d");
+  });
 });
 
 describe("Escape key routing (#83)", () => {

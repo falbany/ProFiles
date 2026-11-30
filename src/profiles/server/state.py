@@ -154,6 +154,22 @@ class ServerState:
                     return Path(scan_dir)
         return None
 
+    def scan_roots(self) -> list[Path]:
+        """Return every filesystem root the current selection covers (#262).
+
+        Read-only twin of the commit policy's tail (the scan route's
+        ``_resolve_scan_roots``): the committed config group's resolved
+        roots when the selection is a group (``active_config_name`` set),
+        the plain :attr:`active_directory` otherwise. Empty when nothing
+        is selected. Launch/workflow containment checks use this to keep
+        client-supplied absolute paths inside the scanned tree.
+        """
+        if self.active_config_name:
+            resolution = resolve_selection(self.config, self.active_config_name)
+            if resolution is not None:
+                return [Path(p) for p in resolution.roots]
+        return [self.active_directory] if self.active_directory else []
+
     def record_external_event(
         self, kind: str, message: str, *, config_applied: bool = False
     ) -> int:

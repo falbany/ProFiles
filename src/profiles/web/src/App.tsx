@@ -725,6 +725,7 @@ export default function App() {
       await launchFile({
         directory: activeDirectory,
         filename: file.rel_path,
+        path: file.path,
         release: config?.release,
         args: extraArgs,
       });
@@ -1422,6 +1423,7 @@ export default function App() {
         onClose={() => setWorkflowLaunchParams(null)}
         directory={activeDirectory}
         filename={workflowLaunchParams?.file.rel_path || ""}
+        path={workflowLaunchParams?.file.path || ""}
         release={config?.release}
         args={workflowLaunchParams?.args}
         onFinished={(status, msg) => {

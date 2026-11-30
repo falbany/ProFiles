@@ -9,7 +9,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from profiles.core.actions import ActionResult, ActionStatus
-from profiles.core.config.models import AppConfig
+from profiles.core.config.models import AppConfig, MachineConfiguration
 from profiles.server.app import create_app
 from profiles.server.state import ServerState
 
@@ -177,6 +177,93 @@ async def test_launch_forwards_config_and_logger(test_state: ServerState, tmp_pa
     kwargs = launch_mock.call_args.kwargs
     assert kwargs.get("config") is test_state.config
     assert "logger" in kwargs
+
+
+@pytest.mark.anyio
+async def test_launch_path_form_wins_and_derives_pair(
+    test_state: ServerState, tmp_path: Path
+) -> None:
+    """The row's absolute path (#262) wins; directory/filename derive from it."""
+    root = tmp_path / "root"
+    root.mkdir()
+    target = root / "app.mttl"
+    target.write_text("dummy", encoding="utf-8")
+    test_state.active_directory = root
+    expected = ActionResult(status=ActionStatus.SUCCESS, message="Launched", path=target)
+    app = create_app(test_state)
+
+    with patch(
+        "profiles.server.routes.actions.actions.launch_selected_file", return_value=expected
+    ) as launch_mock:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/api/actions/launch",
+                json={
+                    "path": str(target),
+                    "directory": "user_folders",  # group NAME — unusable, must be ignored
+                    "filename": "rel/app.mttl",
+                },
+            )
+
+    assert response.status_code == 200
+    kwargs = launch_mock.call_args.kwargs
+    assert kwargs["directory"] == str(root)  # derived from the path, not the echo
+    assert kwargs["filename"] == "app.mttl"
+
+
+@pytest.mark.anyio
+async def test_launch_path_outside_scan_roots_rejected(
+    test_state: ServerState, tmp_path: Path
+) -> None:
+    """A provided path must sit under the active selection's roots (#208 caveat)."""
+    root = tmp_path / "root"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    target = outside / "evil.mttl"
+    target.write_text("dummy", encoding="utf-8")
+    test_state.active_directory = root
+    app = create_app(test_state)
+
+    with patch("profiles.server.routes.actions.actions.launch_selected_file") as launch_mock:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post("/api/actions/launch", json={"path": str(target)})
+
+    assert response.status_code == 400
+    assert "outside the scanned directories" in response.json()["detail"]
+    launch_mock.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_launch_path_in_secondary_group_root(test_state: ServerState, tmp_path: Path) -> None:
+    """The #262 regression: a group's NON-primary root launches via the row path."""
+    root_a = tmp_path / "a"
+    root_a.mkdir()
+    root_b = tmp_path / "b"
+    root_b.mkdir()
+    target = root_b / "tool.mttl"
+    target.write_text("dummy", encoding="utf-8")
+    test_state.config.configurations = [
+        MachineConfiguration(name="user_folders", scan=[str(root_a), str(root_b)])
+    ]
+    test_state.active_config_name = "user_folders"
+    test_state.active_directory = root_a  # primary root only
+    expected = ActionResult(status=ActionStatus.SUCCESS, message="Launched", path=target)
+    app = create_app(test_state)
+
+    with patch(
+        "profiles.server.routes.actions.actions.launch_selected_file", return_value=expected
+    ) as launch_mock:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            response = await client.post(
+                "/api/actions/launch",
+                json={"path": str(target), "directory": "user_folders"},
+            )
+
+    assert response.status_code == 200
+    kwargs = launch_mock.call_args.kwargs
+    assert kwargs["directory"] == str(root_b)  # the row's own root, not the primary
+    assert kwargs["filename"] == "tool.mttl"
 
 
 @pytest.mark.anyio
