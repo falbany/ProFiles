@@ -39,6 +39,12 @@ class TestDocumentsFromArgv:
         paths = _documents_from_argv(["prog", "/a/config.profiles.yml"])
         assert paths == (Path("/a/config.profiles.yml").resolve(),)
 
+    def test_accepts_uppercase_extension(self) -> None:
+        """``MyConfig.PROFILES`` counts: argv discovery matches the save-as
+        whitelist case-insensitively (#214)."""
+        paths = _documents_from_argv(["prog", "/a/MyConfig.PROFILES"])
+        assert paths == (Path("/a/MyConfig.PROFILES").resolve(),)
+
     def test_ignores_non_config_argv(self) -> None:
         assert _documents_from_argv(["prog", "file.mttl", "other.txt"]) == ()
 

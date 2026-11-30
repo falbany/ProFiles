@@ -10,6 +10,7 @@ from profiles.core.config.io.yaml_io import (
     _is_unsafe_search_root,
     content_hash,
     find_config_file,
+    is_config_file_name,
     read_yaml,
     write_text_atomic,
     write_value,
@@ -178,6 +179,23 @@ class TestFindConfigFileWildcard:
         conf = tmp_path / "a.profiles"
         conf.write_text("version: 1\n", encoding="utf-8")
         assert find_config_file(start_path=tmp_path) == conf
+
+    def test_uppercase_extension_config_found(self, tmp_path: Path) -> None:
+        """``BACKUP.PROFILES`` is discovered: the wildcard gate is
+        case-insensitive, matching the save-as whitelist (#214)."""
+        conf = tmp_path / "BACKUP.PROFILES"
+        conf.write_text("version: 1\n", encoding="utf-8")
+        assert find_config_file(start_path=tmp_path) == conf
+
+    def test_is_config_file_name_is_case_insensitive(self) -> None:
+        """The shared predicate re-accepts every case the save-as writes (#214)."""
+        assert is_config_file_name("BACKUP.PROFILES")
+        assert is_config_file_name("MyConfig.Profiles.YAML")
+        assert is_config_file_name("station.PROFILES.yml")
+        assert is_config_file_name(".PROFILES")
+        assert not is_config_file_name("profile.txt")
+        assert not is_config_file_name("profiles")
+        assert not is_config_file_name("")
 
     def test_ascending_sort_picks_first_match(self, tmp_path: Path) -> None:
         """Several named configs in one folder: alphabetically first wins."""

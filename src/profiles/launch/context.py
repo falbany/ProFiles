@@ -30,9 +30,9 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from profiles.core.config.io.yaml_io import (
-    CONFIG_FILE_NAMES,
     FALLBACK_CONFIG_NAMES,
     PRIMARY_CONFIG_NAME,
+    is_config_file_name,
 )
 from profiles.core.paths import is_uninformative_directory
 
@@ -44,9 +44,6 @@ FALLBACK_CONFIG_SUFFIX = ".profiles.yaml"
 
 #: All backward-compatible fallback configuration file names, in priority order.
 FALLBACK_CONFIG_SUFFIXES = FALLBACK_CONFIG_NAMES
-
-#: Every accepted configuration file name (primary first).
-_CONFIG_SUFFIXES = CONFIG_FILE_NAMES
 
 #: Hard timeout for the macOS Finder probe.  Short enough that a hung
 #: AppleScript dialog cannot delay startup by more than a beat.
@@ -108,7 +105,7 @@ def _documents_from_argv(argv: list[str]) -> tuple[Path, ...]:
         candidate = token.strip()
         if not candidate or candidate.startswith("-"):
             continue
-        if not candidate.endswith(_CONFIG_SUFFIXES):
+        if not is_config_file_name(candidate):
             continue
         try:
             found.append(Path(candidate).expanduser().resolve())
