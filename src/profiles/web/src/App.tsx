@@ -457,6 +457,12 @@ export default function App() {
     const scanGeneration = scan.beginScan();
     setShowDirPicker(false);
     setActiveDirectory(directory);
+    // Optimistic reset (#255): the applied directory is a plain path, and a
+    // FAILED select-directory below must not leave the previous selection's
+    // primary path standing in for it — the filesystem consumers'
+    // `activeDirectoryPath || activeDirectory` fallback then resolves to the
+    // applied value until a successful response syncs the real path.
+    setActiveDirectoryPath("");
     showToast(`Directory selected: ${directory}`);
     let directoryConfig: AppConfigData | undefined;
     try {
@@ -565,6 +571,13 @@ export default function App() {
   const handleDirectoryChange = async (newDir: string): Promise<boolean> => {
     const scanGeneration = scan.beginScan();
     setActiveDirectory(newDir);
+    // Optimistic reset (#255): on a FAILED select-directory below the field
+    // already shows the new value — keeping the previous selection's primary
+    // path would send "open in OS" / terminal / go-to-parent to the OLD
+    // folder. The consumers' `activeDirectoryPath || activeDirectory`
+    // fallback then resolves to the applied value until a successful
+    // response syncs the real path.
+    setActiveDirectoryPath("");
     try {
       const directoryConfig = await selectDirectory(newDir);
       if (!scan.isCurrentScan(scanGeneration)) return false;

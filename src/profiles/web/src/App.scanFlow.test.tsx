@@ -46,6 +46,8 @@ import {
   fetchNotifications,
   fetchScanResults,
   fetchSystemInfo,
+  openFolder,
+  openTerminal,
   selectDirectory,
 } from "./api/client";
 import type { AppConfigData, ScannedFileItem, SystemInfo } from "./api/types";
@@ -58,6 +60,10 @@ vi.mock("./api/client", async (importOriginal) => ({
   fetchNotifications: vi.fn(),
   executeScan: vi.fn(),
   selectDirectory: vi.fn(),
+  // #255 failure-path pins: the primary-path consumers are asserted through
+  // these spies (the real implementations would fetch unmocked endpoints).
+  openFolder: vi.fn(),
+  openTerminal: vi.fn(),
 }));
 
 // The camera modal's real body needs getUserMedia + BarcodeDetector, which
@@ -84,6 +90,8 @@ const scanResultsSpy = vi.mocked(fetchScanResults);
 const notificationsSpy = vi.mocked(fetchNotifications);
 const executeScanSpy = vi.mocked(executeScan);
 const selectDirectorySpy = vi.mocked(selectDirectory);
+const openFolderSpy = vi.mocked(openFolder);
+const openTerminalSpy = vi.mocked(openTerminal);
 
 // jsdom gaps (same treatment as App.configEditor.test.tsx):
 // - CodeMirror's measurement code calls Range geometry APIs jsdom lacks.
@@ -389,6 +397,39 @@ describe("App scan flow (characterization)", () => {
     ).map((option) => option.value);
     expect(values[3]).toBe("4");
     expect(values).toContain("unlimited");
+  });
+
+  it("failed select-directory falls back to the applied directory for path consumers (#255)", async () => {
+    const user = userEvent.setup();
+    // Start on a config GROUP: the field echoes the config NAME while the
+    // filesystem anchor (primary root) lives in active_directory_path.
+    fetchConfigSpy.mockResolvedValue(
+      makeAppConfig({ active_directory: "prod", active_directory_path: "C:/data" }),
+    );
+    render(<App />);
+
+    // Init settled: the config-derived scan already ran once.
+    await waitFor(() => expect(executeScanSpy).toHaveBeenCalledTimes(1));
+    executeScanSpy.mockClear();
+
+    // The directory change applies the new value optimistically, then the
+    // selection request fails: no scan, one error toast.
+    selectDirectorySpy.mockRejectedValueOnce(new Error("Directory does not exist"));
+    const directoryInput = screen.getByLabelText("Directory");
+    await user.clear(directoryInput);
+    await user.type(directoryInput, "C:/other{Enter}");
+    // The toast only renders after the catch block settled the state resets,
+    // so waiting on it pins the ordering the consumers below rely on.
+    await screen.findByText(/Directory change failed/);
+    expect(executeScanSpy).not.toHaveBeenCalled();
+
+    // The field shows "C:/other" while no primary path is known: open-in-OS
+    // and terminal must target the APPLIED value — never the previous
+    // selection's stale primary root ("C:/data").
+    await user.click(screen.getByRole("button", { name: "Open active directory" }));
+    expect(openFolderSpy).toHaveBeenCalledWith("C:/other");
+    await user.click(screen.getByRole("button", { name: "Open directory in terminal" }));
+    expect(openTerminalSpy).toHaveBeenCalledWith("C:/other");
   });
 
   it("sort change reloads page 1 with sort params", async () => {
