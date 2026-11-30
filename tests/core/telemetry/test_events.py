@@ -204,7 +204,7 @@ class TestScanEvents:
                 extension="*",
                 filter_text="",
                 files=284,
-                recursive=True,
+                depth=10,
                 duration_ms=25.657,
                 errors=0,
             )
@@ -212,7 +212,7 @@ class TestScanEvents:
         assert "SCAN_COMPLETE" in text
         assert "dir=" in text
         assert "files=284" in text
-        assert "recursive=true" in text
+        assert "depth=10" in text
 
     def test_complete_debug_metrics(self, caplog: pytest.LogCaptureFixture) -> None:
         logger = logging.getLogger("test_scan_metrics")
@@ -223,7 +223,7 @@ class TestScanEvents:
                 extension="*",
                 filter_text="",
                 files=100,
-                recursive=False,
+                depth=1,
                 duration_ms=10.0,
                 errors=1,
             )
@@ -241,7 +241,7 @@ class TestScanEvents:
                 extension="*",
                 filter_text="",
                 files=10,
-                recursive=True,
+                depth=10,
                 duration_ms=1.0,
             )
         assert "SCAN_METRICS" not in caplog.text
@@ -262,7 +262,7 @@ class TestScanEvents:
                 extension="*",
                 filter_text="",
                 files=10,
-                recursive=True,
+                depth=10,
                 duration_ms=7500.0,
             )
         assert "SLOW_SCAN" in caplog.text
@@ -278,7 +278,7 @@ class TestScanEvents:
                 extension="*",
                 filter_text="",
                 files=1000,
-                recursive=False,
+                depth=1,
                 duration_ms=25.0,
             )
         assert "SLOW_SCAN" not in caplog.text
@@ -293,7 +293,7 @@ class TestScanEvents:
                 extension="*",
                 filter_text="",
                 files=1612,
-                recursive=True,
+                depth=10,
                 duration_ms=7500.0,
                 errors=0,
                 roots=2,
@@ -313,7 +313,7 @@ class TestScanEvents:
                 extension="*",
                 filter_text="",
                 files=10,
-                recursive=True,
+                depth=10,
                 duration_ms=1.0,
             )
         assert "roots=" not in caplog.text
@@ -588,7 +588,7 @@ GRAMMAR_RE = re.compile(
 
 class TestGrammarRegression:
     def test_scan_complete_parses(self) -> None:
-        line = '2026-08-29 13:01:15 - INFO  - HOST: SCAN_COMPLETE dir="base" ext="*" filter="" files=284 recursive=true'
+        line = '2026-08-29 13:01:15 - INFO  - HOST: SCAN_COMPLETE dir="base" ext="*" filter="" files=284 depth=10'
         m = GRAMMAR_RE.match(line)
         assert m is not None, f"Grammar failed: {line}"
         assert m.group(1) == "INFO"

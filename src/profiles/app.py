@@ -31,6 +31,7 @@ from profiles.launch import (
     with_documents,
     with_explicit_config,
 )
+from profiles.utils.file_utils import DEFAULT_MAX_SEARCH_DEPTH
 from profiles.utils.network import get_hostname, get_username
 
 _DEFAULT_PORT = 8088
@@ -479,7 +480,7 @@ class ProFileApp:
                 extension="*",
                 filter_text="",
                 files=0,
-                recursive=True,
+                depth=DEFAULT_MAX_SEARCH_DEPTH,
                 duration_ms=0.0,
             )
 

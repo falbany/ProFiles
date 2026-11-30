@@ -34,7 +34,7 @@ Every line follows this shape:
 | `CONFIG_INVALID` | YAML/validation error | `error` |
 | `CONFIG_RELOAD_FAILED` | Reload raised | `error` |
 | `CONFIG_CREATE_FAILED` | Starter write failed | `error` |
-| `SCAN_COMPLETE` | Directory scan finished (INFO) | `dir`, `roots` (multi-root scans only), `ext`, `filter`, `files`, `recursive` |
+| `SCAN_COMPLETE` | Directory scan finished (INFO) | `dir`, `roots` (multi-root scans only), `ext`, `filter`, `files`, `depth` (`1` = selected directory only, N = N levels below it) |
 | `SCAN_METRICS` | Same scan, DEBUG only | `dir`, `roots` (multi-root scans only), `duration_ms`, `rate`, `errors` |
 | `SLOW_SCAN` | Scan slower than 5 s (WARNING) | `dir`, `roots` (multi-root scans only), `duration_ms`, `files`, `errors` |
 | `SCAN_FAILED` | Scan exception | `dir`, `error` |
@@ -75,7 +75,7 @@ Every line follows this shape:
 
 ```
 2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: APP_STARTED version="0.11.0-rc.2" headless=false
-2026-08-29 13:01:15 - DEBUG - MACBOOKFA.LOCAL: SCAN_COMPLETE dir="base" ext="*" filter="" files=284 recursive=true
+2026-08-29 13:01:15 - DEBUG - MACBOOKFA.LOCAL: SCAN_COMPLETE dir="base" ext="*" filter="" files=284 depth=10
 2026-08-29 13:01:15 - DEBUG - MACBOOKFA.LOCAL: SCAN_METRICS dir="base" duration_ms=25.657 rate=11082.31 errors=0
 2026-08-29 13:01:22 - INFO  - MACBOOKFA.LOCAL: THEME_SWITCHED value=dark warnings=2
 2026-08-29 13:01:22 - WARNING - MACBOOKFA.LOCAL: WCAG_CONTRAST_FAINT pair="border/surface" ratio=4.22 fg=#7A7680 bg=#121212

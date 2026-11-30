@@ -521,11 +521,15 @@ candidates during collection. Must not raise.
     # first folder. Empty entries walk nothing and are dropped; with no
     # root at all there is nothing to time (today's gate).
     roots = [directories] if isinstance(directories, str) else [d for d in directories if d]
-    timer = (
-        ScanTimer(roots, recursive, extension=extension, filter_text=filter_text)
-        if enable_metrics and roots
-        else None
-    )
+    timer = None
+    if enable_metrics and roots:
+        # The log's depth (#253): the explicit override when the client
+        # sent one, else the resolved config depth of the first root
+        # (multi-root web scans carry one picked depth for every root).
+        log_depth = effective_search_boundary(
+            str(roots[0]), config, recursive=True, max_depth_override=max_depth_override
+        )[0]
+        timer = ScanTimer(roots, depth=log_depth, extension=extension, filter_text=filter_text)
     timer_cm = timer if timer is not None else contextlib.nullcontext()
 
     with timer_cm:

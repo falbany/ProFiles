@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from profiles.core.telemetry.events import scan_complete
+from profiles.utils.file_utils import DEFAULT_MAX_SEARCH_DEPTH
 
 logger = logging.getLogger("profiles")  # Use parent logger directly for proper propagation
 
@@ -27,7 +28,7 @@ class ScanMetrics:
     file_count: int
     duration_ms: float
     files_per_second: float
-    recursive: bool
+    depth: int
     error_count: int = 0
     # Number of filesystem roots the scan merged (#255); 1 for a plain
     # single-folder scan. Surfaced in to_dict()/the log only when > 1, so
@@ -41,7 +42,7 @@ class ScanMetrics:
             "file_count": self.file_count,
             "duration_ms": self.duration_ms,
             "files_per_second": self.files_per_second,
-            "recursive": self.recursive,
+            "depth": self.depth,
             "error_count": self.error_count,
         }
         if self.root_count > 1:
@@ -55,7 +56,7 @@ class ScanTimer:
     def __init__(
         self,
         directory: str | Sequence[str],
-        recursive: bool = False,
+        depth: int = DEFAULT_MAX_SEARCH_DEPTH,
         extension: str = "*",
         filter_text: str = "",
     ) -> None:
@@ -67,7 +68,7 @@ class ScanTimer:
         self.roots = (directory,) if isinstance(directory, str) else tuple(directory)
         self.directory = self.roots[0] if self.roots else ""
         self.root_count = len(self.roots)
-        self.recursive = recursive
+        self.depth = depth
         self.extension = extension
         self.filter_text = filter_text
         self.start_time: float | None = None
@@ -101,7 +102,7 @@ class ScanTimer:
             file_count=self.file_count,
             duration_ms=duration_ms,
             files_per_second=files_per_second,
-            recursive=self.recursive,
+            depth=self.depth,
             error_count=self.error_count,
             root_count=self.root_count,
         )
@@ -129,7 +130,7 @@ class ScanTimer:
                 extension=self.extension,
                 filter_text=self.filter_text,
                 files=metrics.file_count,
-                recursive=metrics.recursive,
+                depth=metrics.depth,
                 duration_ms=metrics.duration_ms,
                 errors=metrics.error_count,
                 roots=metrics.root_count,

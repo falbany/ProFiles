@@ -71,7 +71,7 @@ DEBUG Scan metrics: {'directory': '/path/to/scan',
                      'file_count': 150, 
                      'duration_ms': 245.6, 
                      'files_per_second': 610.7, 
-                     'recursive': True, 
+                     'depth': 10, 
                      'error_count': 0}
 ```
 
@@ -83,7 +83,7 @@ DEBUG Scan metrics: {'directory': '/path/to/scan',
 | `file_count` | integer | Number of files found matching criteria |
 | `duration_ms` | float | Total scan duration in milliseconds |
 | `files_per_second` | float | Throughput (files processed per second) |
-| `recursive` | boolean | Whether recursive scanning was enabled |
+| `depth` | integer | Effective scan depth: 1 = selected directory only, N = N levels below it |
 | `error_count` | integer | Number of errors encountered during scan |
 
 ---
@@ -154,7 +154,7 @@ DEBUG Scan metrics: {'directory': 'D:\\Production\\Tests',
                      'file_count': 15420, 
                      'duration_ms': 3245.8, 
                      'files_per_second': 4751.2, 
-                     'recursive': True}
+                     'depth': 10}
 ```
 
 **Insight**: ~4750 files/sec on large tree indicates healthy performance.
@@ -249,7 +249,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-timer = ScanTimer("/path/to/scan", recursive=True)
+timer = ScanTimer("/path/to/scan", depth=10)
 timer.__enter__()
 
 # Perform scan
