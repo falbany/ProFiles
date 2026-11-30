@@ -156,6 +156,14 @@ A pure, UI-free, server-free module:
   **stops with `watch_error` set** rather than watching a dead root;
   this matches the existing blast radius of the shared-surface model —
   that same broken scan already replaces every client's cached list.
+  **Multi-root note (#255):** multi-root watch composition landed
+  FIRST via #255 — a selection can be a config group whose every
+  existing folder gets its own watcher, a dead root degrading its
+  slice with `watch_error` while the others keep watching. This
+  redesign must preserve that composition: the retarget policy above
+  becomes "replace the watcher set" (stop the current set, start one
+  watcher per root of the new selection) rather than re-pointing a
+  single watcher.
 - **Notification channel:** no push hub. The existing SSE endpoint
   streams a `status` tick every second; add `watch` fields to
   `scan_status_payload`:
