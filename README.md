@@ -2,6 +2,7 @@
 
 ![ProFiles banner](img/ProFiles_banner.png)
 
+[![Release](https://img.shields.io/github/v/release/falbany/ProFiles?include_prereleases&style=flat&logo=git&logoColor=white)](https://github.com/falbany/ProFiles/releases)
 [![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat)](#-installation)
 [![Python](https://img.shields.io/badge/python-3.11%2B-blue?style=flat&logo=python&logoColor=white)](https://www.python.org/)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json&style=flat)](https://github.com/astral-sh/ruff)
