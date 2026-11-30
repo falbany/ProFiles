@@ -467,6 +467,14 @@ the configuration at \`~/.profiles/.profiles\` — the same folder as
 automatically. Launches from a terminal inside a project keep proposing the
 project-local \`.profiles\`.
 
+On macOS, Finder and Dock launches inherit no working directory, so ProFiles
+adopts the **front Finder window's folder** as the launch folder: open a
+project folder before launching to propose its \`.profiles\`, and when that
+folder carries no launch information (a mounted DMG volume, \`/Applications\`,
+the home folder…), the per-user proposal applies instead. With an unrelated
+but ordinary folder frontmost, that folder is proposed — close the window or
+use the picker's **Home** button to target \`~/.profiles\`.
+
 ### 2. Customize configuration
 
 Edit the \`.profiles\` file to adapt:
@@ -1291,6 +1299,23 @@ python -m profiles --init
 
 Cela crée un fichier \`.profiles\` dans le répertoire courant avec les paramètres par défaut.
 
+Vous pouvez aussi ignorer cette étape : au **premier lancement depuis le
+menu Démarrer** (ou tout lanceur exécuté sans dossier de projet), ProFiles
+propose de créer la configuration dans \`~/.profiles/.profiles\` — le même
+dossier que \`profiles.log\` — et chaque lancement suivant charge
+automatiquement ce défaut par utilisateur. Les lancements en terminal dans
+un projet continuent de proposer le \`.profiles\` du projet.
+
+Sur macOS, les lancements depuis le Finder ou le Dock n'héritent d'aucun
+répertoire de travail : ProFiles adopte donc le **dossier de la fenêtre
+Finder au premier plan** comme dossier de lancement. Ouvrez le dossier du
+projet avant de lancer pour proposer son \`.profiles\` ; lorsque ce dossier ne
+porte aucune information de lancement (volume DMG monté, \`/Applications\`,
+dossier personnel…), la proposition par utilisateur s'applique. Avec un
+dossier ordinaire sans rapport au premier plan, c'est ce dossier qui est
+proposé — fermez la fenêtre ou utilisez le bouton **Home** du sélecteur
+pour cibler \`~/.profiles\`.
+
 ### 2. Personnaliser la configuration
 
 Éditez le fichier \`.profiles\` pour adapter :
@@ -1828,7 +1853,7 @@ Pour toute question ou problème, consultez :
 
 ## Overview
 
-The \`.profiles\` file is a **YAML-format** configuration file that customizes ProFiles's behavior. This file is searched for starting from the current working directory (CWD) and descending into subdirectories. The first match found is used. The CWD tree is skipped when the CWD carries no launch information — a Start-Menu/launcher start inherits \`System32\`, the home folder, or the interpreter/app install directory — and the per-user default \`~/.profiles/.profiles\` is loaded when it exists instead.
+The \`.profiles\` file is a **YAML-format** configuration file that customizes ProFiles's behavior. This file is searched for starting from the current working directory (CWD) and descending into subdirectories. The first match found is used. The CWD tree is skipped when the CWD carries no launch information — a Start-Menu/launcher start inherits \`System32\`, the home folder, the interpreter/app install directory, or a mounted-volume root (e.g. running the app from a macOS DMG) — and the per-user default \`~/.profiles/.profiles\` is loaded when it exists instead.
 
 If no \`.profiles\` file is found:
 
@@ -1840,6 +1865,8 @@ If no \`.profiles\` file is found:
 ### Method 1: Automatic Proposal (Interactive Mode)
 
 On first launch in interactive mode (web UI in the PyWebView shell or browser), if no \`.profiles\` file is found, ProFiles proposes to create a default configuration file in the current working directory. When that directory carries no launch information (a Start-Menu shortcut, a launcher with an empty "Start in" field, a Finder/dock launch), the proposal targets \`~/.profiles/.profiles\` instead — the same folder as \`profiles.log\` — so nothing is ever written into a system directory, and every later launch loads that per-user default automatically.
+
+On macOS, Finder and Dock launches inherit no working directory, so ProFiles adopts the **front Finder window's folder** as the launch folder: with a project folder open, the proposal targets that project; with an unrelated but ordinary folder frontmost (for example the one holding the DMG installer), that folder is proposed instead. Close unrelated windows before launching, or click the picker's **Home** button to target \`~/.profiles\`.
 
 ### Method 2: Command Line
 
@@ -2590,7 +2617,7 @@ A: Delete \`.profiles\` or run \`python -m profiles --init\` to regenerate. The 
 
 ## Vue d'ensemble
 
-Le fichier \`.profiles\` est un fichier de configuration au format **YAML** qui personnalise le comportement de ProFiles. Ce fichier est recherché en commençant depuis le répertoire courant (CWD) et en descendant dans les sous-répertoires. Le premier fichier trouvé est utilisé. La recherche dans l'arborescence du CWD est ignorée lorsque le CWD ne porte aucune information de lancement — un démarrage via le menu Démarrer/ lanceur hérite de \`System32\`, du dossier personnel ou du répertoire d'installation de l'interpréteur/application — et le défaut par utilisateur \`~/.profiles/.profiles\` est chargé s'il existe.
+Le fichier \`.profiles\` est un fichier de configuration au format **YAML** qui personnalise le comportement de ProFiles. Ce fichier est recherché en commençant depuis le répertoire courant (CWD) et en descendant dans les sous-répertoires. Le premier fichier trouvé est utilisé. La recherche dans l'arborescence du CWD est ignorée lorsque le CWD ne porte aucune information de lancement — un démarrage via le menu Démarrer/ lanceur hérite de \`System32\`, du dossier personnel, du répertoire d'installation de l'interpréteur/application ou de la racine d'un volume monté (par ex. l'application lancée depuis une image DMG macOS) — et le défaut par utilisateur \`~/.profiles/.profiles\` est chargé s'il existe.
 
 Si aucun fichier \`.profiles\` n'est trouvé :
 - En mode interactif (interface web, bureau ou navigateur) : ProFiles propose de créer un fichier de configuration par défaut — dans le dossier du projet pour un lancement en terminal, dans \`~/.profiles\` pour un lancement par lanceur
@@ -2601,6 +2628,8 @@ Si aucun fichier \`.profiles\` n'est trouvé :
 ### Méthode 1 : Proposition automatique (mode interactif)
 
 Au premier lancement en mode interactif (interface web dans la fenêtre PyWebView ou dans le navigateur), si aucun fichier \`.profiles\` n'est trouvé, ProFiles propose de créer un fichier de configuration par défaut dans le répertoire courant. Lorsque ce répertoire ne porte aucune information de lancement (raccourci du menu Démarrer, lanceur avec un champ « Démarrer dans » vide, lancement depuis le Finder/dock), la proposition cible \`~/.profiles/.profiles\` — le même dossier que \`profiles.log\` — afin de ne jamais écrire dans un répertoire système ; chaque lancement suivant charge automatiquement ce défaut par utilisateur.
+
+Sur macOS, les lancements depuis le Finder ou le Dock n'héritent d'aucun répertoire de travail : ProFiles adopte donc le **dossier de la fenêtre Finder au premier plan** comme dossier de lancement. Avec un dossier de projet ouvert, la proposition cible ce projet ; avec un dossier ordinaire sans rapport au premier plan (par exemple celui qui contient l'image DMG), c'est ce dossier qui est proposé. Fermez les fenêtres sans rapport avant de lancer, ou cliquez sur le bouton **Home** du sélecteur pour cibler \`~/.profiles\`.
 
 ### Méthode 2 : Commande ligne de commande
 
