@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Query
 
-from profiles.core.config.io.yaml_io import CONFIG_FILE_NAMES
+from profiles.core.config.io.yaml_io import is_config_file_name
 from profiles.utils.path_utils import normalize_user_path
 
 router = APIRouter(prefix="/api/fs", tags=["fs"])
@@ -21,12 +21,14 @@ _SUFFIXES_IN_ORDER = (
 
 
 def _is_config_name(name: str) -> bool:
-    return name.endswith(CONFIG_FILE_NAMES)
+    """Case-insensitive config whitelist, shared with every discovery gate (#214)."""
+    return is_config_file_name(name)
 
 
 def _config_extension(name: str) -> str:
+    lowered = name.lower()
     for suffix in _SUFFIXES_IN_ORDER:
-        if name.endswith(suffix):
+        if lowered.endswith(suffix):
             return suffix
     return Path(name).suffix
 

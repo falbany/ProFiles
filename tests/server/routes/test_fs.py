@@ -80,6 +80,28 @@ async def test_hidden_config_flagged_as_config(fs_state: ServerState, tmp_path: 
 
 
 @pytest.mark.anyio
+async def test_uppercase_extension_config_flagged_as_config(
+    fs_state: ServerState, tmp_path: Path
+) -> None:
+    """``BACKUP.PROFILES`` (Save As accepts it) is listed as a config (#214).
+
+    No leading dot: the entry shows up without ``include_hidden`` too.
+    """
+    backup = tmp_path / "BACKUP.PROFILES"
+    backup.write_text("version: 1\n", encoding="utf-8")
+
+    app = create_app(fs_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get(f"/api/fs/browse?path={tmp_path}")
+
+    assert response.status_code == 200
+    items = response.json()["items"]
+    entry = next(item for item in items if item["name"] == "BACKUP.PROFILES")
+    assert entry["is_config"] is True
+    assert entry["extension"] == ".profiles"
+
+
+@pytest.mark.anyio
 async def test_browse_keeps_symlink_form_of_requested_path(
     fs_state: ServerState, tmp_path: Path
 ) -> None:

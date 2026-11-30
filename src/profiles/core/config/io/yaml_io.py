@@ -222,7 +222,7 @@ def _find_wildcard_config(start: Path, max_depth: int) -> Path | None:
         children: list[tuple[Path, int]] = []
         for entry in entries:
             try:
-                if entry.is_file() and entry.name.endswith(CONFIG_FILE_NAMES):
+                if entry.is_file() and is_config_file_name(entry.name):
                     candidates.append((depth, entry.name, entry.path))
                 elif entry.is_dir(follow_symlinks=False) and depth + 1 <= max_depth:
                     children.append((Path(entry.path), depth + 1))

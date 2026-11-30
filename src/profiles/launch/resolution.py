@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from profiles.core.config.io.yaml_io import CONFIG_FILE_NAMES, find_config_file
+from profiles.core.config.io.yaml_io import find_config_file, is_config_file_name
 from profiles.core.paths import find_user_config, is_uninformative_directory
 from profiles.launch.context import LaunchContext
 
@@ -32,8 +32,13 @@ _CONFIG_SEARCH_DEPTH = 5
 
 
 def _is_config_file(path: Path) -> bool:
-    """True when *path* looks like a ProFiles configuration file."""
-    return path.name.endswith(CONFIG_FILE_NAMES)
+    """True when *path* looks like a ProFiles configuration file.
+
+    Case-insensitive via :func:`is_config_file_name` (issue #214): the
+    save-as endpoint accepts ``BACKUP.PROFILES``, so resolution must
+    re-discover what the app wrote.
+    """
+    return is_config_file_name(path.name)
 
 
 def resolve_config_path(ctx: LaunchContext) -> Path | None:

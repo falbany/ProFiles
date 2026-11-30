@@ -52,6 +52,19 @@ class TestResolveConfigPath:
         result = resolve_config_path(ctx)
         assert result == doc
 
+    def test_uppercase_extension_document_used(self, tmp_path) -> None:
+        """A double-clicked ``MyConfig.PROFILES`` resolves as the config (#214)."""
+        doc = tmp_path / "MyConfig.PROFILES"
+        doc.write_text("x")
+
+        ctx = LaunchContext(
+            document_paths=(doc,),
+            working_directory=tmp_path,
+            explicit_config=None,
+            source="document",
+        )
+        assert resolve_config_path(ctx) == doc
+
     def test_first_document_used_when_several(self, tmp_path) -> None:
         """When multiple documents are supplied, the first one is used."""
         doc1 = tmp_path / "first.profiles"
