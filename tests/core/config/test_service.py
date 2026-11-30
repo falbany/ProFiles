@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from profiles.core.config import service as config_service
 from profiles.core.config.models import AppConfig, MachineConfiguration, MatchCriteria
 from profiles.core.config.reader import ConfigReader
@@ -601,3 +603,184 @@ class TestResolveCommitPair:
         group_name, primary = resolve_commit_pair(cfg, "solo")
         assert group_name is None
         assert primary is None  # /only does not exist on disk
+
+
+class TestMatchCriteriaAutoSelection:
+    """match.ip / match.path participate in auto-selection (issue #120).
+
+    The IP candidate is the probed local address and the path candidates
+    are the existing scan roots / ``search_dir`` / working directory.
+    Both are probed lazily: only when some configuration declares the
+    corresponding criterion.
+    """
+
+    @staticmethod
+    def _fallback_first(existing_dir: Path) -> AppConfig:
+        """First config never matches; second carries the criteria under test."""
+        return AppConfig(
+            configurations=[
+                MachineConfiguration(
+                    name="base",
+                    match=MatchCriteria(hostname=("OTHER-*",)),
+                    scan=(str(existing_dir),),
+                ),
+            ],
+        )
+
+    def test_find_configuration_by_ip(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An ip criterion matching the local IP selects its config."""
+        existing = Path("/unused-but-declared")
+        config = self._fallback_first(existing)
+        config.configurations.append(
+            MachineConfiguration(
+                name="byip",
+                match=MatchCriteria(ip=["10.0.0.*"]),
+                scan=(str(existing),),
+            )
+        )
+        monkeypatch.setattr(config_service, "get_local_ip", lambda: "10.0.0.42")
+
+        result = find_configuration_by_hostname(config, "UNMATCHED-HOST")
+
+        assert result is not None
+        assert result.name == "byip"
+
+    def test_ip_not_probed_without_criteria(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """No config declares ip criteria — the network is never probed."""
+        config = AppConfig(
+            configurations=[
+                MachineConfiguration(name="m", match=MatchCriteria(hostname=("H-*",))),
+            ],
+        )
+
+        def _fail() -> str:
+            raise AssertionError("get_local_ip must not be called without ip criteria")
+
+        monkeypatch.setattr(config_service, "get_local_ip", _fail)
+
+        # "H-1" matches the hostname criterion; the config has no scan
+        # paths, so the committed selection is its name.
+        assert config_service.auto_select_directory(config, "H-1") == "m"
+
+    def test_ip_pattern_off_machine_falls_back(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """An ip criterion that does not match leaves the fallback config."""
+        existing = Path("/unused-but-declared")
+        config = self._fallback_first(existing)
+        config.configurations.append(
+            MachineConfiguration(
+                name="byip",
+                match=MatchCriteria(ip=["10.0.0.*"]),
+                scan=(str(existing),),
+            )
+        )
+        monkeypatch.setattr(config_service, "get_local_ip", lambda: "192.168.99.99")
+
+        result = find_configuration_by_hostname(config, "UNMATCHED-HOST")
+
+        assert result is not None
+        assert result.name == "base"
+
+    def test_auto_select_directory_by_ip(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """auto_select_directory lands on the ip-matched config's scan root."""
+        scan_dir = Path("/data/by-ip")
+        config = AppConfig(
+            configurations=[
+                MachineConfiguration(
+                    name="byip",
+                    match=MatchCriteria(ip=["10.0.0.*"]),
+                    scan=(str(scan_dir),),
+                ),
+            ],
+        )
+        monkeypatch.setattr(config_service, "get_local_ip", lambda: "10.0.0.7")
+
+        assert config_service.auto_select_directory(config, "UNMATCHED-HOST") == str(scan_dir)
+
+    def test_find_configuration_by_existing_scan_path(self, tmp_path: Path) -> None:
+        """A path criterion selects the config whose folder exists on disk."""
+        machine_dir = tmp_path / "station-42"
+        machine_dir.mkdir()
+        config = self._fallback_first(machine_dir)
+        config.configurations.append(
+            MachineConfiguration(
+                name="bypath",
+                match=MatchCriteria(path=["*/station-4?"]),
+                scan=(str(machine_dir),),
+            )
+        )
+
+        result = find_configuration_by_hostname(config, "UNMATCHED-HOST")
+
+        assert result is not None
+        assert result.name == "bypath"
+
+    def test_nonexistent_path_falls_back(self, tmp_path: Path) -> None:
+        """A path criterion pointing nowhere never matches."""
+        config = self._fallback_first(tmp_path)
+        config.configurations.append(
+            MachineConfiguration(
+                name="bypath",
+                match=MatchCriteria(path=["*/does-not-exist*"]),
+                scan=(str(tmp_path / "does-not-exist"),),
+            )
+        )
+
+        result = find_configuration_by_hostname(config, "UNMATCHED-HOST")
+
+        assert result is not None
+        assert result.name == "base"
+
+    def test_find_configuration_by_working_directory(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The working directory is a path candidate (#120)."""
+        config = self._fallback_first(tmp_path)
+        config.search_dir = ""
+        config.configurations.append(
+            MachineConfiguration(
+                name="cwdmatched",
+                match=MatchCriteria(path=[str(tmp_path)]),
+                scan=(),
+            )
+        )
+        monkeypatch.chdir(tmp_path)
+
+        result = find_configuration_by_hostname(config, "UNMATCHED-HOST")
+
+        assert result is not None
+        assert result.name == "cwdmatched"
+
+    def test_find_configuration_by_search_dir(self, tmp_path: Path) -> None:
+        """``search_dir`` is a path candidate when it exists."""
+        search_dir = tmp_path / "search"
+        search_dir.mkdir()
+        config = self._fallback_first(search_dir)
+        config.search_dir = str(search_dir)
+        config.configurations.append(
+            MachineConfiguration(
+                name="bypath",
+                match=MatchCriteria(path=["*/search"]),
+                scan=(),
+            )
+        )
+
+        result = find_configuration_by_hostname(config, "UNMATCHED-HOST")
+
+        assert result is not None
+        assert result.name == "bypath"
+
+    def test_choose_active_directory_by_path(self, tmp_path: Path) -> None:
+        """choose_active_directory resolves the path-matched config's root."""
+        machine_dir = tmp_path / "station-42"
+        machine_dir.mkdir()
+        config = AppConfig(
+            configurations=[
+                MachineConfiguration(
+                    name="bypath",
+                    match=MatchCriteria(path=["*/station-4?"]),
+                    scan=(str(machine_dir),),
+                ),
+            ],
+        )
+
+        assert config_service.choose_active_directory(config, "UNMATCHED-HOST") == machine_dir

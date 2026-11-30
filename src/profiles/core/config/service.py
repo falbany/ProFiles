@@ -1,22 +1,32 @@
 """Configuration domain operations.
 
 Single Responsibility: pure operations over :class:`AppConfig` — merging
-per-host overrides, auto-selecting directories, hostname matching. No I/O,
-no UI dependencies.
+per-host overrides, auto-selecting directories, hostname matching. No
+config-file I/O, no UI dependencies.
 
 Extracted from ``profiles.gui.main_window`` so that config merging,
 directory auto-selection, and other domain logic can be reused by CLI
 and future TUI front-ends without importing Tkinter.
+
+Auto-selection candidates (issue #120): the ``match.ip`` and ``match.path``
+criteria are evaluated against the local IP (probed lazily, only when some
+configuration declares ``match.ip``) and the existing scan roots /
+``search_dir`` / working directory (probed only when some configuration
+declares ``match.path``).
 """
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from profiles.core.config.matcher import matches_machine_config, select_active_configuration
 from profiles.core.config.models import AppConfig, MachineConfiguration
+from profiles.utils.network import get_local_ip
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -33,6 +43,53 @@ class DirectoryEntry:
     label: str
     icon: str
     paths: list[str]
+
+
+def _ip_candidate(config: AppConfig) -> str:
+    """Return the local IP when some configuration declares ``match.ip``.
+
+    Probing the network stack can block for up to a second on offline
+    machines, so it is skipped entirely until an ``ip`` criterion exists
+    to consume it (issue #120).
+    """
+    if not any(cfg.match.ip for cfg in config.configurations):
+        return ""
+    ip = get_local_ip()
+    _LOGGER.debug("match.ip criteria present — probed local IP: %s", ip)
+    return ip
+
+
+def _path_candidates(config: AppConfig) -> list[str]:
+    """Return the existing paths ``match.path`` patterns are matched against.
+
+    The candidate set is the configured scan roots (all configurations plus
+    ``search_dir``) and the working directory, filtered to paths that
+    actually exist — a ``path`` pattern documents a path that must exist on
+    this machine (issue #120). Stat'ing is skipped entirely until a
+    ``path`` criterion exists to consume it.
+    """
+    if not any(cfg.match.path for cfg in config.configurations):
+        return []
+    declared: list[str] = []
+    if config.search_dir:
+        declared.append(config.search_dir)
+    for cfg in config.configurations:
+        declared.extend(p for p in cfg.scan if p)
+    declared.append(str(Path.cwd()))
+    candidates = [candidate for candidate in declared if _path_exists(candidate)]
+    _LOGGER.debug(
+        "match.path criteria present — existing path candidates: %s",
+        candidates,
+    )
+    return candidates
+
+
+def _path_exists(candidate: str) -> bool:
+    """Existence check tolerant of hostile path strings (NUL bytes, …)."""
+    try:
+        return Path(candidate).expanduser().exists()
+    except (OSError, ValueError):
+        return False
 
 
 def find_active_config(
@@ -67,7 +124,7 @@ def find_active_config(
             return cfg
 
     for cfg in config.configurations:
-        if matches_machine_config(cfg, "", "", selected_dir_normalized):
+        if matches_machine_config(cfg, "", "", (selected_dir_normalized,)):
             return cfg
     return None
 
@@ -95,6 +152,11 @@ def find_configuration_by_hostname(
 ) -> MachineConfiguration | None:
     """Find the machine configuration matching *hostname*, IP, or path using MatchCriteria.
 
+    The IP candidate is the probed local address and the path candidates
+    are the existing scan roots / ``search_dir`` / working directory
+    (:func:`_ip_candidate`, :func:`_path_candidates`) — both probed only
+    when the configuration declares the corresponding criteria.
+
     Args:
         config: Application configuration to search.
         hostname: Hostname to match.
@@ -104,7 +166,9 @@ def find_configuration_by_hostname(
         when no exact match is found, or ``None`` when the configuration list
         is empty.
     """
-    return select_active_configuration(config, hostname, "", "")
+    return select_active_configuration(
+        config, hostname, _ip_candidate(config), _path_candidates(config)
+    )
 
 
 def _merge_unique(
@@ -162,7 +226,9 @@ def auto_select_directory(config: AppConfig, hostname: str) -> str:
     for multi-folder groups, a path otherwise — :func:`resolve_selection`
     resolves it back to scan roots.
     """
-    active_cfg = select_active_configuration(config, hostname, "", "")
+    active_cfg = select_active_configuration(
+        config, hostname, _ip_candidate(config), _path_candidates(config)
+    )
 
     if active_cfg:
         if active_cfg.scan:
@@ -204,7 +270,9 @@ def choose_active_directory(config: AppConfig, hostname: str) -> Path | None:
     candidates: list[str] = []
     if config.search_dir:
         candidates.append(config.search_dir)
-    active_cfg = select_active_configuration(config, hostname, "", "")
+    active_cfg = select_active_configuration(
+        config, hostname, _ip_candidate(config), _path_candidates(config)
+    )
     if active_cfg:
         candidates.extend(active_cfg.scan)
     for cfg in config.configurations:

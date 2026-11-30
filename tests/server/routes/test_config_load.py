@@ -343,6 +343,78 @@ async def test_load_prefers_scan_dirs_over_config_file_folder(
 
 
 @pytest.mark.anyio
+async def test_load_matches_by_path_criteria(config_state: ServerState, tmp_path: Path) -> None:
+    """Issue #120: loading a config file applies match.path criteria.
+
+    A machine config whose ``path`` criterion matches an existing scan dir
+    must win the load-time selection — the same match a launch with this
+    file would apply.
+    """
+    station_dir = tmp_path / "station-42"
+    station_dir.mkdir()
+    decoy_dir = tmp_path / "decoy"
+    decoy_dir.mkdir()
+    config_path = tmp_path / "b.profiles"
+    config_path.write_text(
+        "version: 1\n"
+        "configs:\n"
+        "  decoy:\n"
+        "    match:\n"
+        "      hostname: ['no-such-host']\n"
+        "    scan: ['" + str(decoy_dir) + "']\n"
+        "  bypath:\n"
+        "    match:\n"
+        "      path: ['*/station-4?']\n"
+        "    scan: ['" + str(station_dir) + "']\n",
+        encoding="utf-8",
+    )
+
+    app = create_app(config_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/config/load", json={"config_path": str(config_path)})
+
+    assert response.status_code == 200
+    # The path-matched config wins — not the decoy (first config, would
+    # win the first-config fallback if path criteria were not evaluated).
+    assert response.json()["active_directory"] == str(station_dir)
+
+
+@pytest.mark.anyio
+async def test_load_matches_by_ip_criteria(
+    config_state: ServerState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Issue #120: loading a config file applies match.ip criteria."""
+    from profiles.core.config import service as config_service
+
+    station_dir = tmp_path / "by-ip-scan"
+    station_dir.mkdir()
+    decoy_dir = tmp_path / "decoy"
+    decoy_dir.mkdir()
+    config_path = tmp_path / "b.profiles"
+    config_path.write_text(
+        "version: 1\n"
+        "configs:\n"
+        "  decoy:\n"
+        "    match:\n"
+        "      hostname: ['no-such-host']\n"
+        "    scan: ['" + str(decoy_dir) + "']\n"
+        "  byip:\n"
+        "    match:\n"
+        "      ip: ['10.0.0.*']\n"
+        "    scan: ['" + str(station_dir) + "']\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(config_service, "get_local_ip", lambda: "10.0.0.42")
+
+    app = create_app(config_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/config/load", json={"config_path": str(config_path)})
+
+    assert response.status_code == 200
+    assert response.json()["active_directory"] == str(station_dir)
+
+
+@pytest.mark.anyio
 async def test_create_writes_starter(config_state: ServerState, tmp_path: Path) -> None:
     target_dir = tmp_path / "new-config-dir"
     app = create_app(config_state)

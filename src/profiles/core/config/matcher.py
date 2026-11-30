@@ -52,27 +52,42 @@ def eval_criteria_list(patterns: Sequence[str], candidate: str, is_path: bool = 
 def matches_machine_config(
     config: MachineConfiguration,
     hostname: str,
-    ip: str,
-    path: str,
+    ip: str = "",
+    paths: Sequence[str] = (),
 ) -> bool:
-    """Evaluate if machine config matches current environment (OR logic)."""
+    """Evaluate if machine config matches current environment (OR logic).
+
+    Args:
+        config: Machine configuration whose ``match`` criteria to evaluate.
+        hostname: Hostname candidate (empty = hostname criteria cannot match).
+        ip: IP candidate (empty = IP criteria cannot match).
+        paths: Path candidates — ``match.path`` patterns match when any of
+            them matches any candidate (empty = path criteria cannot match).
+    """
     m = config.match
     if m.hostname and eval_criteria_list(m.hostname, hostname):
         return True
     if m.ip and eval_criteria_list(m.ip, ip):
         return True
-    return bool(m.path) and eval_criteria_list(m.path, path, is_path=True)
+    return bool(m.path) and any(
+        eval_criteria_list(m.path, candidate, is_path=True) for candidate in paths
+    )
 
 
 def select_active_configuration(
     config: AppConfig,
     hostname: str,
-    ip: str,
-    path: str,
+    ip: str = "",
+    paths: Sequence[str] = (),
 ) -> MachineConfiguration | None:
-    """Select the first matching configuration or default fallback."""
+    """Select the first matching configuration or default fallback.
+
+    Pure: candidates are supplied by the caller —
+    :mod:`profiles.core.config.service` auto-detects the local IP and the
+    existing scan/cwd paths before calling this.
+    """
     for machine in config.configurations:
-        if matches_machine_config(machine, hostname, ip, path):
+        if matches_machine_config(machine, hostname, ip, paths):
             return machine
 
     return config.configurations[0] if config.configurations else None

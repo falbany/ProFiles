@@ -123,7 +123,7 @@ class TestStarterTemplateRecipes:
 
     def test_dev_wins_over_base_for_its_hostname(self) -> None:
         config = ConfigReader.from_content(_uncommented_configs())
-        selected = select_active_configuration(config, "COMPUTER-1", "", "")
+        selected = select_active_configuration(config, "COMPUTER-1")
         assert selected is not None
         assert selected.name == "dev"
 
@@ -138,7 +138,7 @@ class TestStarterTemplateRecipes:
 
     def test_unmatched_machine_falls_back_to_base(self) -> None:
         config = ConfigReader.from_content(_uncommented_configs())
-        selected = select_active_configuration(config, "OTHER-MACHINE", "", "")
+        selected = select_active_configuration(config, "OTHER-MACHINE")
         assert selected is not None
         assert selected.name == "base"
 
