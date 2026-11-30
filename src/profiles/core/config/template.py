@@ -366,11 +366,13 @@ hooks:
 # match field (OR logic — any match in any field selects this config):
 #   hostname      glob/regex patterns for the machine's hostname
 #   ip            glob/regex patterns for the machine's IP address
-#   path          glob/regex patterns for the directory being scanned
+#   path          glob/regex patterns for paths that must exist on this
+#                 machine (matched against the configured scan folders,
+#                 `search_dir` and the working directory); also matched
+#                 against the folder being selected in the UI
 #   Patterns support glob wildcards (* ? [seq]) and regex (prefix with "re:").
 #   Path patterns are cross-platform normalized (backslashes → forward slashes).
-#   At startup ProFiles selects by hostname; `path` is used when a folder is
-#   selected. `ip` is accepted but not applied at startup yet (issue #120).
+#   At startup ProFiles selects by hostname, IP, and path existence.
 #
 # row_colors from the config whose `scan` path matches the selected
 # directory are applied automatically, even if the hostname doesn't match.

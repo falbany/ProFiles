@@ -124,7 +124,7 @@ Both keys accept case-insensitive glob patterns with `*`, `?`, `[seq]` wildcards
 
 ## `configs` Section — Per-Machine Configurations
 
-This section is a dictionary where each key is a named configuration. ProFiles auto-selects the configuration whose `match` criteria matches the local runtime environment (hostname at startup; `path` when a directory is selected; IP criteria are accepted but not evaluated at startup yet).
+This section is a dictionary where each key is a named configuration. ProFiles auto-selects the configuration whose `match` criteria matches the local runtime environment. All three criteria participate in startup selection: hostname, IP, and path (see the [`match` field](#match-field) below).
 
 Matching uses **OR logic**: if any pattern in any `match` field matches, the configuration is selected. Patterns support glob wildcards (`*`, `?`, `[seq]`) and regex (prefix with `re:`). Matching is case-insensitive.
 
@@ -153,13 +153,15 @@ The `match` field is an object with three optional list properties. Any single m
 | Sub-key   | Type           | Description                                                                 |
 | --------- | -------------- | --------------------------------------------------------------------------- |
 | `hostname` | list of strings | Glob/regex patterns matched against the machine's hostname (case-insensitive) |
-| `ip`       | list of strings | Glob/regex patterns matched against the machine's IP address (case-insensitive) |
-| `path`     | list of strings | Glob/regex patterns matched against the directory being scanned (cross-platform normalized). At startup, selection uses the hostname |
+| `ip`       | list of strings | Glob/regex patterns matched against the machine's outbound IP address (case-insensitive). The IP is probed only when some configuration declares an `ip` criterion |
+| `path`     | list of strings | Glob/regex patterns for paths that must exist on the machine — matched against the configured scan folders, `search_dir` and the working directory (cross-platform normalized). Also matched against the directory being selected in the UI |
 
 **Pattern syntax:**
 - **Glob**: `WORKSTATION-*`, `10.0.0.*`, `/projects/*` — uses `fnmatch` with case-insensitive matching
 - **Regex**: Prefix with `re:` — e.g. `re:^192\.168\.\d+\.\d+$`, `re:^/projects/.*$`
 - **Path normalization**: Paths are normalized via `os.path.normpath` + `os.path.expanduser`, with backslashes converted to forward slashes for cross-platform matching
+
+> **`path` at startup**: a `path` criterion matches when one of its patterns matches a path that actually exists on this machine — one of the configuration's scan folders, `search_dir`, or the working directory. This lets a per-machine config select itself on the machine where its folders exist, even when hostnames are not distinctive.
 
 ### Example Per-Machine Configuration
 
