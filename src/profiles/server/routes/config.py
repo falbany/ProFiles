@@ -12,7 +12,7 @@ from profiles.core.config.io.yaml_io import content_hash, is_config_file_name, w
 from profiles.core.config.models import AppConfig
 from profiles.core.config.reader import ConfigReader
 from profiles.core.config.service import resolve_selection
-from profiles.core.config.template import STARTER_CONFIG_TEMPLATE
+from profiles.core.config.template import render_starter_template
 from profiles.core.paths import default_search_directory
 from profiles.core.processing import scanner
 from profiles.launch.creation import propose_creation
@@ -367,10 +367,10 @@ async def template_config_endpoint(request: Request) -> dict:
     """Render the starter configuration in memory; nothing written, no state change.
 
     In-memory render of the same content ``--init``/``propose_creation``
-    writes to disk (the canonical :data:`STARTER_CONFIG_TEMPLATE`), powering
-    the editor's New action. The ``{cwd}`` placeholder — the template's
-    only single-brace placeholder — is substituted with the active
-    directory so the rendered draft scans where the session points.
+    writes to disk (the canonical starter template), powering the editor's
+    New action. The two single-brace placeholders — ``{cwd}`` and
+    ``{home}`` — are substituted with the active directory and the current
+    user's home folder, so the rendered draft scans where the session points.
     """
     state: ServerState = request.app.state.server_state
     # default_search_directory over a bare CWD (issue #191): an unset
@@ -379,8 +379,9 @@ async def template_config_endpoint(request: Request) -> dict:
     # root (#255) keeps a group NAME out of the rendered {cwd} — the
     # template placeholder must always be a real folder.
     cwd = str(default_search_directory(state.primary_active_directory()))
+    home = Path.home().as_posix()
     return {
-        "content": STARTER_CONFIG_TEMPLATE.format(cwd=cwd),
+        "content": render_starter_template(cwd=cwd, home=home),
         "filename": ".profiles",
     }
 

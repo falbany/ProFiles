@@ -215,7 +215,50 @@ class TestWriteStarterConfig:
         assert config.title == ""
         assert config.gui_auto_launch is True
         assert config.configurations
-        assert config.configurations[0].match.hostname == ("*",)
+        assert config.configurations[0].match.hostname == ()
+
+    def test_defaults_home_to_path_home(self, tmp_path: Path) -> None:
+        """With no home argument, Path.home() is embedded."""
+        target = tmp_path / ".profiles"
+        result = write_starter_config(target)
+
+        assert result.status is ActionStatus.SUCCESS
+        body = target.read_text(encoding="utf-8")
+        assert Path.home().as_posix().replace("'", "''") in body
+
+    def test_writes_with_custom_home(self, tmp_path: Path) -> None:
+        """A custom home is embedded with forward slashes."""
+        target = tmp_path / ".profiles"
+        result = write_starter_config(target, home=Path("C:/Users/tester"))
+
+        assert result.status is ActionStatus.SUCCESS
+        body = target.read_text(encoding="utf-8")
+        assert "C:/Users/tester/Downloads" in body
+
+    def test_home_with_apostrophe_is_yaml_safe(self, tmp_path: Path) -> None:
+        """A home containing an apostrophe is escaped and the recipe parses."""
+        import re
+
+        import yaml
+
+        from profiles.core.config.schema import AppConfigYaml
+
+        target = tmp_path / ".profiles"
+        result = write_starter_config(target, home=Path("C:/Users/O'Brien"))
+
+        assert result.status is ActionStatus.SUCCESS
+        body = target.read_text(encoding="utf-8")
+        assert "O''Brien/Downloads" in body
+        start = body.index("configs:")
+        end = body.index("# =====", start)
+        doc = yaml.safe_load(re.sub(r"(?m)^(\s*)# ", r"\1", body[start:end]))
+        schema = AppConfigYaml.model_validate(doc)
+        assert schema.configs["user_folders"].scan == [
+            "C:/Users/O'Brien/Downloads",
+            "C:/Users/O'Brien/Desktop",
+            "C:/Users/O'Brien/Documents",
+        ]
+        assert schema.configs["downloads"].scan == ["C:/Users/O'Brien/Images"]
 
     def test_uses_atomic_write(self, tmp_path: Path, mocker) -> None:
         """write_starter_config delegates to write_text_atomic for atomicity."""

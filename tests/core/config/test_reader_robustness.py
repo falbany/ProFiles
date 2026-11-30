@@ -160,10 +160,14 @@ def test_cross_platform_path_handling() -> None:
     # Template should use single quotes (safe for all platforms)
     assert "search_dir: '{cwd}'" in STARTER_CONFIG_TEMPLATE
     assert "scan: '{cwd}'" in STARTER_CONFIG_TEMPLATE
+    assert "- '{home}/Downloads'" in STARTER_CONFIG_TEMPLATE
+    assert "scan: '{home}/Images'" in STARTER_CONFIG_TEMPLATE
 
     # Double quotes would be unsafe on Windows
     assert 'search_dir: "{cwd}"' not in STARTER_CONFIG_TEMPLATE
     assert 'scan: "{cwd}"' not in STARTER_CONFIG_TEMPLATE
+    assert '- "{home}/Downloads"' not in STARTER_CONFIG_TEMPLATE
+    assert 'scan: "{home}/Images"' not in STARTER_CONFIG_TEMPLATE
 
 
 if __name__ == "__main__":

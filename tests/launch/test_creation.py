@@ -22,7 +22,7 @@ class TestProposeCreation:
         assert result.status == "CREATED"
         assert result.path == tmp_path / ".profiles"
         assert result.path.exists()
-        assert result.path.read_text() != ""
+        assert result.path.read_text(encoding="utf-8") != ""
 
     def test_no_clobber(self, tmp_path) -> None:
         """Pre-existing content is preserved; returns a skipped outcome."""
@@ -42,7 +42,7 @@ class TestProposeCreation:
         result = propose_creation(tmp_path)
 
         assert result.status == "CREATED"
-        content = result.path.read_text()
+        content = result.path.read_text(encoding="utf-8")
         # The template includes a header comment (use partial match for encoding safety)
         assert "# ProFiles" in content
         assert "Starter Configuration" in content

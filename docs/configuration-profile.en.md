@@ -35,6 +35,8 @@ python -m profiles --init
 
 This command creates a `.profiles` file with default values in the current working directory. The same starter content is also available in the web UI via the configuration editor's **New** button (see [Configuration Editor](#configuration-editor-web-ui)).
 
+The generated starter substitutes two placeholders at creation time: `{cwd}` — the directory the file is created for — and `{home}` — the current user's home folder, written with forward slashes on every OS. Both become real absolute paths in the generated file.
+
 ### Method 3: Manual Creation
 
 Create a file named `.profiles` in your working directory and copy the template content below into it.
@@ -67,11 +69,11 @@ This section defines default parameters applicable to all machines.
 | `theme`               | enum               | `"auto"`             | UI theme: `"light"`, `"dark"`, or `"auto"` (Material Design 3; the web UI resolves `"auto"` and unknown values to dark)                                                                                                       |
 | `language`            | enum               | `"en"`               | GUI language: `"en"` (English) or `"fr"` (French); toggled from the status-bar language button (cycles en → fr → en)                                                  |
 | `search_dir`          | string             | `""`                 | Default search directory for Directory field                                                                                                                      |
-| `extensions`          | array of strings   | `[All, .lnk]`        | Extension combobox presets (fallback for `configs` sections)                                                                                                     |
+| `extensions`          | array of strings   | `[All, .lnk]`        | Extension combobox presets — merged with per-config `extensions` (per-config items first)                                                                         |
 | `filters`             | array of strings   | `["", PROD, DEV]` | Filter combobox presets ("" = show all files)                                                                                                                     |
 | `row_colors`          | array of objects   | `[]`                 | Generic row-coloring rules applied to ALL configurations. Each object has `pattern` (string) and `color` (#RRGGBB)                                                |
-| `search_exclude_dirs` | array of strings   | `[.git, __pycache__]` | Directory basenames (case-insensitive glob patterns) skipped during recursive scan. Supports `*`, `?`, `[seq]` wildcards (`*tmp`, `node_modules`, `Debug*`, etc.) |
-| `search_exclude_files` | array of strings | `[]`                 | File basenames (case-insensitive glob patterns) skipped during scan. Applies to recursive AND non-recursive scans. Same wildcard syntax as `search_exclude_dirs` (`*backup*`, `~$*`, `*.tmp`). Per-config entries are APPENDED. |
+| `search_exclude_dirs` | array of strings   | `[.git]`             | Directory basenames (case-insensitive glob patterns) skipped during recursive scan. Supports `*`, `?`, `[seq]` wildcards (`*tmp`, `node_modules`, `Debug*`, etc.). Per-config entries are merged (per-config first). |
+| `search_exclude_files` | array of strings | `[]`                 | File basenames (case-insensitive glob patterns) skipped during scan. Applies to recursive AND non-recursive scans. Same wildcard syntax as `search_exclude_dirs` (`*backup*`, `~$*`, `*.tmp`). Per-config entries are merged (per-config first). |
 | `max_search_depth`    | integer            | `10`                 | Maximum scan depth (1 = selected directory only; N = N levels below the root; ∞ = unlimited). Drives the UI Depth dropdown (options 1 to max(configured, 25), plus ∞) |
 | `verbose`             | enum               | `"INFO"`             | Logging verbosity: `"DEBUG"` | `"INFO"` | `"WARNING"` | `"ERROR"` | `"CRITICAL"`                                              |
 | `scan_metrics`        | bool               | `false`              | Log performance metrics after each scan                                                                                                                           |
@@ -116,17 +118,17 @@ Both keys accept case-insensitive glob patterns with `*`, `?`, `[seq]` wildcards
 
 > **⚠️ Always quote globs in YAML** : an unquoted list item starting with `*` (e.g. `[*backup*, *.tmp]`) is parsed as a YAML **alias**, not a string — the file fails to load with `found undefined alias 'backup*'`. Write `["*backup*", "*.tmp"]` instead. The same rule applies to any value starting with `*`.
 
-**Per-configuration appending**: `search_exclude_files` in a `configs` section is appended to the `defaults.search_exclude_files` base list — both sets of patterns apply for that configuration. Directory exclusion (`search_exclude_dirs`) is global only.
+**Per-configuration merging**: both keys merge with their `defaults` list — per-config patterns come first, then default patterns not already present, so both sets apply.
 
 ---
 
 ## `configs` Section — Per-Machine Configurations
 
-This section is a dictionary where each key is a named configuration. ProFiles auto-selects the configuration whose `match` criteria matches the local runtime environment (hostname, IP address, or filesystem path).
+This section is a dictionary where each key is a named configuration. ProFiles auto-selects the configuration whose `match` criteria matches the local runtime environment (hostname at startup; `path` when a directory is selected; IP criteria are accepted but not evaluated at startup yet).
 
 Matching uses **OR logic**: if any pattern in any `match` field matches, the configuration is selected. Patterns support glob wildcards (`*`, `?`, `[seq]`) and regex (prefix with `re:`). Matching is case-insensitive.
 
-A configuration with `match.hostname: ["*"]` (or an empty `match` block) acts as a catch-all — place it **LAST** so it doesn't shadow specific hostnames.
+A configuration with `match.hostname: ["*"]` matches every machine — place it **LAST** so it doesn't shadow specific hostnames. A configuration with **no** `match` block never matches; it is the fallback when no other configuration matches, and only if it is **FIRST**.
 
 Configurations can `extend` another configuration to inherit settings. Lists are merged: local items first, then inherited items not already present.
 
@@ -137,12 +139,12 @@ Configurations can `extend` another configuration to inherit settings. Lists are
 | `extends`     | string             | No       | Name of another config to inherit from                           |
 | `match`       | object             | No       | Auto-selection criteria (see below)                              |
 | `scan`        | string or array    | No       | Directory path(s) to scan for this machine. Single string is auto-coerced to a list. A list with more than one folder appears as a group entry in the Directory field (see [Multi-Folder Configurations in the Directory Field](#multi-folder-configurations-in-the-directory-field)). |
-| `extensions`  | array of strings   | No       | Per-station Extension presets (overrides `defaults.extensions`)  |
-| `filters`     | array of strings   | No       | Per-station Filter presets (overrides `defaults.filters`)        |
+| `extensions`  | array of strings   | No       | Per-station Extension presets — merged with `defaults.extensions` (per-config items first)  |
+| `filters`     | array of strings   | No       | Per-station Filter presets — merged with `defaults.filters` (per-config items first)        |
 | `row_colors`  | array of objects   | No       | Configuration-specific coloring rules. APPENDED to `defaults.row_colors` and checked first |
-| `search_exclude_files` | array of strings | No | Per-station file exclusion patterns. APPENDED to `defaults.search_exclude_files`. Same wildcard syntax. |
-| `search_exclude_dirs` | array of strings | No | Per-station directory exclusion patterns (overrides `defaults.search_exclude_dirs`). |
-| `max_search_depth`    | integer            | No       | Per-station maximum scan depth override (1 = selected directory only; ∞ = unlimited). Drives the UI Depth dropdown. |
+| `search_exclude_files` | array of strings | No | Per-station file exclusion patterns. Merged with `defaults.search_exclude_files` (per-config items first). Same wildcard syntax. |
+| `search_exclude_dirs` | array of strings | No | Per-station directory exclusion patterns (merged with `defaults.search_exclude_dirs`, per-config items first). |
+| `max_search_depth`    | integer            | No       | Per-station maximum scan depth override (1 = selected directory only; N = N levels below it; default 10). For a home-folder root keep it at 2 and exclude `AppData` (Windows) / `Library` (macOS). Drives the UI Depth dropdown. |
 
 ### `match` Field
 
@@ -152,7 +154,7 @@ The `match` field is an object with three optional list properties. Any single m
 | --------- | -------------- | --------------------------------------------------------------------------- |
 | `hostname` | list of strings | Glob/regex patterns matched against the machine's hostname (case-insensitive) |
 | `ip`       | list of strings | Glob/regex patterns matched against the machine's IP address (case-insensitive) |
-| `path`     | list of strings | Glob/regex patterns matched against the current working directory path (cross-platform normalized) |
+| `path`     | list of strings | Glob/regex patterns matched against the directory being scanned (cross-platform normalized). At startup, selection uses the hostname |
 
 **Pattern syntax:**
 - **Glob**: `WORKSTATION-*`, `10.0.0.*`, `/projects/*` — uses `fnmatch` with case-insensitive matching

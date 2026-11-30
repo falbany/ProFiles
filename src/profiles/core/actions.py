@@ -19,7 +19,7 @@ from pathlib import Path
 
 from profiles.core.config.io.yaml_io import write_text_atomic
 from profiles.core.config.models import AppConfig, WorkflowStep
-from profiles.core.config.template import STARTER_CONFIG_TEMPLATE
+from profiles.core.config.template import render_starter_template
 from profiles.core.environment.matcher import select_most_specific_pattern
 from profiles.core.environment.workflow import (
     WorkflowOutcome,
@@ -298,17 +298,21 @@ def write_starter_config(
     path: Path,
     *,
     cwd: Path | str | None = None,
+    home: Path | str | None = None,
     logger: logging.Logger | None = None,
 ) -> ActionResult:
     """Write the documented starter ``.profiles`` to *path*.
 
     The parent directory must already exist. The template embeds
     ``str(Path.cwd())`` (or *cwd* if provided) as the default ``search_dir``
-    so the GUI's Directory field always has a usable fallback.
+    so the GUI's Directory field always has a usable fallback, and the current
+    user's home (or *home*) in the ``{home}`` recipes.
 
     Args:
         path: Target path for the new ``.profiles`` file.
         cwd: Optional directory for template substitution (default: CWD).
+        home: Optional home directory for the recipe paths (default: the
+            current user's home, written with forward slashes).
         logger: Optional logger used to record the write.
 
     Returns:
@@ -316,7 +320,8 @@ def write_starter_config(
     """
     target = Path(path)
     search_cwd = str(cwd) if cwd is not None else str(Path.cwd())
-    body = STARTER_CONFIG_TEMPLATE.format(cwd=search_cwd)
+    search_home = Path(home).as_posix() if home is not None else Path.home().as_posix()
+    body = render_starter_template(cwd=search_cwd, home=search_home)
 
     try:
         write_text_atomic(target, body)
