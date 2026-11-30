@@ -124,7 +124,7 @@ Both keys accept case-insensitive glob patterns with `*`, `?`, `[seq]` wildcards
 
 ## `configs` Section — Per-Machine Configurations
 
-This section is a dictionary where each key is a named configuration. ProFiles auto-selects the configuration whose `match` criteria matches the local runtime environment. All three criteria participate in startup selection: hostname, IP, and path (see the [`match` field](#match-field) below).
+This section is a dictionary where each key is a named configuration. ProFiles auto-selects the configuration whose `match` criteria matches the local runtime environment. All three criteria participate in selection — whenever a configuration file is launched or loaded into the running instance, not only at process startup: hostname, IP, and path (see the [`match` field](#match-field) below).
 
 Matching uses **OR logic**: if any pattern in any `match` field matches, the configuration is selected. Patterns support glob wildcards (`*`, `?`, `[seq]`) and regex (prefix with `re:`). Matching is case-insensitive.
 
@@ -161,7 +161,7 @@ The `match` field is an object with three optional list properties. Any single m
 - **Regex**: Prefix with `re:` — e.g. `re:^192\.168\.\d+\.\d+$`, `re:^/projects/.*$`
 - **Path normalization**: Paths are normalized via `os.path.normpath` + `os.path.expanduser`, with backslashes converted to forward slashes for cross-platform matching
 
-> **`path` at startup**: a `path` criterion matches when one of its patterns matches a path that actually exists on this machine — one of the configuration's scan folders, `search_dir`, or the working directory. This lets a per-machine config select itself on the machine where its folders exist, even when hostnames are not distinctive.
+> **`path` at selection time**: a `path` criterion matches when one of its patterns matches a path that actually exists on this machine — one of the configuration's scan folders, `search_dir`, or the working directory. This lets a per-machine config select itself on the machine where its folders exist, even when hostnames are not distinctive.
 
 ### Example Per-Machine Configuration
 

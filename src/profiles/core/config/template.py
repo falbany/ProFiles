@@ -372,7 +372,9 @@ hooks:
 #                 against the folder being selected in the UI
 #   Patterns support glob wildcards (* ? [seq]) and regex (prefix with "re:").
 #   Path patterns are cross-platform normalized (backslashes → forward slashes).
-#   At startup ProFiles selects by hostname, IP, and path existence.
+#   This selection runs whenever a configuration file is applied — at
+#   launch and every time a .profiles is loaded into the running
+#   instance (double-click, in-app load, drag-and-drop).
 #
 # row_colors from the config whose `scan` path matches the selected
 # directory are applied automatically, even if the hostname doesn't match.

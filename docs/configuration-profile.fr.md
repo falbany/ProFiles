@@ -123,7 +123,7 @@ Les deux clés acceptent des motifs glob insensibles à la casse avec les jokers
 
 ## Section `configs` — Configurations par machine
 
-Cette section est un dictionnaire où chaque clé est une configuration nommée. ProFiles sélectionne automatiquement la configuration dont les critères `match` correspondent à l'environnement d'exécution local. Les trois critères participent à la sélection au démarrage : nom d'hôte, IP et chemin (voir le [champ `match`](#champ-match) ci-dessous).
+Cette section est un dictionnaire où chaque clé est une configuration nommée. ProFiles sélectionne automatiquement la configuration dont les critères `match` correspondent à l'environnement d'exécution local. Les trois critères participent à la sélection — à chaque fois qu'un fichier de configuration est lancé ou chargé dans l'instance en cours, pas seulement au démarrage du processus : nom d'hôte, IP et chemin (voir le [champ `match`](#champ-match) ci-dessous).
 
 La correspondance utilise une logique **OU** : si un motif quelconque dans un champ `match` correspond, la configuration est sélectionnée. Les motifs prennent en charge les jokers glob (`*`, `?`, `[seq]`) et les expressions régulières (préfixe `re:`). La correspondance est insensible à la casse.
 
@@ -160,7 +160,7 @@ Le champ `match` est un objet avec trois propriétés de liste optionnelles. Une
 - **Regex** : préfixe `re:` — ex. `re:^192\.168\.\d+\.\d+$`, `re:^/projects/.*$`
 - **Normalisation des chemins** : les chemins sont normalisés via `os.path.normpath` + `os.path.expanduser`, avec conversion des antislashs en slashs pour une correspondance multi-plateforme
 
-> **`path` au démarrage** : un critère `path` correspond dès qu'un de ses motifs correspond à un chemin existant réellement sur la machine — un dossier de scan de la configuration, `search_dir` ou le répertoire courant. Cela permet à une configuration par machine de se sélectionner elle-même sur la machine où ses dossiers existent, même quand les noms d'hôte ne sont pas discriminants.
+> **`path` au moment de la sélection** : un critère `path` correspond dès qu'un de ses motifs correspond à un chemin existant réellement sur la machine — un dossier de scan de la configuration, `search_dir` ou le répertoire courant. Cela permet à une configuration par machine de se sélectionner elle-même sur la machine où ses dossiers existent, même quand les noms d'hôte ne sont pas discriminants.
 
 ### Exemple de configuration par machine
 
