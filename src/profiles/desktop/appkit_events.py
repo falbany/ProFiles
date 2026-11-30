@@ -131,10 +131,12 @@ def _install_odoc_sink(sink: list[str]) -> Callable[[], None] | None:
     """
     try:
         from AppKit import (  # pyright: ignore[reportMissingImports] — darwin-only
-            NSAppleEventManager,
-            NSApplication,
+            NSAppleEventManager,  # pyright: ignore[reportAttributeAccessIssue] — darwin-only pyobjc
+            NSApplication,  # pyright: ignore[reportAttributeAccessIssue] — darwin-only pyobjc
         )
-        from Foundation import NSObject  # pyright: ignore[reportMissingImports] — darwin-only
+        from Foundation import (  # pyright: ignore[reportMissingImports] — darwin-only
+            NSObject,  # pyright: ignore[reportAttributeAccessIssue] — darwin-only pyobjc
+        )
 
         manager = NSAppleEventManager.sharedAppleEventManager()
 
@@ -170,7 +172,9 @@ def _install_odoc_sink(sink: list[str]) -> Callable[[], None] | None:
         # and drop the AE-manager handler. Both best effort: the capture
         # is transient and a failed teardown must not break startup.
         try:
-            from AppKit import NSApplication  # pyright: ignore[reportMissingImports] — darwin-only
+            from AppKit import (  # pyright: ignore[reportMissingImports] — darwin-only
+                NSApplication,  # pyright: ignore[reportAttributeAccessIssue] — darwin-only pyobjc
+            )
 
             app = NSApplication.sharedApplication()
             if app.delegate() is collector:
@@ -196,7 +200,9 @@ def _finish_app_launch() -> None:
     to an empty result through the uninstaller check that follows.
     """
     try:
-        from AppKit import NSApplication  # pyright: ignore[reportMissingImports] — darwin-only
+        from AppKit import (  # pyright: ignore[reportMissingImports] — darwin-only
+            NSApplication,  # pyright: ignore[reportAttributeAccessIssue] — darwin-only pyobjc
+        )
 
         app = NSApplication.sharedApplication()
         if not app.isRunning():
@@ -236,7 +242,7 @@ def install_running_doc_handler(on_documents: Callable[[Sequence[str]], None]) -
         objc.classAddMethod(
             cocoa.BrowserView.AppDelegate,
             b"application:openFiles:",
-            objc.selector(
+            objc.selector(  # pyright: ignore[reportAttributeAccessIssue] — pyobjc stubs omit selector
                 open_files_callback,
                 selector=b"application:openFiles:",
                 signature=b"v@:@@",  # void (self, SEL, NSApplication*, NSArray*)
@@ -318,10 +324,10 @@ def _pump_runloop(deadline: float, received: Sequence[str]) -> None:
     """
     try:
         from AppKit import (  # pyright: ignore[reportMissingImports] — darwin-only
-            NSAnyEventMask,
-            NSApplication,
-            NSDate,
-            NSDefaultRunLoopMode,
+            NSAnyEventMask,  # pyright: ignore[reportAttributeAccessIssue] — darwin-only pyobjc
+            NSApplication,  # pyright: ignore[reportAttributeAccessIssue] — darwin-only pyobjc
+            NSDate,  # pyright: ignore[reportAttributeAccessIssue] — darwin-only pyobjc
+            NSDefaultRunLoopMode,  # pyright: ignore[reportAttributeAccessIssue] — darwin-only pyobjc
         )
     except ImportError:
         return
