@@ -1965,7 +1965,7 @@ Both keys accept case-insensitive glob patterns with \`*\`, \`?\`, \`[seq]\` wil
 
 ## \`configs\` Section — Per-Machine Configurations
 
-This section is a dictionary where each key is a named configuration. ProFiles auto-selects the configuration whose \`match\` criteria matches the local runtime environment (hostname at startup; \`path\` when a directory is selected; IP criteria are accepted but not evaluated at startup yet).
+This section is a dictionary where each key is a named configuration. ProFiles auto-selects the configuration whose \`match\` criteria matches the local runtime environment. All three criteria participate in selection — whenever a configuration file is launched or loaded into the running instance, not only at process startup: hostname, IP, and path (see the [\`match\` field](#match-field) below).
 
 Matching uses **OR logic**: if any pattern in any \`match\` field matches, the configuration is selected. Patterns support glob wildcards (\`*\`, \`?\`, \`[seq]\`) and regex (prefix with \`re:\`). Matching is case-insensitive.
 
@@ -1994,13 +1994,15 @@ The \`match\` field is an object with three optional list properties. Any single
 | Sub-key   | Type           | Description                                                                 |
 | --------- | -------------- | --------------------------------------------------------------------------- |
 | \`hostname\` | list of strings | Glob/regex patterns matched against the machine's hostname (case-insensitive) |
-| \`ip\`       | list of strings | Glob/regex patterns matched against the machine's IP address (case-insensitive) |
-| \`path\`     | list of strings | Glob/regex patterns matched against the directory being scanned (cross-platform normalized). At startup, selection uses the hostname |
+| \`ip\`       | list of strings | Glob/regex patterns matched against the machine's outbound IP address (case-insensitive). The IP is probed only when some configuration declares an \`ip\` criterion |
+| \`path\`     | list of strings | Glob/regex patterns for paths that must exist on the machine — matched against the configured scan folders, \`search_dir\` and the working directory (cross-platform normalized). Also matched against the directory being selected in the UI |
 
 **Pattern syntax:**
 - **Glob**: \`WORKSTATION-*\`, \`10.0.0.*\`, \`/projects/*\` — uses \`fnmatch\` with case-insensitive matching
 - **Regex**: Prefix with \`re:\` — e.g. \`re:^192\\.168\\.\\d+\\.\\d+$\`, \`re:^/projects/.*$\`
 - **Path normalization**: Paths are normalized via \`os.path.normpath\` + \`os.path.expanduser\`, with backslashes converted to forward slashes for cross-platform matching
+
+> **\`path\` at selection time**: a \`path\` criterion matches when one of its patterns matches a path that actually exists on this machine — one of the configuration's scan folders, \`search_dir\`, or the working directory. This lets a per-machine config select itself on the machine where its folders exist, even when hostnames are not distinctive.
 
 ### Example Per-Machine Configuration
 
@@ -2730,7 +2732,7 @@ Les deux clés acceptent des motifs glob insensibles à la casse avec les jokers
 
 ## Section \`configs\` — Configurations par machine
 
-Cette section est un dictionnaire où chaque clé est une configuration nommée. ProFiles sélectionne automatiquement la configuration dont les critères \`match\` correspondent à l'environnement d'exécution local (nom d'hôte au démarrage ; \`path\` lorsqu'un répertoire est sélectionné ; les critères IP sont acceptés mais pas encore évalués au démarrage).
+Cette section est un dictionnaire où chaque clé est une configuration nommée. ProFiles sélectionne automatiquement la configuration dont les critères \`match\` correspondent à l'environnement d'exécution local. Les trois critères participent à la sélection — à chaque fois qu'un fichier de configuration est lancé ou chargé dans l'instance en cours, pas seulement au démarrage du processus : nom d'hôte, IP et chemin (voir le [champ \`match\`](#champ-match) ci-dessous).
 
 La correspondance utilise une logique **OU** : si un motif quelconque dans un champ \`match\` correspond, la configuration est sélectionnée. Les motifs prennent en charge les jokers glob (\`*\`, \`?\`, \`[seq]\`) et les expressions régulières (préfixe \`re:\`). La correspondance est insensible à la casse.
 
@@ -2759,13 +2761,15 @@ Le champ \`match\` est un objet avec trois propriétés de liste optionnelles. U
 | Sous-clé   | Type           | Description                                                                 |
 | --------- | -------------- | --------------------------------------------------------------------------- |
 | \`hostname\` | list of strings | Motifs glob/regex correspondant au nom d'hôte de la machine (insensible à la casse) |
-| \`ip\`       | list of strings | Motifs glob/regex correspondant à l'adresse IP de la machine (insensible à la casse) |
-| \`path\`     | list of strings | Motifs glob/regex correspondant au répertoire en cours de scan (normalisation multi-plateforme). Au démarrage, la sélection utilise le nom d'hôte |
+| \`ip\`       | list of strings | Motifs glob/regex correspondant à l'adresse IP sortante de la machine (insensible à la casse). L'IP n'est sondée que si au moins une configuration déclare un critère \`ip\` |
+| \`path\`     | list of strings | Motifs glob/regex pour des chemins devant exister sur la machine — correspondus aux dossiers de scan configurés, à \`search_dir\` et au répertoire courant (normalisation multi-plateforme). Également correspondus au répertoire sélectionné dans l'interface |
 
 **Syntaxe des motifs :**
 - **Glob** : \`WORKSTATION-*\`, \`10.0.0.*\`, \`/projects/*\` — utilise \`fnmatch\` avec correspondance insensible à la casse
 - **Regex** : préfixe \`re:\` — ex. \`re:^192\\.168\\.\\d+\\.\\d+$\`, \`re:^/projects/.*$\`
 - **Normalisation des chemins** : les chemins sont normalisés via \`os.path.normpath\` + \`os.path.expanduser\`, avec conversion des antislashs en slashs pour une correspondance multi-plateforme
+
+> **\`path\` au moment de la sélection** : un critère \`path\` correspond dès qu'un de ses motifs correspond à un chemin existant réellement sur la machine — un dossier de scan de la configuration, \`search_dir\` ou le répertoire courant. Cela permet à une configuration par machine de se sélectionner elle-même sur la machine où ses dossiers existent, même quand les noms d'hôte ne sont pas discriminants.
 
 ### Exemple de configuration par machine
 

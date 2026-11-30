@@ -62,7 +62,13 @@ export interface ConfigEditorModalProps {
 /** Load lifecycle of the configuration text behind the editor. */
 type LoadState =
   | { status: "loading" }
-  | { status: "error"; message: string }
+  | {
+      status: "error";
+      message: string;
+      /** True for a 404 — no configuration file exists (issue #258): the
+       * error card offers the New flow as the way out. */
+      notFound?: boolean;
+    }
   | { status: "ready"; data: ConfigContentData };
 
 /** Action outcome, spoken from the footer status bar (issue #105). */
@@ -241,6 +247,9 @@ function describeSaveError(err: unknown): { text: string; issues: ValidationIssu
  * baseline (issue #116): a 409 — the file changed on disk since it was
  * loaded, e.g. via "Open in OS" — parks a "Reload disk version /
  * Overwrite anyway" conflict dialog before anything is written.
+ * A failed load never dead-ends (issue #258): New stays enabled and a
+ * 404 error card offers a "Create a new configuration" CTA — the
+ * starter template needs no existing file, and Save As anchors it.
  * Feedback lives in the footer status bar
  * (validity chip, unsaved dot, action outcome, cursor position) with the
  * collapsible right-hand Problems panel listing validation issues (#105).
@@ -375,7 +384,14 @@ export function ConfigEditorModal({
       .catch((err: unknown) => {
         if (cancelled) return;
         loadedTextRef.current = "";
-        setLoad({ status: "error", message: err instanceof Error ? err.message : String(err) });
+        // A 404 means no configuration file backs this session (issue
+        // #258): remembered so the error card can offer the New flow —
+        // the one remedy that needs no existing file.
+        setLoad({
+          status: "error",
+          message: err instanceof Error ? err.message : String(err),
+          notFound: err instanceof ApiError && err.status === 404,
+        });
       });
     return () => {
       cancelled = true;
@@ -520,8 +536,11 @@ export function ConfigEditorModal({
   /**
    * Replace the editor document with the starter template (New action).
    * The template text becomes the new dirty baseline, so an untouched
-   * template is not flagged as unsaved. Only `load` fields that describe
-   * the text are updated — the CodeMirror view remounts from it.
+   * template is not flagged as unsaved. From a ready load only the
+   * fields that describe the text are updated; from the no-config error
+   * state (issue #258) the template becomes the first loadable document
+   * and the load transitions to ready — the CodeMirror view mounts from
+   * it either way.
    */
   const loadTemplateIntoEditor = useCallback(
     () =>
@@ -538,13 +557,33 @@ export function ConfigEditorModal({
           baselineHashRef.current = null;
           setDirty(false);
           setLoad(
-            (prev): LoadState =>
-              prev.status === "ready"
-                ? {
-                    status: "ready",
-                    data: { ...prev.data, filename: template.filename, content, config_path: null },
-                  }
-                : prev,
+            (prev): LoadState => {
+              if (prev.status === "ready") {
+                return {
+                  status: "ready",
+                  data: {
+                    ...prev.data,
+                    filename: template.filename,
+                    content,
+                    config_path: null,
+                  },
+                };
+              }
+              // Issue #258: from the no-config error state the template
+              // becomes the first loadable document — same shape as a
+              // fresh load, no disk anchor (Save stays hidden, Save As is
+              // the anchor path), not a session trial (nothing was
+              // dropped onto the app).
+              return {
+                status: "ready",
+                data: {
+                  filename: template.filename,
+                  content,
+                  config_path: null,
+                  session_trial: false,
+                },
+              };
+            },
           );
           setStatus({ kind: "ok", text: "New configuration template loaded." });
         } catch (err: unknown) {
@@ -945,6 +984,10 @@ export function ConfigEditorModal({
 
   const filename = load.status === "ready" ? load.data.filename : "";
   const sessionTrial = load.status === "ready" ? load.data.session_trial : false;
+  // Issue #258: every action that reads or writes the loaded content is
+  // dead weight until the load lands — except New, which only fetches the
+  // starter template and must stay reachable from the no-config error
+  // state (otherwise refusing the startup proposal leaves a dead end).
   const toolbarDisabled = load.status !== "ready";
   /** Save only exists when the text is anchored to a file on disk. */
   const diskAnchored = load.status === "ready" && load.data.config_path !== null;
@@ -998,10 +1041,12 @@ export function ConfigEditorModal({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
+              {/* Not gated on the load (issue #258): the template fetch
+                  needs no existing file, and it is the only way out of the
+                  no-config error state. */}
               <button
                 type="button"
                 onClick={requestNew}
-                disabled={toolbarDisabled}
                 title="Load the starter configuration template"
                 className="btn btn-secondary px-2.5 py-1.5"
               >
@@ -1119,8 +1164,24 @@ export function ConfigEditorModal({
                 </div>
               ) : load.status === "error" ? (
                 <div className="flex h-full items-center justify-center p-6">
-                  <div className="max-w-md rounded-md border border-status-danger-border bg-status-danger-bg p-4 text-center text-xs text-status-danger-text">
-                    {load.message}
+                  {/* Issue #258: on a 404 (no configuration file) the card
+                      offers the New flow next to the message — the same
+                      remedy as the header's New button, where the loaded
+                      template then anchors to disk through Save As. */}
+                  <div className="flex max-w-md flex-col items-center gap-3 rounded-md border border-status-danger-border bg-status-danger-bg p-4 text-center text-xs text-status-danger-text">
+                    <span>{load.message}</span>
+                    {load.notFound && (
+                      <button
+                        type="button"
+                        data-testid="create-config-cta"
+                        onClick={requestNew}
+                        title="Load the starter configuration template, then anchor it with Save As"
+                        className="btn btn-secondary px-2.5 py-1.5"
+                      >
+                        <FilePlus2 className="h-3.5 w-3.5" />
+                        Create a new configuration
+                      </button>
+                    )}
                   </div>
                 </div>
               ) : (

@@ -888,6 +888,90 @@ describe("ConfigEditorModal", () => {
 });
 
 /**
+ * No-config recovery (issue #258): when no .profiles file backs the
+ * session, GET /content 404s and the editor loads into its error state.
+ * The New action — the only one that needs no existing file — must stay
+ * reachable there, and the template it fetches must transition the load
+ * to ready, or refusing the startup proposal leaves a dead end.
+ */
+describe("ConfigEditorModal no-config recovery (issue #258)", () => {
+  const NOT_FOUND = "Configuration file not found: /home/user/.profiles";
+
+  /** Reject the load-on-open fetch like the server's missing-file 404. */
+  function mockNoConfig() {
+    fetchContentSpy.mockRejectedValue(new ApiError(NOT_FOUND, 404));
+    templateSpy.mockResolvedValue({ content: TEMPLATE_YAML, filename: ".profiles" });
+  }
+
+  it("test_new_enabled_and_content_actions_disabled_in_no_config_error", async () => {
+    mockNoConfig();
+    renderModal();
+
+    // The 404 lands: error card instead of the editor.
+    expect(await screen.findByText(NOT_FOUND)).toBeTruthy();
+    expect(document.querySelector(".cm-editor")).toBeNull();
+
+    // New stays reachable; everything that reads/writes content does not.
+    expect(screen.getByRole("button", { name: /^new$/i })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: /^test$/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^revert$/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^save as$/i })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /^apply$/i })).toBeDisabled();
+    // Not disk-anchored — Save does not exist at all.
+    expect(screen.queryByRole("button", { name: /^save$/i })).toBeNull();
+  });
+
+  it("test_new_from_no_config_error_transitions_to_ready_editor", async () => {
+    mockNoConfig();
+    const user = userEvent.setup();
+    renderModal();
+    await screen.findByText(NOT_FOUND);
+
+    await user.click(screen.getByRole("button", { name: /^new$/i }));
+    expect(templateSpy).toHaveBeenCalledTimes(1);
+
+    // The template becomes the first loadable document: the editor mounts
+    // with it, the footer reports the outcome, and Save As (the anchor
+    // path) lights up while Save stays hidden (template is not on disk).
+    const view = await readyEditorView();
+    expect(view.state.doc.toString()).toBe(TEMPLATE_YAML_LF);
+    const status = await screen.findByTestId("editor-status");
+    expect(status.textContent).toMatch(/template loaded/i);
+    expect(screen.queryByText(NOT_FOUND)).toBeNull();
+    expect(screen.getByRole("button", { name: /^save as$/i })).not.toBeDisabled();
+    expect(screen.queryByRole("button", { name: /^save$/i })).toBeNull();
+  });
+
+  it("test_404_error_card_offers_create_config_cta", async () => {
+    mockNoConfig();
+    const user = userEvent.setup();
+    renderModal();
+    await screen.findByText(NOT_FOUND);
+
+    const cta = screen.getByTestId("create-config-cta");
+    expect(cta.textContent).toMatch(/create a new configuration/i);
+
+    // Same flow as New: template fetched, load transitions to ready.
+    await user.click(cta);
+    expect(templateSpy).toHaveBeenCalledTimes(1);
+    await readyEditorView();
+    expect(screen.queryByTestId("create-config-cta")).toBeNull();
+  });
+
+  it("test_non_404_error_card_has_no_create_cta_but_new_stays_enabled", async () => {
+    // A recorded-but-broken backend answer is not remedied by a template —
+    // no CTA — yet New remains available regardless of the failure kind.
+    fetchContentSpy.mockRejectedValue(new ApiError("Backend exploded", 500));
+    renderModal();
+
+    expect(await screen.findByText("Backend exploded")).toBeTruthy();
+    expect(screen.queryByTestId("create-config-cta")).toBeNull();
+    expect(screen.getByRole("button", { name: /^new$/i })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: /^test$/i })).toBeDisabled();
+  });
+});
+
+/**
  * Editor feedback tests (issues #102 + #100): editing must clear stale
  * Test/validation feedback immediately, and validation must re-run
  * automatically ~800ms after the user stops typing.
