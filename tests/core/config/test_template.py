@@ -102,30 +102,30 @@ class TestStarterTemplateRecipes:
     def test_recipes_uncomment_to_valid_schema(self) -> None:
         doc = yaml.safe_load(_uncommented_configs())
         schema = AppConfigYaml.model_validate(doc)
-        assert list(schema.configs) == ["base", "downloads", "user_folders", "dev", "production"]
+        assert list(schema.configs) == ["base", "user_folders", "downloads", "dev"]
         assert schema.configs["base"].match.hostname == []
         assert schema.configs["user_folders"].max_search_depth == 2
-        assert schema.configs["production"].scan == [
-            "Z:/Projects/Engineering",
-            "Z:/Projects/Shared",
+        assert schema.configs["dev"].scan == [
+            "/home/tester/Projects",
+            "/home/tester/src",
         ]
 
-    def test_production_regexes_keep_single_backslash(self) -> None:
+    def test_dev_regexes_keep_single_backslash(self) -> None:
         schema = AppConfigYaml.model_validate(yaml.safe_load(_uncommented_configs()))
-        assert schema.configs["production"].match.hostname == [
+        assert schema.configs["dev"].match.hostname == [
             "COMPUTER-1",
             r"re:^WS-\d+$",
         ]
-        assert schema.configs["production"].match.ip == [
+        assert schema.configs["dev"].match.ip == [
             "172.16.40.*",
             r"re:^10\.0\.\d+\.\d+$",
         ]
 
-    def test_production_wins_over_base_for_its_hostname(self) -> None:
+    def test_dev_wins_over_base_for_its_hostname(self) -> None:
         config = ConfigReader.from_content(_uncommented_configs())
         selected = select_active_configuration(config, "COMPUTER-1", "", "")
         assert selected is not None
-        assert selected.name == "production"
+        assert selected.name == "dev"
 
     def test_user_folders_is_active_by_default(self) -> None:
         config = ConfigReader.from_content(_render())

@@ -253,7 +253,12 @@ class TestWriteStarterConfig:
         end = body.index("# =====", start)
         doc = yaml.safe_load(re.sub(r"(?m)^(\s*)# ", r"\1", body[start:end]))
         schema = AppConfigYaml.model_validate(doc)
-        assert schema.configs["downloads"].scan == ["C:/Users/O'Brien/Downloads"]
+        assert schema.configs["user_folders"].scan == [
+            "C:/Users/O'Brien/Downloads",
+            "C:/Users/O'Brien/Desktop",
+            "C:/Users/O'Brien/Documents",
+        ]
+        assert schema.configs["downloads"].scan == ["C:/Users/O'Brien/Images"]
 
     def test_uses_atomic_write(self, tmp_path: Path, mocker) -> None:
         """write_starter_config delegates to write_text_atomic for atomicity."""
