@@ -10,7 +10,7 @@ from httpx import ASGITransport, AsyncClient
 from profiles.core.config.io.yaml_io import content_hash
 from profiles.core.config.models import AppConfig
 from profiles.core.config.reader import ConfigReader
-from profiles.core.config.template import STARTER_CONFIG_TEMPLATE
+from profiles.core.config.template import render_starter_template
 from profiles.server.app import create_app
 from profiles.server.routes.config import has_disk_path, validate_issues
 from profiles.server.state import ServerState
@@ -37,7 +37,7 @@ async def test_validate_returns_valid_true_for_starter_template(
         response = await client.post(
             "/api/config/validate",
             json={
-                "content": STARTER_CONFIG_TEMPLATE.format(cwd=str(tmp_path)),
+                "content": render_starter_template(cwd=str(tmp_path), home=str(tmp_path / "home")),
                 "filename": ".profiles",
             },
         )
@@ -704,6 +704,19 @@ async def test_template_substitutes_active_directory(
         if line.lstrip().startswith("search_dir:")
     )
     assert str(scan_dir) in search_line
+
+
+@pytest.mark.anyio
+async def test_template_substitutes_home(config_state: ServerState) -> None:
+    """Verify the home placeholder is substituted and never leaked."""
+    app = create_app(config_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/config/template")
+
+    assert response.status_code == 200
+    content = response.json()["content"]
+    assert Path.home().as_posix().replace("'", "''") in content
+    assert "{home}" not in content
 
 
 @pytest.mark.anyio

@@ -34,6 +34,8 @@ python -m profiles --init
 
 Cette commande crée un fichier `.profiles` avec des valeurs par défaut dans le répertoire courant. Le même contenu starter est également disponible dans l'interface web via le bouton **New** de l'éditeur de configuration (voir [Éditeur de Configuration](#éditeur-de-configuration-interface-web)).
 
+Le starter généré remplace deux espaces réservés à la création : `{cwd}` — le répertoire pour lequel le fichier est créé — et `{home}` — le dossier personnel de l'utilisateur courant, écrit avec des barres obliques sur tous les systèmes. Les deux deviennent des chemins absolus réels dans le fichier généré.
+
 ### Méthode 3 : Création manuelle
 
 Créez un fichier nommé `.profiles` dans votre répertoire de travail et copiez-y le contenu du modèle ci-dessous.
@@ -66,11 +68,11 @@ Cette section définit les paramètres par défaut applicables à toutes les mac
 | `theme`               | enum               | `"auto"`             | Thème d'interface : `"light"`, `"dark"` ou `"auto"` (Material Design 3)     |
 | `language`            | enum               | `"en"`               | Langue de l'interface : `"en"` (anglais) ou `"fr"` (français) ; basculable via le bouton langue de la barre de statut (cycle en → fr → en) |
 | `search_dir`          | string             | `""`                 | Répertoire de recherche par défaut pour le champ Directory                  |
-| `extensions`          | array of strings   | `[All, .lnk]`        | Présélections du combobox Extension (remplies par `configs`)      |
+| `extensions`          | array of strings   | `[All, .lnk]`        | Présélections du combobox Extension — fusionnées avec les `extensions` par configuration (éléments par configuration d'abord) |
 | `filters`             | array of strings   | `["", PROD, DEV]` | Présélections du combobox Filter ("" = tous les fichiers)                   |
 | `row_colors`          | array of objects   | `[]`                 | Règles de coloration génériques appliquées à TOUS les configurations. Chaque objet a `pattern` (string) et `color` (#RRGGBB)        |
-| `search_exclude_dirs` | array of strings   | `[.git, __pycache__]` | Noms de répertoires (motifs glob insensibles à la casse) ignorés lors du scan récursif. Prend en charge les jokers `*`, `?`, `[seq]` (`*tmp`, `node_modules`, `Debug*`, etc.) |
-| `search_exclude_files` | array of strings | `[]`                 | Noms de fichiers (motifs glob insensibles à la casse) ignorés lors du scan. S'applique aux scans récursifs ET non récursifs. Même syntaxe de jokers que `search_exclude_dirs` (`*backup*`, `~$*`, `*.tmp`). Les motifs par configuration sont AJOUTÉS. |
+| `search_exclude_dirs` | array of strings   | `[.git]`             | Noms de répertoires (motifs glob insensibles à la casse) ignorés lors du scan récursif. Prend en charge les jokers `*`, `?`, `[seq]` (`*tmp`, `node_modules`, `Debug*`, etc.). Les motifs par configuration sont fusionnés (éléments par configuration d'abord). |
+| `search_exclude_files` | array of strings | `[]`                 | Noms de fichiers (motifs glob insensibles à la casse) ignorés lors du scan. S'applique aux scans récursifs ET non récursifs. Même syntaxe de jokers que `search_exclude_dirs` (`*backup*`, `~$*`, `*.tmp`). Les motifs par configuration sont fusionnés (éléments par configuration d'abord). |
 | `max_search_depth`    | integer            | `10`                 | Profondeur de scan maximale (1 = répertoire sélectionné uniquement ; N = N niveaux sous la racine ; ∞ = illimité). Pilote le menu déroulant Depth de l'interface (options 1 à max(configurée, 25), plus ∞) |
 | `verbose`             | enum               | `"INFO"`             | Verbosité du logging : `"DEBUG"` | `"INFO"` | `"WARNING"` | `"ERROR"` | `"CRITICAL"` |
 | `scan_metrics`        | bool               | `false`              | Journaliser les métriques de performance après chaque scan                   |
@@ -115,17 +117,17 @@ Les deux clés acceptent des motifs glob insensibles à la casse avec les jokers
 
 > **⚠️ Quotez toujours les globs en YAML** : un élément de liste non quoté commençant par `*` (p. ex. `[*backup*, *.tmp]`) est interprété comme un **alias** YAML, pas comme une chaîne — le fichier ne charge pas avec `found undefined alias 'backup*'`. Écrivez plutôt `["*backup*", "*.tmp"]`. La même règle vaut pour toute valeur commençant par `*`.
 
-**Ajout par configuration** : `search_exclude_files` dans une section `configs` est AJOUTÉ à la liste de base `defaults.search_exclude_files` — les deux jeux de motifs s'appliquent pour cette configuration. L'exclusion de répertoires (`search_exclude_dirs`) est globale uniquement.
+**Fusion par configuration** : les deux clés fusionnent avec leur liste `defaults` — les motifs par configuration d'abord, puis les motifs par défaut non déjà présents ; les deux jeux s'appliquent.
 
 ---
 
 ## Section `configs` — Configurations par machine
 
-Cette section est un dictionnaire où chaque clé est une configuration nommée. ProFiles sélectionne automatiquement la configuration dont les critères `match` correspondent à l'environnement d'exécution local (nom d'hôte, adresse IP ou chemin de système de fichiers).
+Cette section est un dictionnaire où chaque clé est une configuration nommée. ProFiles sélectionne automatiquement la configuration dont les critères `match` correspondent à l'environnement d'exécution local (nom d'hôte au démarrage ; `path` lorsqu'un répertoire est sélectionné ; les critères IP sont acceptés mais pas encore évalués au démarrage).
 
 La correspondance utilise une logique **OU** : si un motif quelconque dans un champ `match` correspond, la configuration est sélectionnée. Les motifs prennent en charge les jokers glob (`*`, `?`, `[seq]`) et les expressions régulières (préfixe `re:`). La correspondance est insensible à la casse.
 
-Une configuration avec `match.hostname: ["*"]` (ou un bloc `match` vide) agit comme un piège universel — placez-la **DERNIÈRE** pour qu'elle ne masque pas les correspondances spécifiques.
+Une configuration avec `match.hostname: ["*"]` correspond à toutes les machines — placez-la **DERNIÈRE** pour qu'elle ne masque pas les correspondances spécifiques. Une configuration **sans** bloc `match` ne correspond à aucune machine ; elle sert de repli lorsqu'aucune autre configuration ne correspond, et uniquement si elle est **PREMIÈRE**.
 
 Les configurations peuvent `extend` une autre configuration pour hériter des paramètres. Les listes sont fusionnées : éléments locaux d'abord, puis éléments hérités non déjà présents.
 
@@ -136,12 +138,12 @@ Les configurations peuvent `extend` une autre configuration pour hériter des pa
 | `extends`     | string             | Non         | Nom d'une autre configuration à hériter                                |
 | `match`       | object             | Non         | Critères de sélection automatique (voir ci-dessous)                   |
 | `scan`        | string ou array    | Non         | Chemin(s) de répertoire à scanner pour cette machine. Une chaîne est automatiquement convertie en liste. Une liste de plus d'un dossier apparaît comme entrée de groupe dans le champ Directory (voir [Les configurations multi-dossiers dans le champ Directory](#les-configurations-multi-dossiers-dans-le-champ-directory)). |
-| `extensions`  | array of strings   | Non         | Présélections Extension par station (remplace `defaults.extensions`)   |
-| `filters`     | array of strings   | Non         | Présélections Filter par station (remplace `defaults.filters`)         |
+| `extensions`  | array of strings   | Non         | Présélections Extension par station — fusionnées avec `defaults.extensions` (éléments par configuration d'abord)   |
+| `filters`     | array of strings   | Non         | Présélections Filter par station — fusionnées avec `defaults.filters` (éléments par configuration d'abord)         |
 | `row_colors`  | array of objects   | Non         | Règles de coloration spécifiques à la configuration. AJOUTÉES à `defaults.row_colors` et vérifiées en premier |
-| `search_exclude_files` | array of strings | Non | Motifs d'exclusion de fichiers par station. AJOUTÉS à `defaults.search_exclude_files`. Même syntaxe de jokers. |
-| `search_exclude_dirs` | array of strings | Non | Motifs d'exclusion de répertoires par station (remplace `defaults.search_exclude_dirs`). |
-| `max_search_depth`    | integer            | Non         | Profondeur de scan maximale par station (1 = répertoire sélectionné uniquement ; ∞ = illimité). Pilote le menu déroulant Depth de l'interface. |
+| `search_exclude_files` | array of strings | Non | Motifs d'exclusion de fichiers par station. Fusionnés avec `defaults.search_exclude_files` (éléments par configuration d'abord). Même syntaxe de jokers. |
+| `search_exclude_dirs` | array of strings | Non | Motifs d'exclusion de répertoires par station (fusionnés avec `defaults.search_exclude_dirs`, éléments par configuration d'abord). |
+| `max_search_depth`    | integer            | Non         | Profondeur de scan maximale par station (1 = répertoire sélectionné uniquement ; N = N niveaux sous la racine ; défaut 10). Pour une racine dans le dossier personnel, gardez-la à 2 et excluez `AppData` (Windows) / `Library` (macOS). Pilote le menu déroulant Depth de l'interface. |
 
 ### Champ `match`
 
@@ -151,7 +153,7 @@ Le champ `match` est un objet avec trois propriétés de liste optionnelles. Une
 | --------- | -------------- | --------------------------------------------------------------------------- |
 | `hostname` | list of strings | Motifs glob/regex correspondant au nom d'hôte de la machine (insensible à la casse) |
 | `ip`       | list of strings | Motifs glob/regex correspondant à l'adresse IP de la machine (insensible à la casse) |
-| `path`     | list of strings | Motifs glob/regex correspondant au chemin du répertoire de travail courant (normalisation multi-plateforme) |
+| `path`     | list of strings | Motifs glob/regex correspondant au répertoire en cours de scan (normalisation multi-plateforme). Au démarrage, la sélection utilise le nom d'hôte |
 
 **Syntaxe des motifs :**
 - **Glob** : `WORKSTATION-*`, `10.0.0.*`, `/projects/*` — utilise `fnmatch` avec correspondance insensible à la casse
