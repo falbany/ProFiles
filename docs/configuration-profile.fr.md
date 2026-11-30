@@ -133,7 +133,7 @@ Les configurations peuvent `extend` une autre configuration pour hériter des pa
 | ------------- | ------------------ | ----------- | ---------------------------------------------------------------------- |
 | `extends`     | string             | Non         | Nom d'une autre configuration à hériter                                |
 | `match`       | object             | Non         | Critères de sélection automatique (voir ci-dessous)                   |
-| `scan`        | string ou array    | Non         | Chemin(s) de répertoire à scanner pour cette machine. Une chaîne est automatiquement convertie en liste. |
+| `scan`        | string ou array    | Non         | Chemin(s) de répertoire à scanner pour cette machine. Une chaîne est automatiquement convertie en liste. Une liste de plus d'un dossier apparaît comme entrée de groupe dans le champ Directory (voir [Les configurations multi-dossiers dans le champ Directory](#les-configurations-multi-dossiers-dans-le-champ-directory)). |
 | `extensions`  | array of strings   | Non         | Présélections Extension par station (remplace `defaults.extensions`)   |
 | `filters`     | array of strings   | Non         | Présélections Filter par station (remplace `defaults.filters`)         |
 | `row_colors`  | array of objects   | Non         | Règles de coloration spécifiques à la configuration. AJOUTÉES à `defaults.row_colors` et vérifiées en premier |
@@ -188,6 +188,17 @@ configs:
         color: "#757575"
     search_exclude_files: ["*brouillon*", "*.bak"]
 ```
+
+### Les configurations multi-dossiers dans le champ Directory
+
+Le champ Directory de l'interface web liste une entrée par racine de scan, plus une **entrée de groupe** pour chaque configuration dont la liste `scan:` compte plus d'un dossier :
+
+- **Entrée de groupe** — affichée sous la forme `📁 <nom> — N folders` (p. ex. `📁 production — 2 folders` pour l'exemple ci-dessus ; le suffixe « folders » n'est pas localisé). La sélectionner valide le nom de la configuration et scanne **tous ses dossiers en une passe fusionnée**, avec déduplication des lignes en double entre dossiers.
+- **Dossiers manquants** — jamais en silence : si certains dossiers n'existent pas, le scan s'exécute sur les existants et un avertissement nomme les manquants (`2 of 5 folders do not exist: Z:/gone, ...`). Si **aucun** dossier n'existe, le scan est refusé avec une erreur explicite (`None of the 5 folders exists: ...`).
+- **La surveillance suit tous les dossiers** : activer le mode veille démarre une sonde par dossier existant de la sélection. Un dossier qui disparaît dégrade la surveillance avec un avertissement le nommant, pendant que les autres continuent.
+- **Les dossiers individuels restent sélectionnables** : chaque dossier d'un groupe est aussi proposé comme entrée 📄 propre, pour scanner ou surveiller un seul dossier.
+
+Au démarrage, une machine qui correspond à une configuration multi-dossiers arrive sur l'entrée de groupe.
 
 ---
 

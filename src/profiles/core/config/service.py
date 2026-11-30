@@ -151,23 +151,34 @@ def auto_select_directory(config: AppConfig, hostname: str) -> str:
     """Return the best initial combobox selection for *hostname*.
 
     Priority:
-    1. Configuration whose `match` criteria matches *hostname* — returns
-       the config's display name (``name`` or first ``scan`` path).
-    2. First configuration with a non-empty ``scan`` list — returns its
-       display name or first scan path.
+    1. Configuration whose ``match`` criteria matches *hostname* — a
+       multi-folder configuration (more than one non-empty ``scan`` path)
+       selects its display name (the 📁 group entry); a single-folder
+       configuration selects its scan path directly.
+    2. First configuration with non-empty ``scan`` paths — same rule.
     3. ``config.search_dir`` (may be empty).
+
+    The returned string is the *committed selection value*: a config name
+    for multi-folder groups, a path otherwise — :func:`resolve_selection`
+    resolves it back to scan roots.
     """
     active_cfg = select_active_configuration(config, hostname, "", "")
 
     if active_cfg:
         if active_cfg.scan:
-            return active_cfg.name or active_cfg.scan[0]
+            paths = [p for p in active_cfg.scan if p]
+            if len(paths) > 1:
+                return active_cfg.name or paths[0]
+            return paths[0] if paths else (active_cfg.name or "")
         if active_cfg.name:
             return active_cfg.name
 
     for cfg in config.configurations:
         if cfg.scan:
-            return cfg.name or cfg.scan[0]
+            paths = [p for p in cfg.scan if p]
+            if len(paths) > 1:
+                return cfg.name or paths[0]
+            return paths[0] if paths else (cfg.name or "")
 
     return config.search_dir
 
@@ -236,12 +247,17 @@ def get_directory_combobox_values(config: AppConfig) -> list[DirectoryEntry]:
 
     Order:
     1. ``search_dir`` (if set) as a 📄 path entry.
-    2. Each config's display name as a 📁 entry with **all** its ``scan`` paths.
+    2. Each **multi-folder** config's display name (more than one non-empty
+       ``scan`` path) as a 📁 entry with all its non-empty ``scan`` paths.
     3. Individual scan paths from all configs as 📄 entries.
 
-    Every ``scan`` path from every config appears both as part of its
-    config group (📁) **and** as its own individual entry (📄).  This lets
-    users scan an entire config group or pick a single path from it.
+    Group entries are emitted only for multi-folder configs: a single-folder
+    config contributes just its 📄 path entry (step 3), so a one-directory
+    config never shows a redundant duplicate group.
+
+    Paths of multi-folder configs appear both as part of their config group
+    (📁) **and** as their own individual entry (📄).  This lets users scan
+    an entire config group or pick a single path from it.
 
     Config groups always include their complete ``scan`` list, even if
     some paths also appear in ``search_dir`` — the scan merges results
@@ -264,7 +280,8 @@ def get_directory_combobox_values(config: AppConfig) -> list[DirectoryEntry]:
             )
         )
 
-    # 2. Config groups with ALL their scan paths (no filtering)
+    # 2. Config groups — only for multi-folder configs (more than one
+    #    non-empty scan path); single-folder configs are covered by step 3.
     for cfg in config.configurations:
         if not cfg.scan:
             continue
@@ -272,7 +289,7 @@ def get_directory_combobox_values(config: AppConfig) -> list[DirectoryEntry]:
         if not display_name:
             continue
         paths = [p for p in cfg.scan if p]
-        if not paths:
+        if len(paths) <= 1:
             continue
         entries.append(
             DirectoryEntry(
@@ -301,8 +318,93 @@ def get_directory_combobox_values(config: AppConfig) -> list[DirectoryEntry]:
     return entries
 
 
+@dataclass(frozen=True)
+class SelectionResolution:
+    """Resolution of a committed Directory-field value (#255).
+
+    Attributes:
+        value: The committed string (config name or path), as typed/selected.
+        roots: Every scan root the selection covers (may include
+            non-existent paths).
+        primary: First EXISTING root (filesystem consumers use this);
+            ``None`` when none exists.
+        config_name: The config's name when this is a group selection,
+            else ``None``.
+    """
+
+    value: str
+    roots: tuple[str, ...]
+    primary: str | None
+    config_name: str | None
+
+
+def resolve_selection(config: AppConfig, value: str) -> SelectionResolution | None:
+    """Resolve a directory-field value to scan roots.
+
+    Name match (case-insensitive, via :func:`find_config_by_name`) with
+    more than one non-empty scan path → group: ``roots`` = all of them and
+    ``config_name`` = the config's name. Name match with exactly one
+    non-empty scan path → that path (``config_name`` is ``None`` — it
+    behaves as a plain folder). Name match with zero scan paths → ``None``
+    (caller falls through to path handling). No name match → single path
+    (``primary`` = the path when it is an existing directory, else
+    ``None``). Empty value → ``None``. Never raises.
+
+    Pure core logic: no path normalization — callers normalize first.
+    """
+    if not value:
+        return None
+
+    matched = find_config_by_name(config, value)
+    if matched is not None:
+        paths = tuple(p for p in matched.scan if p)
+        if not paths:
+            return None
+        primary = next((p for p in paths if Path(p).expanduser().is_dir()), None)
+        return SelectionResolution(
+            value=value,
+            roots=paths,
+            primary=primary,
+            config_name=matched.name if len(paths) > 1 else None,
+        )
+
+    # No name match: treat the value as a single path.
+    primary = value if Path(value).expanduser().is_dir() else None
+    return SelectionResolution(value=value, roots=(value,), primary=primary, config_name=None)
+
+
+def resolve_commit_pair(config: AppConfig, value: str) -> tuple[str | None, Path | None]:
+    """Resolve a committed selection value to the (name, path) pair to commit (#255).
+
+    The shared commit policy for every site that turns a committed
+    Directory value into runtime state — the server's startup block
+    (``routes/config.py``), the desktop launcher mirror
+    (``desktop/lifecycle.py``) and the scan route (``routes/scan.py``):
+    a config-name match with more than one non-empty ``scan`` path is a
+    GROUP, and the group commits its display NAME as the selection echo
+    while filesystem consumers anchor on the group's primary (first
+    EXISTING) scan root. Anything else commits no name, and the primary
+    is the value itself when it is an existing directory.
+
+    Returns:
+        ``(group_name, primary)`` — ``group_name`` is the config's display
+        name for a group selection (else ``None``); ``primary`` is the
+        first existing scan root as a :class:`~pathlib.Path` (else
+        ``None``). Callers decide their own fallbacks for a missing
+        primary (value-as-path, existing-directory chain, policy default).
+        Pure: no path normalization, never raises.
+    """
+    resolution = resolve_selection(config, value)
+    if resolution is None:
+        return None, None
+    group_name = resolution.config_name or None
+    primary = Path(resolution.primary) if resolution.primary else None
+    return group_name, primary
+
+
 __all__ = [
     "DirectoryEntry",
+    "SelectionResolution",
     "auto_select_directory",
     "choose_active_directory",
     "find_active_config",
@@ -311,4 +413,6 @@ __all__ = [
     "get_directory_combobox_values",
     "get_unique_directories",
     "merge_config_overrides",
+    "resolve_commit_pair",
+    "resolve_selection",
 ]

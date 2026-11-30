@@ -134,7 +134,7 @@ Configurations can `extend` another configuration to inherit settings. Lists are
 | ------------- | ------------------ | -------- | ----------------------------------------------------------------- |
 | `extends`     | string             | No       | Name of another config to inherit from                           |
 | `match`       | object             | No       | Auto-selection criteria (see below)                              |
-| `scan`        | string or array    | No       | Directory path(s) to scan for this machine. Single string is auto-coerced to a list. |
+| `scan`        | string or array    | No       | Directory path(s) to scan for this machine. Single string is auto-coerced to a list. A list with more than one folder appears as a group entry in the Directory field (see [Multi-Folder Configurations in the Directory Field](#multi-folder-configurations-in-the-directory-field)). |
 | `extensions`  | array of strings   | No       | Per-station Extension presets (overrides `defaults.extensions`)  |
 | `filters`     | array of strings   | No       | Per-station Filter presets (overrides `defaults.filters`)        |
 | `row_colors`  | array of objects   | No       | Configuration-specific coloring rules. APPENDED to `defaults.row_colors` and checked first |
@@ -189,6 +189,17 @@ configs:
         color: "#757575"
     search_exclude_files: ["*draft*", "*.bak"]
 ```
+
+### Multi-Folder Configurations in the Directory Field
+
+The web UI's Directory field lists one entry per scan root, plus a **group entry** for every configuration whose `scan:` list holds more than one folder:
+
+- **Group entry** — displayed as `📁 <name> — N folders` (e.g. `📁 production — 2 folders` for the example above). Selecting it commits the configuration name and scans **all its folders in one merged pass**, with duplicate rows deduplicated across folders.
+- **Missing folders** are named, never silent: if some of the folders do not exist, the scan runs on the existing ones and a warning lists the missing ones (`2 of 5 folders do not exist: Z:/gone, ...`). If **none** of the folders exists, the scan is refused with an explicit error (`None of the 5 folders exists: ...`).
+- **Watch follows all folders**: enabling watch mode starts one watcher per existing folder of the selection. A folder that disappears degrades the watch with a warning naming it, while the remaining folders keep watching.
+- **Individual folders stay selectable**: every folder of a group is also offered as its own 📄 path entry, so a single folder can still be scanned or watched alone.
+
+At startup, a machine matching a multi-folder configuration lands on the group entry.
 
 ---
 

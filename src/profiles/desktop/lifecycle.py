@@ -9,6 +9,7 @@ import socket
 import sys
 import threading
 import time
+from pathlib import Path
 
 import uvicorn
 
@@ -75,13 +76,35 @@ class BackgroundServer:
         from profiles.core.config import service as config_service
         from profiles.utils.network import get_hostname
 
-        # Shared with the server's config load/drop endpoints so a runtime
-        # load resolves the same directory a launch with this file would.
-        active_dir = config_service.choose_active_directory(config, get_hostname())
+        hostname = get_hostname()
+        # Startup selection (#255): mirror the server's startup block —
+        # auto_select_directory feeding the shared commit pair policy
+        # (resolve_commit_pair) — so a multi-folder hostname-matched config
+        # commits BOTH the group name (GET /api/config echoes the 📁 group
+        # entry) and its primary (first existing) scan root. Without this
+        # pre-commit the lazy startup block in routes/config.py would never
+        # run: the desktop launcher and ``--server-only`` both construct
+        # ServerState here. The minimal mirror only; the whole startup
+        # policy (fall-through to available_dirs / the policy default)
+        # stays in the server block.
+        selected = config_service.auto_select_directory(config, hostname)
+        group_name, primary = config_service.resolve_commit_pair(config, selected)
+        active_config_name: str | None = None
+        if group_name is not None and primary is not None:
+            active_dir: Path | None = primary
+            active_config_name = group_name
+        else:
+            # Shared with the server's config load/drop endpoints so a
+            # runtime load resolves the same directory a launch with this
+            # file would (search_dir → matched config's first existing
+            # scan dir → any config's scan dir; None leaves the server's
+            # own startup block to apply its fallbacks).
+            active_dir = config_service.choose_active_directory(config, hostname)
 
         self.state = ServerState(
             config=config,
             active_directory=active_dir,
+            active_config_name=active_config_name,
             instance_token=self._instance_token,
         )
         self._app = create_app(self.state)

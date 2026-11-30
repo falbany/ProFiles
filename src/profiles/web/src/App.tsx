@@ -18,6 +18,7 @@ import {
 import type { AppConfigData, ScannedFileItem, SystemInfo } from "./api/types";
 import { resolveSessionTheme } from "./utils/theme";
 import { clampDepth, mergeDirectoryPreference } from "./utils/scanDefaults";
+import { makeDirectoryLabel } from "./utils/directoryLabel";
 import { useScanController } from "./hooks/useScanController";
 import { useScanProgress } from "./hooks/useScanProgress";
 import { useToast } from "./hooks/useToast";
@@ -68,6 +69,15 @@ export default function App() {
   const [systemInfo, setSystemInfo] = useState<SystemInfo | null>(null);
   const [config, setConfig] = useState<AppConfigData | null>(null);
   const [activeDirectory, setActiveDirectory] = useState<string>("");
+  /**
+   * Primary filesystem path of the committed selection (#255): while a
+   * config GROUP is selected, `activeDirectory` echoes the config NAME
+   * (the round-trippable combobox value) and THIS holds the group's first
+   * existing scan root — every filesystem consumer (open, parent, terminal)
+   * must use `activeDirectoryPath || activeDirectory`, never the bare echo.
+   * Synced from every config response (`active_directory_path ?? ""`).
+   */
+  const [activeDirectoryPath, setActiveDirectoryPath] = useState<string>("");
   const [activeExtension, setActiveExtension] = useState<string>("");
   const [filterText, setFilterText] = useState<string>("");
   /**
@@ -272,6 +282,29 @@ export default function App() {
       ? `Prefiltering loaded results — press Enter to search all ${scan.totalCount}`
       : null;
 
+  /**
+   * Directory combobox options (#255): the back-compat flat `directories`
+   * list (paths only — byte-identical server shape) extended with the
+   * committed group NAMES from `directory_entries`. Without this the group
+   * entry could never be offered or re-selected from the list; the values
+   * stay bare and the 📁 dressing is display-only via `directoryOptionLabel`.
+   * A no-op (byte-identical list) on older servers without the field.
+   */
+  const directoryOptions = useMemo(() => {
+    const base = config?.directories || [];
+    const groupNames = (config?.directory_entries ?? [])
+      .filter((entry) => entry.paths.length > 1 && !base.includes(entry.label))
+      .map((entry) => entry.label);
+    return groupNames.length > 0 ? [...groupNames, ...base] : base;
+  }, [config]);
+
+  /** Display-only dressing of combobox values (#255): group entries show
+      "📁 <name> — N folders"; paths and hand-typed values stay bare. */
+  const directoryOptionLabel = useMemo(
+    () => makeDirectoryLabel(config?.directory_entries),
+    [config],
+  );
+
   // Selection reconcile (#218): when a new visible set arrives, follow the
   // previously selected file (matched by path) if it is still visible — even
   // though its index moved. Rows never selected keep the clamp into the
@@ -310,6 +343,9 @@ export default function App() {
       //    (GET /api/config only returns the in-memory snapshot).
       const cfg = await reloadConfig();
       setConfig(cfg);
+      // Primary path of the re-derived selection (#255): a reload can land
+      // on a config group (name echo) or back on a plain path.
+      setActiveDirectoryPath(cfg.active_directory_path ?? "");
 
       // Theme from the freshly loaded config, like handleConfigLoaded does
       // (a reload trial — #129: it must not persist over the stored pref).
@@ -360,6 +396,9 @@ export default function App() {
   const handleConfigLoaded = async (cfg: AppConfigData) => {
     const scanGeneration = scan.beginScan();
     setConfig(cfg);
+    // The loaded config may commit a group selection (#255): keep the
+    // primary filesystem path beside the name echo.
+    setActiveDirectoryPath(cfg.active_directory_path ?? "");
     // Session-only configs apply their theme to the running session but
     // must NOT persist it (no localStorage write — that would leak the
     // trial into the next session).
@@ -418,11 +457,20 @@ export default function App() {
     const scanGeneration = scan.beginScan();
     setShowDirPicker(false);
     setActiveDirectory(directory);
+    // Optimistic reset (#255): the applied directory is a plain path, and a
+    // FAILED select-directory below must not leave the previous selection's
+    // primary path standing in for it — the filesystem consumers'
+    // `activeDirectoryPath || activeDirectory` fallback then resolves to the
+    // applied value until a successful response syncs the real path.
+    setActiveDirectoryPath("");
     showToast(`Directory selected: ${directory}`);
     let directoryConfig: AppConfigData | undefined;
     try {
       directoryConfig = await selectDirectory(directory);
       setConfig(directoryConfig);
+      // A picked directory is a plain path (#255): the response's primary
+      // path usually equals it, but stay synced with the server's answer.
+      setActiveDirectoryPath(directoryConfig.active_directory_path ?? "");
     } catch (err: any) {
       // Non-fatal: directory is already applied in the UI
       console.error("select-directory failed:", err);
@@ -459,6 +507,9 @@ export default function App() {
     applyTheme(resolveSessionTheme(cfg.theme), { persist: true });
     
     setConfig(cfg);
+    // Startup selection may be a config group (#255): the echo is the
+    // config NAME, the primary scan root lives in active_directory_path.
+    setActiveDirectoryPath(cfg.active_directory_path ?? "");
     const initialDir = cfg.active_directory || (cfg.directories.length > 0 ? cfg.directories[0] : "");
     const initialExt = cfg.extensions.length > 0 ? cfg.extensions[0] : "";
     const initialFilter = cfg.filters.length > 0 ? cfg.filters[0] : "";
@@ -520,10 +571,20 @@ export default function App() {
   const handleDirectoryChange = async (newDir: string): Promise<boolean> => {
     const scanGeneration = scan.beginScan();
     setActiveDirectory(newDir);
+    // Optimistic reset (#255): on a FAILED select-directory below the field
+    // already shows the new value — keeping the previous selection's primary
+    // path would send "open in OS" / terminal / go-to-parent to the OLD
+    // folder. The consumers' `activeDirectoryPath || activeDirectory`
+    // fallback then resolves to the applied value until a successful
+    // response syncs the real path.
+    setActiveDirectoryPath("");
     try {
       const directoryConfig = await selectDirectory(newDir);
       if (!scan.isCurrentScan(scanGeneration)) return false;
       setConfig(directoryConfig);
+      // The committed selection may be a config group when a NAME was
+      // chosen (#255) — sync the primary filesystem path from the response.
+      setActiveDirectoryPath(directoryConfig.active_directory_path ?? "");
       const nextExtension = mergeDirectoryPreference(activeExtension, directoryConfig.extensions, "");
       const nextFilter = mergeDirectoryPreference(filterText, directoryConfig.filters, "");
       setActiveExtension(nextExtension);
@@ -947,9 +1008,12 @@ export default function App() {
   };
 
   const handleOpenActiveDirectory = async () => {
-    if (!activeDirectory) return;
+    // #255: a group selection echoes its NAME in activeDirectory — open the
+    // group's primary filesystem root instead.
+    const target = activeDirectoryPath || activeDirectory;
+    if (!target) return;
     try {
-      await openFolder(activeDirectory);
+      await openFolder(target);
       showToast("Directory opened in file manager.");
     } catch (err: any) {
       showToast(`Error: ${err.message}`, "error");
@@ -977,9 +1041,11 @@ export default function App() {
   };
 
   const handleGoToParentDirectory = async () => {
-    if (!activeDirectory) return;
+    // #255: browse the primary filesystem root, never the group-name echo.
+    const target = activeDirectoryPath || activeDirectory;
+    if (!target) return;
     try {
-      const result = await browseDirectory(activeDirectory);
+      const result = await browseDirectory(target);
       if (result.parent_path) {
         await handleDirectoryChange(result.parent_path);
         showToast("Moved to parent directory.");
@@ -1069,7 +1135,8 @@ export default function App() {
     onBrowseDirectory: handleBrowseDirectory,
     onGoToParentDirectory: handleGoToParentDirectory,
     onOpenActiveDirectory: handleOpenActiveDirectory,
-    onOpenDirectoryInTerminal: () => handleOpenDirectoryInTerminal(activeDirectory),
+    // #255: the primary filesystem root, never the group-name echo.
+    onOpenDirectoryInTerminal: () => handleOpenDirectoryInTerminal(activeDirectoryPath || activeDirectory),
     onClearFilter: handleClearFilter,
     onAppendFilterTerm: handleAppendFilterTerm,
     onDisableRecursive: handleDisableRecursive,
@@ -1127,14 +1194,15 @@ export default function App() {
       <HeaderBar
         title={config?.title || ""}
         release={config?.release || ""}
-        directories={config?.directories || []}
+        directories={directoryOptions}
         activeDirectory={activeDirectory}
         onDirectoryChange={handleDirectoryChange}
+        directoryOptionLabel={directoryOptionLabel}
         onBrowseDirectory={handleBrowseDirectory}
         onGoToParentDirectory={handleGoToParentDirectory}
         onGoToHomeDirectory={handleGoToHomeDirectory}
         onOpenActiveDirectory={handleOpenActiveDirectory}
-        onOpenTerminal={handleOpenDirectoryInTerminal}
+        onOpenTerminal={() => handleOpenDirectoryInTerminal(activeDirectoryPath || activeDirectory)}
       />
 
       <SearchBar

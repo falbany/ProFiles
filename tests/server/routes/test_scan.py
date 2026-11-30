@@ -845,3 +845,197 @@ async def test_max_depth_sentinel_scans_everything(
 
     assert resp.status_code == 200
     assert resp.json()["count"] == _DEEP_TREE_FILE_COUNT
+
+
+# ---------------------------------------------------------------------------
+# Explicit-directory scans clear the group selection (#255)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.anyio
+async def test_scan_with_explicit_directory_clears_group_selection(
+    test_state: ServerState, tmp_path: Path
+) -> None:
+    """POST /api/scan with an explicit path re-commits a plain path (#255).
+
+    Given: a session whose committed selection is the ``prod`` group
+    When: a scan targets an explicit directory
+    Then: ``active_config_name`` clears and ``active_directory`` is the
+        scanned path — the echo reverts from the group name
+    """
+    explicit_dir = tmp_path / "explicit"
+    explicit_dir.mkdir()
+    (explicit_dir / "app_2.0.mttl").write_text("launchable")
+    test_state.active_directory = explicit_dir
+    test_state.active_config_name = "prod"
+
+    app = create_app(test_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(
+            "/api/scan",
+            json={"directory": str(explicit_dir), "extension": ".mttl", "recursive": True},
+        )
+
+    assert resp.status_code == 200
+    assert resp.json()["count"] >= 1
+    assert test_state.active_config_name is None
+    assert test_state.active_directory == explicit_dir
+
+
+# ---------------------------------------------------------------------------
+# Multi-root scans for config-group selections (#255, Task 6)
+# ---------------------------------------------------------------------------
+
+
+def _group_state(scan: tuple[str, ...], active_directory: Path | None) -> ServerState:
+    """State whose ``prod`` machine config scans *scan* (a multi-folder group)."""
+    config = AppConfig(
+        title="Test Bench",
+        extensions=(".mttl",),
+        configurations=[MachineConfiguration(name="prod", scan=scan)],
+    )
+    return ServerState(config=config, active_directory=active_directory)
+
+
+@pytest.mark.anyio
+async def test_scan_group_merges_and_dedups(tmp_path: Path) -> None:
+    """Group selection scans both roots; a file present in both appears once (#255).
+
+    Given: the ``prod`` config scanning two overlapping roots (``dir_a``
+        and ``dir_a/sub``) whose shared subtree holds two files
+    When: a scan is posted with the group NAME ``prod``
+    Then: the merged scan yields each physical file exactly once — the
+        duplicated subtree is deduplicated by resolved absolute path
+        (Review Focus 2) — and the echo carries the group label
+    """
+    dir_a = tmp_path / "dir_a"
+    dir_b = dir_a / "sub"
+    dir_b.mkdir(parents=True)
+    (dir_b / "x.lnk").write_text("x", encoding="utf-8")
+    (dir_b / "y.lnk").write_text("y", encoding="utf-8")
+    state = _group_state((str(dir_a), str(dir_b)), dir_a)
+
+    app = create_app(state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(
+            "/api/scan",
+            json={"directory": "prod", "extension": "", "filter_text": "", "recursive": True},
+        )
+
+    body = resp.json()
+    assert resp.status_code == 200
+    assert body["count"] == 2
+    assert body["directory"] == "prod (2 folders)"
+    assert "warning" not in body
+
+
+@pytest.mark.anyio
+async def test_scan_group_with_missing_root_warns(tmp_path: Path) -> None:
+    """A group with one dead root scans the live one and names the dead (#255)."""
+    dir_a = tmp_path / "dir_a"
+    dir_a.mkdir()
+    (dir_a / "app_1.0.mttl").write_text("a", encoding="utf-8")
+    (dir_a / "app_2.0.mttl").write_text("b", encoding="utf-8")
+    ghost = str(tmp_path / "ghost")
+    state = _group_state((str(dir_a), ghost), dir_a)
+
+    app = create_app(state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post("/api/scan", json={"directory": "prod", "recursive": True})
+
+    body = resp.json()
+    assert resp.status_code == 200
+    assert body["count"] == 2
+    assert body["warning"] == f"1 of 2 folders do not exist: {ghost}"
+
+
+@pytest.mark.anyio
+async def test_scan_single_missing_directory_unchanged(
+    test_state: ServerState, tmp_path: Path
+) -> None:
+    """A single missing path keeps today's byte-identical response (#255)."""
+    missing = tmp_path / "nope"
+    app = create_app(test_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(
+            "/api/scan",
+            json={"directory": str(missing), "extension": ".mttl", "recursive": True},
+        )
+
+    assert resp.status_code == 200
+    assert resp.json() == {
+        "count": 0,
+        "directory": str(missing),
+        "warning": "Directory does not exist",
+    }
+
+
+@pytest.mark.anyio
+async def test_scan_group_all_missing_400s(tmp_path: Path) -> None:
+    """A group whose roots are ALL dead is refused, naming every folder (#255)."""
+    ghost_a = str(tmp_path / "ghost-a")
+    ghost_b = str(tmp_path / "ghost-b")
+    state = _group_state((ghost_a, ghost_b), None)
+
+    app = create_app(state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post("/api/scan", json={"directory": "prod", "recursive": True})
+
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == f"None of the 2 folders exists: {ghost_a}, {ghost_b}"
+
+
+@pytest.mark.anyio
+async def test_scan_payload_directory_name_resolves(tmp_path: Path) -> None:
+    """Posting a config NAME with an empty selection state resolves the group (#255).
+
+    Given: an empty selection state (no committed directory, no name)
+    When: a scan is posted with the group NAME ``prod``
+    Then: the group commits (name echo + primary anchor) and both roots
+        are scanned in one pass
+    """
+    dir_a = tmp_path / "dir_a"
+    dir_b = tmp_path / "dir_b"
+    dir_a.mkdir()
+    dir_b.mkdir()
+    (dir_a / "p1.lnk").write_text("1", encoding="utf-8")
+    (dir_b / "p2.lnk").write_text("2", encoding="utf-8")
+    state = _group_state((str(dir_a), str(dir_b)), None)
+
+    app = create_app(state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post("/api/scan", json={"directory": "prod", "recursive": True})
+
+    body = resp.json()
+    assert resp.status_code == 200
+    assert body["count"] == 2
+    assert body["directory"] == "prod (2 folders)"
+    assert state.active_config_name == "prod"
+    assert state.active_directory == dir_a
+
+
+@pytest.mark.anyio
+async def test_scan_single_folder_flows_unchanged(test_state: ServerState) -> None:
+    """An explicit existing path behaves exactly as before #255 (#255).
+
+    Given: the pre-#255 single-folder bench state
+    When: a scan targets the directory by explicit path
+    Then: the response shape is unchanged — no ``warning`` key, the path
+        echo, and the same cached results
+    """
+    scan_dir = test_state.active_directory
+    assert scan_dir is not None
+    app = create_app(test_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        resp = await client.post(
+            "/api/scan",
+            json={"directory": str(scan_dir), "extension": ".mttl", "recursive": True},
+        )
+        results = await client.get("/api/scan/results")
+
+    body = resp.json()
+    assert resp.status_code == 200
+    assert body["count"] >= 1
+    assert body["directory"] == str(scan_dir)
+    assert "warning" not in body
+    assert results.json()["items"][0]["filename"] == "app_1.0_PROD.mttl"

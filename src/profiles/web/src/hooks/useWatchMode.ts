@@ -43,6 +43,10 @@ export interface WatchMode {
  *   un-toggles silently when `watch_error` is empty, with ONE error toast
  *   per DISTINCT message otherwise (dedupe by message string; a new
  *   message toasts again).
+ * - **Degraded-but-watching (#255)**: while `watching` stays true, a tick
+ *   carrying a `watch_error` toasts that message once per DISTINCT value
+ *   (same dedupe ref as the untoggle path) and the toggle stays on — one
+ *   root of a watched group died while the others keep watching.
  * - **Client-caused transitions toast exactly once** ("Watching for
  *   changes." / "Watch disabled."). An intent guard keeps a client-caused
  *   disable from being re-toasted by the next tick's `watching:false`. On
@@ -106,6 +110,21 @@ export function useWatchMode(deps: WatchModeDeps): WatchMode {
           depsRef.current.showToast(tick.watchError, "error");
         }
       }
+    }
+
+    // Degraded-but-watching (#255): the transition block above only covers
+    // `watching:false`; when a watched group lost a root the tick carries
+    // an error snapshot with `watching` STILL true. Surface each distinct
+    // message once — same dedupe ref as the untoggle path — while the
+    // other roots keep watching (no untoggle, no rescan trigger change).
+    if (
+      tick.watching &&
+      wasWatching &&
+      tick.watchError &&
+      tick.watchError !== lastErrorRef.current
+    ) {
+      lastErrorRef.current = tick.watchError;
+      depsRef.current.showToast(tick.watchError, "error");
     }
 
     if (tick.watchSeq === null) return;

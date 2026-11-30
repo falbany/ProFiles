@@ -10,11 +10,23 @@ interface HeaderBarProps {
   directories: string[];
   activeDirectory: string;
   onDirectoryChange: (dir: string) => void;
+  /**
+   * Display-only dressing of the option list (#255): groups render as
+   * "📁 <name> — N folders" while the committed values stay the bare
+   * round-trippable strings. Forwarded to the combobox's optionLabel;
+   * omit it (older servers) and the options show bare.
+   */
+  directoryOptionLabel?: (value: string) => string;
   onBrowseDirectory?: () => void;
   onGoToParentDirectory?: () => void;
   onGoToHomeDirectory?: () => void;
   onOpenActiveDirectory?: () => void;
-  onOpenTerminal?: (directory: string) => void;
+  /**
+   * Open the active directory in a terminal. The parent closes over WHICH
+   * directory (#255: the primary filesystem path, not a group-name echo) —
+   * the button carries no argument.
+   */
+  onOpenTerminal?: () => void;
 }
 
 export function HeaderBar({
@@ -23,6 +35,7 @@ export function HeaderBar({
   directories,
   activeDirectory,
   onDirectoryChange,
+  directoryOptionLabel,
   onBrowseDirectory,
   onGoToParentDirectory,
   onGoToHomeDirectory,
@@ -108,6 +121,9 @@ export function HeaderBar({
             value={activeDirectory}
             options={directories}
             onChange={onDirectoryChange}
+            // Display-only group dressing (#255): the list shows
+            // "📁 <name> — N folders" but commits the bare value.
+            optionLabel={directoryOptionLabel}
             // Typing a path must not fire a server round-trip per keystroke
             // (issue #121): commit on Enter / blur / option pick instead.
             commitOn="deferred"
@@ -165,7 +181,7 @@ export function HeaderBar({
           <Tooltip text="Open the active directory in a terminal" block={false}>
             <button
               type="button"
-              onClick={() => onOpenTerminal(activeDirectory)}
+              onClick={onOpenTerminal}
               aria-label="Open directory in terminal"
               className="btn btn-secondary shrink-0 p-1.5"
             >

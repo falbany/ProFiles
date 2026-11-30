@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
-from profiles.core.config.models import AppConfig, MachineConfiguration
+from profiles.core.config.models import AppConfig, MachineConfiguration, MatchCriteria
 from profiles.desktop.lifecycle import (
     BackgroundServer,
     ServerStartError,
@@ -106,6 +106,69 @@ def test_background_server_does_not_use_cwd_when_configured_scan_is_unavailable(
         assert data["filters"][0] == "installer"
     finally:
         server.stop()
+
+
+# ---------------------------------------------------------------------------
+# Startup group resolution reaches production launches (#255)
+# ---------------------------------------------------------------------------
+
+
+def test_background_server_commits_group_startup_selection(tmp_path: Path) -> None:
+    """A multi-folder hostname-matched config starts on the group (#255).
+
+    Given: a config whose hostname-matched machine entry scans two folders
+        (only the first existing on disk)
+    When: ``BackgroundServer`` constructs its ``ServerState`` — the
+        production launcher path that pre-commits the selection and
+        therefore bypasses the server's lazy startup block
+    Then: BOTH the group name and the primary (first existing) scan root
+        are committed, so the picker echoes the 📁 entry and filesystem
+        consumers get a real directory
+    """
+    dir_a = tmp_path / "dir_a"
+    dir_a.mkdir()
+    dir_b = tmp_path / "dir_b"  # intentionally absent from disk
+    config = AppConfig(
+        configurations=[
+            MachineConfiguration(
+                name="prod",
+                match=MatchCriteria(hostname=("*",)),
+                scan=(str(dir_a), str(dir_b)),
+            )
+        ]
+    )
+
+    server = BackgroundServer(config=config, port=0)
+
+    assert server.state.active_config_name == "prod"
+    assert server.state.active_directory == dir_a
+
+
+def test_background_server_single_folder_startup_stays_path_only(tmp_path: Path) -> None:
+    """A single-folder config pre-commits just its path, no group name (#255).
+
+    Given: a hostname-matched machine entry scanning exactly one existing
+        folder
+    When: ``BackgroundServer`` constructs its ``ServerState``
+    Then: ``active_config_name`` stays ``None`` and the path commit is
+        unchanged
+    """
+    dir_a = tmp_path / "dir_a"
+    dir_a.mkdir()
+    config = AppConfig(
+        configurations=[
+            MachineConfiguration(
+                name="solo",
+                match=MatchCriteria(hostname=("*",)),
+                scan=(str(dir_a),),
+            )
+        ]
+    )
+
+    server = BackgroundServer(config=config, port=0)
+
+    assert server.state.active_config_name is None
+    assert server.state.active_directory == dir_a
 
 
 def test_background_server_lifecycle() -> None:

@@ -37,6 +37,27 @@ class TestSingleRootNoDedupe:
         assert [r.filename for r in results] == ["a.pdf", "one/b.pdf", "one/two/c.pdf"]
 
 
+def test_multi_root_display_paths_stay_relative_to_own_root(tmp_path: Path) -> None:
+    """Each row's rel_path is relative to ITS OWN root (Review Focus 2 companion).
+
+    Given: two disjoint roots holding one file each
+    When: both roots are scanned in one merged pass
+    Then: every row's display path stays relative to the root that
+        produced it — a multi-root scan never leaks a sibling root's
+        prefix into another root's rows (#255 group scans)
+    """
+    root_a = tmp_path / "root_a"
+    root_b = tmp_path / "root_b"
+    root_a.mkdir()
+    root_b.mkdir()
+    (root_a / "file1.lnk").write_text("x", encoding="utf-8")
+    (root_b / "file2.lnk").write_text("x", encoding="utf-8")
+
+    results = scan_and_process([str(root_a), str(root_b)], recursive=True)
+
+    assert {r.rel_path for r in results} == {"file1.lnk", "file2.lnk"}
+
+
 class TestOverlappingRootsDedupe:
     """``A`` and ``A/sub`` yield each file exactly once (union count)."""
 

@@ -7,6 +7,18 @@ export interface SystemInfo {
   lan_enabled: boolean | null;
 }
 
+/** One directory-combobox entry served by `GET /api/config` (#255): a
+ *  config group (📁, emitted only for configs with more than one non-empty
+ *  scan path) or an individual scan path (📄). */
+export interface DirectoryEntryData {
+  /** Committed combobox value: the config NAME for a group, the path string otherwise. */
+  label: string;
+  /** Visual prefix: "📁" for a config group, "📄" for a single path. */
+  icon: string;
+  /** Filesystem roots scanned when this entry is selected. */
+  paths: string[];
+}
+
 export interface AppConfigData {
   title: string;
   /** True when the config came from a dropped file (session-only, not persisted). */
@@ -22,6 +34,20 @@ export interface AppConfigData {
   search_exclude_dirs?: string[];
   search_exclude_files?: string[];
   active_directory: string;
+  /**
+   * Structured combobox payload (#255): 📁 group entries for multi-folder
+   * configs plus 📄 path entries. Optional — older servers omit it and the
+   * UI falls back to the flat `directories` list.
+   */
+  directory_entries?: DirectoryEntryData[];
+  /**
+   * Primary filesystem path of the committed selection (#255): the group's
+   * first existing scan root while a group is active, else the active
+   * directory itself; "" when none. Filesystem consumers (open, parent,
+   * terminal) must use this, never the `active_directory` echo, which is
+   * the config NAME while a group is selected.
+   */
+  active_directory_path?: string;
   config_path: string;
   config_exists: boolean;
   /** POST /api/config/reload only: False when the config file vanished from disk. */
@@ -155,6 +181,12 @@ export interface ScanWatchResponse {
   watching: boolean;
   /** The watcher's adaptive poll interval in seconds; null when not watching. */
   interval_s: number | null;
+  /**
+   * Informational only (#255): the group-partial message naming the roots
+   * that could not be watched. The user-facing toast rides the SSE
+   * `watch_error` stream instead — the client does not act on this field.
+   */
+  warning?: string;
 }
 
 /** Severity levels accepted by the log viewer, most verbose first. */

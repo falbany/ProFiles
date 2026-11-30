@@ -227,6 +227,36 @@ describe("useWatchMode", () => {
     expect(result.current.watching).toBe(false);
   });
 
+  it("toasts a distinct watch_error once while still watching", async () => {
+    const deps = makeDeps();
+    const { result } = renderHook(() => useWatchMode(deps));
+    setWatchModeMock.mockResolvedValue({ watching: true, interval_s: 1 });
+
+    await act(async () => {
+      await result.current.handleWatchSet(true);
+    });
+    deps.showToast.mockClear();
+
+    // Degraded-but-watching (#255): one root of a watched group died while
+    // the others keep watching — the feed repeats the error snapshot with
+    // `watching: true` every second. The tick payload twice plus a repeat:
+    // exactly ONE error toast for the distinct message, and the toggle
+    // must stay on.
+    const payload = status({
+      watching: true,
+      watch_interval_s: 1,
+      watch_seq: 5,
+      watch_error: "share down",
+    });
+    act(() => lastSource().emit("status", payload));
+    act(() => lastSource().emit("status", payload));
+    act(() => lastSource().emit("status", payload));
+
+    expect(result.current.watching).toBe(true);
+    expect(deps.showToast).toHaveBeenCalledTimes(1);
+    expect(deps.showToast).toHaveBeenCalledWith("share down", "error");
+  });
+
   it("test_enable_disable_toast_once", async () => {
     const deps = makeDeps();
     const { result } = renderHook(() => useWatchMode(deps));

@@ -9,7 +9,14 @@ from profiles.core.config.models import AppConfig, MachineConfiguration, MatchCr
 from profiles.core.config.reader import ConfigReader
 from profiles.core.config.service import (
     find_configuration_by_hostname,
+    resolve_commit_pair,
+    resolve_selection,
 )
+
+
+def _config_with_configs(configs: dict[str, MachineConfiguration]) -> AppConfig:
+    """Build an AppConfig from a ``{name: MachineConfiguration}`` mapping."""
+    return AppConfig(configurations=list(configs.values()))
 
 
 class TestFindConfigurationByHostname:
@@ -104,7 +111,8 @@ class TestDirectoryComboboxValues:
         entries = get_directory_combobox_values(config)
         labels = [e.label for e in entries]
         assert "prod" in labels
-        assert "dev" in labels
+        # dev has a single scan path: no 📁 group entry (#255) — only its 📄 path.
+        assert all(not (e.label == "dev" and e.icon == "📁") for e in entries)
         assert "/prod/path1" in labels
         assert "/prod/path2" in labels
         assert "/dev/path" in labels
@@ -130,6 +138,28 @@ class TestDirectoryComboboxValues:
         assert entries[0].label == "/fallback/dir"
         assert entries[0].paths == ["/fallback/dir"]
         assert entries[0].icon == "📄"
+
+    def test_combobox_multi_folder_config_gets_group_and_path_entries(self) -> None:
+        """A 2-folder config yields a 📁 group entry plus individual 📄 entries."""
+        from profiles.core.config.service import get_directory_combobox_values
+
+        cfg = _config_with_configs(
+            {"station": MachineConfiguration(name="station", scan=("/a", "/b"))}
+        )
+        entries = get_directory_combobox_values(cfg)
+        group = [e for e in entries if e.label == "station"]
+        assert len(group) == 1 and group[0].icon == "📁"
+        assert group[0].paths == ["/a", "/b"]
+        assert sum(1 for e in entries if e.paths == ["/a"]) == 1  # 📄 entry still there
+
+    def test_combobox_single_folder_config_gets_no_group_entry(self) -> None:
+        """A 1-folder config contributes only its 📄 path entry — no duplicate group."""
+        from profiles.core.config.service import get_directory_combobox_values
+
+        cfg = _config_with_configs({"solo": MachineConfiguration(name="solo", scan=("/only",))})
+        entries = get_directory_combobox_values(cfg)
+        assert all(not (e.label == "solo" and e.icon == "📁") for e in entries)
+        assert [e.paths for e in entries] == [["/only"]]
 
 
 class TestFindConfigByName:
@@ -219,10 +249,15 @@ class TestFindActiveConfigByName:
         assert result.scan == ("M:/prod_dir",)
 
 
-class TestAutoSelectDirectoryWithName:
-    """config_service.auto_select_directory returns config name."""
+class TestAutoSelectDirectory:
+    """config_service.auto_select_directory — committed selection value (#255).
 
-    def test_returns_config_name_on_match(self, tmp_path: Path) -> None:
+    A hostname-matched multi-folder config selects its display name (the
+    📁 group entry); a single-folder config selects its scan path directly.
+    """
+
+    def test_returns_scan_path_on_single_folder_match(self, tmp_path: Path) -> None:
+        """A hostname-matched single-folder config selects its scan path (#255)."""
         conf = tmp_path / ".profiles"
         conf.write_text(
             "version: 1\n"
@@ -238,10 +273,10 @@ class TestAutoSelectDirectoryWithName:
         reader = ConfigReader(conf)
         config = reader.load()
         result = config_service.auto_select_directory(config, "prod-host")
-        assert result == "prod"
+        assert result == "M:/prod_dir"
 
     def test_returns_first_config_when_no_hostname_match(self, tmp_path: Path) -> None:
-        """Falls back to config name when hostname doesn't match."""
+        """Falls back to the first config's scan path when hostname doesn't match."""
         conf = tmp_path / ".profiles"
         conf.write_text(
             "version: 1\n"
@@ -257,7 +292,15 @@ class TestAutoSelectDirectoryWithName:
         reader = ConfigReader(conf)
         config = reader.load()
         result = config_service.auto_select_directory(config, "other-host")
-        assert result == "prod"
+        assert result == "M:/fallback_dir"
+
+    def test_auto_select_returns_group_name_for_multi_folder_match(self) -> None:
+        cfg = _config_with_configs({"prod": MachineConfiguration(name="prod", scan=("/a", "/b"))})
+        assert config_service.auto_select_directory(cfg, "any-host") == "prod"
+
+    def test_auto_select_returns_path_for_single_folder_match(self) -> None:
+        cfg = _config_with_configs({"solo": MachineConfiguration(name="solo", scan=("/only",))})
+        assert config_service.auto_select_directory(cfg, "any-host") == "/only"
 
 
 class TestConfigNameFromYaml:
@@ -449,3 +492,112 @@ class TestChooseActiveDirectory:
 
         # Desktop launch: search_dir when it exists (lifecycle.py).
         assert config_service.choose_active_directory(config, "host") == Path(search_dir)
+
+
+class TestResolveSelection:
+    """config_service.resolve_selection — committed value → scan roots (#255)."""
+
+    def test_resolve_selection_group(self, tmp_path: Path) -> None:
+        """A multi-folder config name resolves to the group (all scan roots)."""
+        root_a = tmp_path / "a"
+        root_a.mkdir()
+        cfg = _config_with_configs(
+            {
+                "prod": MachineConfiguration(
+                    name="prod",
+                    scan=(str(tmp_path / "a"), str(tmp_path / "b")),
+                )
+            }
+        )
+        r = resolve_selection(cfg, "prod")
+        assert r is not None
+        assert (r.value, r.roots, r.config_name) == (
+            "prod",
+            (str(tmp_path / "a"), str(tmp_path / "b")),
+            "prod",
+        )
+        # primary is the first EXISTING root — only "a" was created on disk.
+        assert r.primary == str(root_a)
+
+    def test_resolve_selection_is_case_insensitive(self) -> None:
+        cfg = _config_with_configs({"prod": MachineConfiguration(name="prod", scan=("/a", "/b"))})
+        r = resolve_selection(cfg, "PROD")
+        assert r is not None
+        assert r.config_name == "prod"
+
+    def test_resolve_selection_single_folder_name_resolves_to_path(self) -> None:
+        cfg = _config_with_configs({"solo": MachineConfiguration(name="solo", scan=("/only",))})
+        r = resolve_selection(cfg, "solo")
+        assert r is not None
+        assert r.roots == ("/only",) and r.config_name is None
+
+    def test_resolve_selection_name_with_no_scan_paths_is_none(self) -> None:
+        """Name matching a config with 0 scan paths → None (fall through)."""
+        cfg = _config_with_configs({"empty": MachineConfiguration(name="empty", scan=())})
+        assert resolve_selection(cfg, "empty") is None
+
+    def test_resolve_selection_unknown_name_is_treated_as_path(self, tmp_path: Path) -> None:
+        r = resolve_selection(_config_with_configs({}), str(tmp_path))
+        assert r is not None
+        assert r.roots == (str(tmp_path),) and r.primary == str(tmp_path)
+        assert r.config_name is None
+
+    def test_resolve_selection_missing_path_primary_is_none(self) -> None:
+        r = resolve_selection(_config_with_configs({}), "/definitely/missing/dir")
+        assert r is not None
+        assert r.roots == ("/definitely/missing/dir",) and r.primary is None
+
+    def test_resolve_selection_empty_is_none(self) -> None:
+        assert resolve_selection(_config_with_configs({}), "") is None
+
+
+class TestResolveCommitPair:
+    """config_service.resolve_commit_pair — the shared commit pair (#255).
+
+    The (group name, primary path) pair every commit site applies: the
+    server's startup block, the desktop launcher mirror and the scan
+    route all commit through this one policy.
+    """
+
+    def test_group_commits_name_and_primary(self, tmp_path: Path) -> None:
+        """A multi-folder name yields the config NAME plus its primary root."""
+        root_a = tmp_path / "a"
+        root_a.mkdir()  # only the first root exists — it is the primary
+        cfg = _config_with_configs(
+            {"prod": MachineConfiguration(name="prod", scan=(str(root_a), str(tmp_path / "b")))}
+        )
+        group_name, primary = resolve_commit_pair(cfg, "prod")
+        assert group_name == "prod"
+        assert primary == root_a
+
+    def test_group_without_existing_root_commits_name_only(self) -> None:
+        """A group whose roots are all dead still commits the name, primary None."""
+        cfg = _config_with_configs({"prod": MachineConfiguration(name="prod", scan=("/g1", "/g2"))})
+        group_name, primary = resolve_commit_pair(cfg, "prod")
+        assert group_name == "prod"
+        assert primary is None
+
+    def test_plain_existing_path_commits_no_name(self, tmp_path: Path) -> None:
+        """A plain directory commits no group name; the path is the primary."""
+        group_name, primary = resolve_commit_pair(_config_with_configs({}), str(tmp_path))
+        assert group_name is None
+        assert primary == tmp_path
+
+    def test_missing_path_commits_nothing(self) -> None:
+        """A missing path commits neither a name nor a primary."""
+        group_name, primary = resolve_commit_pair(_config_with_configs({}), "/definitely/missing")
+        assert group_name is None
+        assert primary is None
+
+    def test_empty_value_commits_nothing(self) -> None:
+        """An empty value commits nothing (callers keep their current state)."""
+        group_name, primary = resolve_commit_pair(_config_with_configs({}), "")
+        assert group_name is None
+        assert primary is None
+
+    def test_single_folder_name_commits_path_without_name(self) -> None:
+        """A single-folder name behaves as a plain folder: its path, no name."""
+        cfg = _config_with_configs({"solo": MachineConfiguration(name="solo", scan=("/only",))})
+        group_name, primary = resolve_commit_pair(cfg, "solo")
+        assert group_name is None
+        assert primary is None  # /only does not exist on disk
