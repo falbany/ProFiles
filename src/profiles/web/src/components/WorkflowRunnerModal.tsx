@@ -24,6 +24,8 @@ interface WorkflowRunnerModalProps {
   onClose: () => void;
   directory: string;
   filename: string;
+  /** Absolute scanned-row path (#262) — wins over directory/filename. */
+  path?: string;
   release?: string;
   args?: string;
   onFinished?: (status: string, message: string) => void;
@@ -110,6 +112,7 @@ export function WorkflowRunnerModal({
   onClose,
   directory,
   filename,
+  path,
   release,
   args,
   onFinished,
@@ -131,7 +134,7 @@ export function WorkflowRunnerModal({
   const closingRef = useRef(false);
 
   useEffect(() => {
-    if (!isOpen || !directory || !filename) {
+    if (!isOpen || (!path && (!directory || !filename))) {
       setSession(null);
       setError(null);
       setSessionGone(false);
@@ -147,6 +150,7 @@ export function WorkflowRunnerModal({
     setSelectedStepIndex(null);
 
     startWorkflowSession({
+      path: path || undefined,
       directory,
       filename,
       release,
@@ -170,7 +174,7 @@ export function WorkflowRunnerModal({
     return () => {
       active = false;
     };
-  }, [isOpen, directory, filename, release, args, restartNonce]);
+  }, [isOpen, directory, filename, path, release, args, restartNonce]);
 
   const handleRespond = async (action: "yes" | "skip" | "no" | "ack" | "bypass") => {
     // Re-entry guard: a racing double-click or a held key must not answer

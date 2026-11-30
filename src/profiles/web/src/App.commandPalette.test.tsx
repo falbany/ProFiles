@@ -201,6 +201,7 @@ describe("App command palette", () => {
       expect(launchFileSpy).toHaveBeenCalledWith({
         directory: "C:/data",
         filename: "b.txt",
+        path: "C:/data/b.txt",
         release: "1.0",
         args: undefined,
       }),
@@ -254,6 +255,7 @@ describe("App command palette", () => {
       expect(launchFileSpy).toHaveBeenCalledWith({
         directory: "C:/data",
         filename: "a.txt",
+        path: "C:/data/a.txt",
         release: "1.0",
         args: "--verbose",
       }),

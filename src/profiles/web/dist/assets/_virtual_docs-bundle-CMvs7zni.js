@@ -1876,6 +1876,8 @@ python -m profiles --init
 
 This command creates a \`.profiles\` file with default values in the current working directory. The same starter content is also available in the web UI via the configuration editor's **New** button (see [Configuration Editor](#configuration-editor-web-ui)).
 
+The generated starter substitutes two placeholders at creation time: \`{cwd}\` — the directory the file is created for — and \`{home}\` — the current user's home folder, written with forward slashes on every OS. Both become real absolute paths in the generated file.
+
 ### Method 3: Manual Creation
 
 Create a file named \`.profiles\` in your working directory and copy the template content below into it.
@@ -1908,11 +1910,11 @@ This section defines default parameters applicable to all machines.
 | \`theme\`               | enum               | \`"auto"\`             | UI theme: \`"light"\`, \`"dark"\`, or \`"auto"\` (Material Design 3; the web UI resolves \`"auto"\` and unknown values to dark)                                                                                                       |
 | \`language\`            | enum               | \`"en"\`               | GUI language: \`"en"\` (English) or \`"fr"\` (French); toggled from the status-bar language button (cycles en → fr → en)                                                  |
 | \`search_dir\`          | string             | \`""\`                 | Default search directory for Directory field                                                                                                                      |
-| \`extensions\`          | array of strings   | \`[All, .lnk]\`        | Extension combobox presets (fallback for \`configs\` sections)                                                                                                     |
+| \`extensions\`          | array of strings   | \`[All, .lnk]\`        | Extension combobox presets — merged with per-config \`extensions\` (per-config items first)                                                                         |
 | \`filters\`             | array of strings   | \`["", PROD, DEV]\` | Filter combobox presets ("" = show all files)                                                                                                                     |
 | \`row_colors\`          | array of objects   | \`[]\`                 | Generic row-coloring rules applied to ALL configurations. Each object has \`pattern\` (string) and \`color\` (#RRGGBB)                                                |
-| \`search_exclude_dirs\` | array of strings   | \`[.git, __pycache__]\` | Directory basenames (case-insensitive glob patterns) skipped during recursive scan. Supports \`*\`, \`?\`, \`[seq]\` wildcards (\`*tmp\`, \`node_modules\`, \`Debug*\`, etc.) |
-| \`search_exclude_files\` | array of strings | \`[]\`                 | File basenames (case-insensitive glob patterns) skipped during scan. Applies to recursive AND non-recursive scans. Same wildcard syntax as \`search_exclude_dirs\` (\`*backup*\`, \`~$*\`, \`*.tmp\`). Per-config entries are APPENDED. |
+| \`search_exclude_dirs\` | array of strings   | \`[.git]\`             | Directory basenames (case-insensitive glob patterns) skipped during recursive scan. Supports \`*\`, \`?\`, \`[seq]\` wildcards (\`*tmp\`, \`node_modules\`, \`Debug*\`, etc.). Per-config entries are merged (per-config first). |
+| \`search_exclude_files\` | array of strings | \`[]\`                 | File basenames (case-insensitive glob patterns) skipped during scan. Applies to recursive AND non-recursive scans. Same wildcard syntax as \`search_exclude_dirs\` (\`*backup*\`, \`~$*\`, \`*.tmp\`). Per-config entries are merged (per-config first). |
 | \`max_search_depth\`    | integer            | \`10\`                 | Maximum scan depth (1 = selected directory only; N = N levels below the root; ∞ = unlimited). Drives the UI Depth dropdown (options 1 to max(configured, 25), plus ∞) |
 | \`verbose\`             | enum               | \`"INFO"\`             | Logging verbosity: \`"DEBUG"\` | \`"INFO"\` | \`"WARNING"\` | \`"ERROR"\` | \`"CRITICAL"\`                                              |
 | \`scan_metrics\`        | bool               | \`false\`              | Log performance metrics after each scan                                                                                                                           |
@@ -1957,17 +1959,17 @@ Both keys accept case-insensitive glob patterns with \`*\`, \`?\`, \`[seq]\` wil
 
 > **⚠️ Always quote globs in YAML** : an unquoted list item starting with \`*\` (e.g. \`[*backup*, *.tmp]\`) is parsed as a YAML **alias**, not a string — the file fails to load with \`found undefined alias 'backup*'\`. Write \`["*backup*", "*.tmp"]\` instead. The same rule applies to any value starting with \`*\`.
 
-**Per-configuration appending**: \`search_exclude_files\` in a \`configs\` section is appended to the \`defaults.search_exclude_files\` base list — both sets of patterns apply for that configuration. Directory exclusion (\`search_exclude_dirs\`) is global only.
+**Per-configuration merging**: both keys merge with their \`defaults\` list — per-config patterns come first, then default patterns not already present, so both sets apply.
 
 ---
 
 ## \`configs\` Section — Per-Machine Configurations
 
-This section is a dictionary where each key is a named configuration. ProFiles auto-selects the configuration whose \`match\` criteria matches the local runtime environment (hostname, IP address, or filesystem path).
+This section is a dictionary where each key is a named configuration. ProFiles auto-selects the configuration whose \`match\` criteria matches the local runtime environment (hostname at startup; \`path\` when a directory is selected; IP criteria are accepted but not evaluated at startup yet).
 
 Matching uses **OR logic**: if any pattern in any \`match\` field matches, the configuration is selected. Patterns support glob wildcards (\`*\`, \`?\`, \`[seq]\`) and regex (prefix with \`re:\`). Matching is case-insensitive.
 
-A configuration with \`match.hostname: ["*"]\` (or an empty \`match\` block) acts as a catch-all — place it **LAST** so it doesn't shadow specific hostnames.
+A configuration with \`match.hostname: ["*"]\` matches every machine — place it **LAST** so it doesn't shadow specific hostnames. A configuration with **no** \`match\` block never matches; it is the fallback when no other configuration matches, and only if it is **FIRST**.
 
 Configurations can \`extend\` another configuration to inherit settings. Lists are merged: local items first, then inherited items not already present.
 
@@ -1978,12 +1980,12 @@ Configurations can \`extend\` another configuration to inherit settings. Lists a
 | \`extends\`     | string             | No       | Name of another config to inherit from                           |
 | \`match\`       | object             | No       | Auto-selection criteria (see below)                              |
 | \`scan\`        | string or array    | No       | Directory path(s) to scan for this machine. Single string is auto-coerced to a list. A list with more than one folder appears as a group entry in the Directory field (see [Multi-Folder Configurations in the Directory Field](#multi-folder-configurations-in-the-directory-field)). |
-| \`extensions\`  | array of strings   | No       | Per-station Extension presets (overrides \`defaults.extensions\`)  |
-| \`filters\`     | array of strings   | No       | Per-station Filter presets (overrides \`defaults.filters\`)        |
+| \`extensions\`  | array of strings   | No       | Per-station Extension presets — merged with \`defaults.extensions\` (per-config items first)  |
+| \`filters\`     | array of strings   | No       | Per-station Filter presets — merged with \`defaults.filters\` (per-config items first)        |
 | \`row_colors\`  | array of objects   | No       | Configuration-specific coloring rules. APPENDED to \`defaults.row_colors\` and checked first |
-| \`search_exclude_files\` | array of strings | No | Per-station file exclusion patterns. APPENDED to \`defaults.search_exclude_files\`. Same wildcard syntax. |
-| \`search_exclude_dirs\` | array of strings | No | Per-station directory exclusion patterns (overrides \`defaults.search_exclude_dirs\`). |
-| \`max_search_depth\`    | integer            | No       | Per-station maximum scan depth override (1 = selected directory only; ∞ = unlimited). Drives the UI Depth dropdown. |
+| \`search_exclude_files\` | array of strings | No | Per-station file exclusion patterns. Merged with \`defaults.search_exclude_files\` (per-config items first). Same wildcard syntax. |
+| \`search_exclude_dirs\` | array of strings | No | Per-station directory exclusion patterns (merged with \`defaults.search_exclude_dirs\`, per-config items first). |
+| \`max_search_depth\`    | integer            | No       | Per-station maximum scan depth override (1 = selected directory only; N = N levels below it; default 10). For a home-folder root keep it at 2 and exclude \`AppData\` (Windows) / \`Library\` (macOS). Drives the UI Depth dropdown. |
 
 ### \`match\` Field
 
@@ -1993,7 +1995,7 @@ The \`match\` field is an object with three optional list properties. Any single
 | --------- | -------------- | --------------------------------------------------------------------------- |
 | \`hostname\` | list of strings | Glob/regex patterns matched against the machine's hostname (case-insensitive) |
 | \`ip\`       | list of strings | Glob/regex patterns matched against the machine's IP address (case-insensitive) |
-| \`path\`     | list of strings | Glob/regex patterns matched against the current working directory path (cross-platform normalized) |
+| \`path\`     | list of strings | Glob/regex patterns matched against the directory being scanned (cross-platform normalized). At startup, selection uses the hostname |
 
 **Pattern syntax:**
 - **Glob**: \`WORKSTATION-*\`, \`10.0.0.*\`, \`/projects/*\` — uses \`fnmatch\` with case-insensitive matching
@@ -2639,6 +2641,8 @@ python -m profiles --init
 
 Cette commande crée un fichier \`.profiles\` avec des valeurs par défaut dans le répertoire courant. Le même contenu starter est également disponible dans l'interface web via le bouton **New** de l'éditeur de configuration (voir [Éditeur de Configuration](#éditeur-de-configuration-interface-web)).
 
+Le starter généré remplace deux espaces réservés à la création : \`{cwd}\` — le répertoire pour lequel le fichier est créé — et \`{home}\` — le dossier personnel de l'utilisateur courant, écrit avec des barres obliques sur tous les systèmes. Les deux deviennent des chemins absolus réels dans le fichier généré.
+
 ### Méthode 3 : Création manuelle
 
 Créez un fichier nommé \`.profiles\` dans votre répertoire de travail et copiez-y le contenu du modèle ci-dessous.
@@ -2671,11 +2675,11 @@ Cette section définit les paramètres par défaut applicables à toutes les mac
 | \`theme\`               | enum               | \`"auto"\`             | Thème d'interface : \`"light"\`, \`"dark"\` ou \`"auto"\` (Material Design 3)     |
 | \`language\`            | enum               | \`"en"\`               | Langue de l'interface : \`"en"\` (anglais) ou \`"fr"\` (français) ; basculable via le bouton langue de la barre de statut (cycle en → fr → en) |
 | \`search_dir\`          | string             | \`""\`                 | Répertoire de recherche par défaut pour le champ Directory                  |
-| \`extensions\`          | array of strings   | \`[All, .lnk]\`        | Présélections du combobox Extension (remplies par \`configs\`)      |
+| \`extensions\`          | array of strings   | \`[All, .lnk]\`        | Présélections du combobox Extension — fusionnées avec les \`extensions\` par configuration (éléments par configuration d'abord) |
 | \`filters\`             | array of strings   | \`["", PROD, DEV]\` | Présélections du combobox Filter ("" = tous les fichiers)                   |
 | \`row_colors\`          | array of objects   | \`[]\`                 | Règles de coloration génériques appliquées à TOUS les configurations. Chaque objet a \`pattern\` (string) et \`color\` (#RRGGBB)        |
-| \`search_exclude_dirs\` | array of strings   | \`[.git, __pycache__]\` | Noms de répertoires (motifs glob insensibles à la casse) ignorés lors du scan récursif. Prend en charge les jokers \`*\`, \`?\`, \`[seq]\` (\`*tmp\`, \`node_modules\`, \`Debug*\`, etc.) |
-| \`search_exclude_files\` | array of strings | \`[]\`                 | Noms de fichiers (motifs glob insensibles à la casse) ignorés lors du scan. S'applique aux scans récursifs ET non récursifs. Même syntaxe de jokers que \`search_exclude_dirs\` (\`*backup*\`, \`~$*\`, \`*.tmp\`). Les motifs par configuration sont AJOUTÉS. |
+| \`search_exclude_dirs\` | array of strings   | \`[.git]\`             | Noms de répertoires (motifs glob insensibles à la casse) ignorés lors du scan récursif. Prend en charge les jokers \`*\`, \`?\`, \`[seq]\` (\`*tmp\`, \`node_modules\`, \`Debug*\`, etc.). Les motifs par configuration sont fusionnés (éléments par configuration d'abord). |
+| \`search_exclude_files\` | array of strings | \`[]\`                 | Noms de fichiers (motifs glob insensibles à la casse) ignorés lors du scan. S'applique aux scans récursifs ET non récursifs. Même syntaxe de jokers que \`search_exclude_dirs\` (\`*backup*\`, \`~$*\`, \`*.tmp\`). Les motifs par configuration sont fusionnés (éléments par configuration d'abord). |
 | \`max_search_depth\`    | integer            | \`10\`                 | Profondeur de scan maximale (1 = répertoire sélectionné uniquement ; N = N niveaux sous la racine ; ∞ = illimité). Pilote le menu déroulant Depth de l'interface (options 1 à max(configurée, 25), plus ∞) |
 | \`verbose\`             | enum               | \`"INFO"\`             | Verbosité du logging : \`"DEBUG"\` | \`"INFO"\` | \`"WARNING"\` | \`"ERROR"\` | \`"CRITICAL"\` |
 | \`scan_metrics\`        | bool               | \`false\`              | Journaliser les métriques de performance après chaque scan                   |
@@ -2720,17 +2724,17 @@ Les deux clés acceptent des motifs glob insensibles à la casse avec les jokers
 
 > **⚠️ Quotez toujours les globs en YAML** : un élément de liste non quoté commençant par \`*\` (p. ex. \`[*backup*, *.tmp]\`) est interprété comme un **alias** YAML, pas comme une chaîne — le fichier ne charge pas avec \`found undefined alias 'backup*'\`. Écrivez plutôt \`["*backup*", "*.tmp"]\`. La même règle vaut pour toute valeur commençant par \`*\`.
 
-**Ajout par configuration** : \`search_exclude_files\` dans une section \`configs\` est AJOUTÉ à la liste de base \`defaults.search_exclude_files\` — les deux jeux de motifs s'appliquent pour cette configuration. L'exclusion de répertoires (\`search_exclude_dirs\`) est globale uniquement.
+**Fusion par configuration** : les deux clés fusionnent avec leur liste \`defaults\` — les motifs par configuration d'abord, puis les motifs par défaut non déjà présents ; les deux jeux s'appliquent.
 
 ---
 
 ## Section \`configs\` — Configurations par machine
 
-Cette section est un dictionnaire où chaque clé est une configuration nommée. ProFiles sélectionne automatiquement la configuration dont les critères \`match\` correspondent à l'environnement d'exécution local (nom d'hôte, adresse IP ou chemin de système de fichiers).
+Cette section est un dictionnaire où chaque clé est une configuration nommée. ProFiles sélectionne automatiquement la configuration dont les critères \`match\` correspondent à l'environnement d'exécution local (nom d'hôte au démarrage ; \`path\` lorsqu'un répertoire est sélectionné ; les critères IP sont acceptés mais pas encore évalués au démarrage).
 
 La correspondance utilise une logique **OU** : si un motif quelconque dans un champ \`match\` correspond, la configuration est sélectionnée. Les motifs prennent en charge les jokers glob (\`*\`, \`?\`, \`[seq]\`) et les expressions régulières (préfixe \`re:\`). La correspondance est insensible à la casse.
 
-Une configuration avec \`match.hostname: ["*"]\` (ou un bloc \`match\` vide) agit comme un piège universel — placez-la **DERNIÈRE** pour qu'elle ne masque pas les correspondances spécifiques.
+Une configuration avec \`match.hostname: ["*"]\` correspond à toutes les machines — placez-la **DERNIÈRE** pour qu'elle ne masque pas les correspondances spécifiques. Une configuration **sans** bloc \`match\` ne correspond à aucune machine ; elle sert de repli lorsqu'aucune autre configuration ne correspond, et uniquement si elle est **PREMIÈRE**.
 
 Les configurations peuvent \`extend\` une autre configuration pour hériter des paramètres. Les listes sont fusionnées : éléments locaux d'abord, puis éléments hérités non déjà présents.
 
@@ -2741,12 +2745,12 @@ Les configurations peuvent \`extend\` une autre configuration pour hériter des 
 | \`extends\`     | string             | Non         | Nom d'une autre configuration à hériter                                |
 | \`match\`       | object             | Non         | Critères de sélection automatique (voir ci-dessous)                   |
 | \`scan\`        | string ou array    | Non         | Chemin(s) de répertoire à scanner pour cette machine. Une chaîne est automatiquement convertie en liste. Une liste de plus d'un dossier apparaît comme entrée de groupe dans le champ Directory (voir [Les configurations multi-dossiers dans le champ Directory](#les-configurations-multi-dossiers-dans-le-champ-directory)). |
-| \`extensions\`  | array of strings   | Non         | Présélections Extension par station (remplace \`defaults.extensions\`)   |
-| \`filters\`     | array of strings   | Non         | Présélections Filter par station (remplace \`defaults.filters\`)         |
+| \`extensions\`  | array of strings   | Non         | Présélections Extension par station — fusionnées avec \`defaults.extensions\` (éléments par configuration d'abord)   |
+| \`filters\`     | array of strings   | Non         | Présélections Filter par station — fusionnées avec \`defaults.filters\` (éléments par configuration d'abord)         |
 | \`row_colors\`  | array of objects   | Non         | Règles de coloration spécifiques à la configuration. AJOUTÉES à \`defaults.row_colors\` et vérifiées en premier |
-| \`search_exclude_files\` | array of strings | Non | Motifs d'exclusion de fichiers par station. AJOUTÉS à \`defaults.search_exclude_files\`. Même syntaxe de jokers. |
-| \`search_exclude_dirs\` | array of strings | Non | Motifs d'exclusion de répertoires par station (remplace \`defaults.search_exclude_dirs\`). |
-| \`max_search_depth\`    | integer            | Non         | Profondeur de scan maximale par station (1 = répertoire sélectionné uniquement ; ∞ = illimité). Pilote le menu déroulant Depth de l'interface. |
+| \`search_exclude_files\` | array of strings | Non | Motifs d'exclusion de fichiers par station. Fusionnés avec \`defaults.search_exclude_files\` (éléments par configuration d'abord). Même syntaxe de jokers. |
+| \`search_exclude_dirs\` | array of strings | Non | Motifs d'exclusion de répertoires par station (fusionnés avec \`defaults.search_exclude_dirs\`, éléments par configuration d'abord). |
+| \`max_search_depth\`    | integer            | Non         | Profondeur de scan maximale par station (1 = répertoire sélectionné uniquement ; N = N niveaux sous la racine ; défaut 10). Pour une racine dans le dossier personnel, gardez-la à 2 et excluez \`AppData\` (Windows) / \`Library\` (macOS). Pilote le menu déroulant Depth de l'interface. |
 
 ### Champ \`match\`
 
@@ -2756,7 +2760,7 @@ Le champ \`match\` est un objet avec trois propriétés de liste optionnelles. U
 | --------- | -------------- | --------------------------------------------------------------------------- |
 | \`hostname\` | list of strings | Motifs glob/regex correspondant au nom d'hôte de la machine (insensible à la casse) |
 | \`ip\`       | list of strings | Motifs glob/regex correspondant à l'adresse IP de la machine (insensible à la casse) |
-| \`path\`     | list of strings | Motifs glob/regex correspondant au chemin du répertoire de travail courant (normalisation multi-plateforme) |
+| \`path\`     | list of strings | Motifs glob/regex correspondant au répertoire en cours de scan (normalisation multi-plateforme). Au démarrage, la sélection utilise le nom d'hôte |
 
 **Syntaxe des motifs :**
 - **Glob** : \`WORKSTATION-*\`, \`10.0.0.*\`, \`/projects/*\` — utilise \`fnmatch\` avec correspondance insensible à la casse

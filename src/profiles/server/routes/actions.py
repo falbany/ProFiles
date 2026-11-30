@@ -31,8 +31,12 @@ router = APIRouter(prefix="/api/actions", tags=["actions"])
 
 
 class LaunchRequest(BaseModel):
-    directory: str
-    filename: str
+    directory: str = ""
+    filename: str = ""
+    # Absolute scanned-row path (#262): wins over ``directory``/``filename``
+    # — multi-path scans (#255) commit a config-group NAME as the active
+    # directory echo, which no filesystem consumer can resolve.
+    path: str | None = None
     release: str = ""
     args: str = ""
 
@@ -115,13 +119,31 @@ class HashRequest(BaseModel):
 
 @router.post("/launch")
 async def launch_file(payload: LaunchRequest, request: Request) -> dict:
-    """Launch selected program via OS association and workflow actions."""
+    """Launch selected program via OS association and workflow actions.
+
+    ``path`` (the scanned row's absolute path, #262) wins over the legacy
+    ``directory``/``filename`` pair — multi-path scans (#255) commit a
+    config-group NAME as the active directory echo, which a filesystem
+    consumer cannot resolve. Containment: a provided path must sit under
+    one of the active selection's scan roots (the same roots the scan
+    walked); the legacy pair keeps its historical shape.
+    """
     state = getattr(request.app.state, "server_state", None)
     config = getattr(state, "config", None) if state else None
     logger = getattr(state, "logger", None) if state else None
+    directory, filename = payload.directory, payload.filename
+    if payload.path:
+        target = normalize_user_path(payload.path)
+        roots = state.scan_roots() if state else []
+        if roots and not any(target.is_relative_to(root) for root in roots):
+            raise HTTPException(
+                status_code=400,
+                detail=f"File is outside the scanned directories: {target}",
+            )
+        directory, filename = str(target.parent), target.name
     res = actions.launch_selected_file(
-        directory=payload.directory,
-        filename=payload.filename,
+        directory=directory,
+        filename=filename,
         release=payload.release,
         username=get_username(),
         args=payload.args,

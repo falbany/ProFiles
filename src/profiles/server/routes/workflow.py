@@ -100,8 +100,11 @@ def _purge_stale_sessions() -> None:
 
 
 class StartWorkflowRequest(BaseModel):
-    directory: str
-    filename: str
+    directory: str = ""
+    filename: str = ""
+    # Absolute scanned-row path (#262): wins over ``directory``/``filename``
+    # (same multi-path rationale as the launch route).
+    path: str | None = None
     release: str = ""
     args: str = ""
 
@@ -401,13 +404,25 @@ async def start_workflow(payload: StartWorkflowRequest, request: Request) -> dic
     if not config or not config.launch_hooks:
         raise HTTPException(status_code=400, detail="No launch workflows configured")
 
-    target_dir = normalize_user_path(payload.directory)
-    target_file = target_dir / payload.filename
+    if payload.path:
+        target_file = normalize_user_path(payload.path)
+        roots = state.scan_roots() if state else []
+        if roots and not any(target_file.is_relative_to(root) for root in roots):
+            raise HTTPException(
+                status_code=400,
+                detail=f"File is outside the scanned directories: {target_file}",
+            )
+        target_dir = target_file.parent
+        filename = target_file.name
+    else:
+        target_dir = normalize_user_path(payload.directory)
+        target_file = target_dir / payload.filename
+        filename = payload.filename
     if not target_file.exists():
         raise HTTPException(status_code=404, detail="File does not exist")
 
     patterns = list(config.launch_hooks.keys())
-    matched_pattern = matcher.select_most_specific_pattern(patterns, payload.filename)
+    matched_pattern = matcher.select_most_specific_pattern(patterns, filename)
     if not matched_pattern or matched_pattern not in config.launch_hooks:
         raise HTTPException(status_code=400, detail="No matching workflow found for file")
 
@@ -459,7 +474,7 @@ async def start_workflow(payload: StartWorkflowRequest, request: Request) -> dic
     session = WorkflowSession(
         session_id=session_id,
         directory=target_dir,
-        filename=payload.filename,
+        filename=filename,
         file_path=target_file,
         pattern=matched_pattern,
         steps=steps,
@@ -475,7 +490,7 @@ async def start_workflow(payload: StartWorkflowRequest, request: Request) -> dic
 
     return {
         "session_id": session_id,
-        "filename": payload.filename,
+        "filename": filename,
         "pattern": matched_pattern,
         "status": session.status,
         "current_index": session.current_index,

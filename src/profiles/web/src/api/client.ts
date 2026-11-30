@@ -434,6 +434,8 @@ export async function findScanResultsPath(params: {
 export async function launchFile(params: {
   directory: string;
   filename: string;
+  /** Absolute scanned-row path (#262) — wins over directory/filename. */
+  path?: string;
   release?: string;
   args?: string;
 }): Promise<{ status: string; message: string; path?: string }> {
@@ -442,7 +444,7 @@ export async function launchFile(params: {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
   });
-  if (!res.ok) throw new Error("Failed to launch file");
+  if (!res.ok) throw await apiError(res, "Failed to launch file");
   return res.json();
 }
 
@@ -579,8 +581,10 @@ export async function saveImageToDisk(image: string, filename: string): Promise<
 }
 
 export async function startWorkflowSession(params: {
-  directory: string;
-  filename: string;
+  directory?: string;
+  filename?: string;
+  /** Absolute scanned-row path (#262) — wins over directory/filename. */
+  path?: string;
   release?: string;
   args?: string;
 }): Promise<WorkflowSessionState> {
