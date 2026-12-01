@@ -81,6 +81,31 @@ describe("StatusBar command palette button", () => {
   });
 });
 
+describe("StatusBar narrow layout (#276)", () => {
+  it("lets the footer row wrap instead of clipping its controls", () => {
+    const { container } = render(<StatusBar {...baseProps()} />);
+    const footer = container.querySelector("footer");
+    expect(footer).not.toBeNull();
+    expect(footer!.className).toContain("flex-wrap");
+    expect(footer!.className).toContain("gap-y-1.5");
+  });
+
+  it("lets the right-side control group wrap too", () => {
+    render(<StatusBar {...baseProps()} fileCount={26188} />);
+    // The count must not collapse into a vertical stack of one word per line.
+    expect(screen.getByText(/files found/i).className).toContain("whitespace-nowrap");
+  });
+
+  it("truncates long identity anchors instead of pushing the row wide", () => {
+    render(<StatusBar {...baseProps()} />);
+    for (const name of [/st-465/i, /172\.16\.41\.65/i]) {
+      const link = screen.getByRole("link", { name });
+      expect(link.className).toContain("min-w-0");
+      expect(link.className).toContain("truncate");
+    }
+  });
+});
+
 describe("StatusBar documentation button", () => {
   it("forwards the click and advertises the shortcut", async () => {
     const onOpenDocs = vi.fn();
