@@ -341,6 +341,40 @@ class TestSaveCsvExport:
         assert result.status is ActionStatus.FAILED
         assert "Could not write CSV export" in result.message
 
+    def test_write_failure_emits_file_exported_failed(
+        self, mocker, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The failure logs FILE_EXPORTED kind="csv" ... status="failed" error= (§8)."""
+        mocker.patch("pathlib.Path.home", return_value=tmp_path)
+        mocker.patch("pathlib.Path.write_text", side_effect=OSError(13, "Permission denied"))
+        logger = logging.getLogger("profiles.core.actions")
+
+        with caplog.at_level(logging.ERROR, logger="profiles.core.actions"):
+            actions.save_csv_export("a,b\n", "out.csv", logger=logger)
+
+        record = next(r for r in caplog.records if r.getMessage().startswith("FILE_EXPORTED"))
+        assert record.levelno == logging.ERROR
+        assert record.getMessage() == (
+            'FILE_EXPORTED kind="csv" '
+            f'path={tmp_path / "out.csv"} status="failed" error="[Errno 13] Permission denied"'
+        )
+
+    def test_success_emits_file_exported_ok(
+        self, mocker, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The write logs FILE_EXPORTED kind="csv" ... status="ok" at INFO (§8)."""
+        mocker.patch("pathlib.Path.home", return_value=tmp_path)
+        logger = logging.getLogger("profiles.core.actions")
+
+        with caplog.at_level(logging.INFO, logger="profiles.core.actions"):
+            actions.save_csv_export("a,b\n", "out.csv", logger=logger)
+
+        record = next(r for r in caplog.records if r.getMessage().startswith("FILE_EXPORTED"))
+        assert record.levelno == logging.INFO
+        assert record.getMessage() == (
+            f'FILE_EXPORTED kind="csv" path={tmp_path / "out.csv"} status="ok"'
+        )
+
 
 class TestSaveImageExport:
     """Tests for save_image_export()."""
@@ -386,6 +420,22 @@ class TestSaveImageExport:
 
         assert result.status is ActionStatus.FAILED
         assert "Could not write image" in result.message
+
+    def test_success_emits_file_exported_ok(
+        self, mocker, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """The write logs FILE_EXPORTED kind="image" ... status="ok" at INFO (§8)."""
+        mocker.patch("pathlib.Path.home", return_value=tmp_path)
+        logger = logging.getLogger("profiles.core.actions")
+
+        with caplog.at_level(logging.INFO, logger="profiles.core.actions"):
+            actions.save_image_export(b"data", "out.png", logger=logger)
+
+        record = next(r for r in caplog.records if r.getMessage().startswith("FILE_EXPORTED"))
+        assert record.levelno == logging.INFO
+        assert record.getMessage() == (
+            f'FILE_EXPORTED kind="image" path={tmp_path / "out.png"} status="ok"'
+        )
 
 
 class TestLaunchHooksIntegration:

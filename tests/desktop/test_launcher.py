@@ -167,3 +167,37 @@ class TestDocumentApplier:
 
         events = state.external_events_after(0)
         assert events[-1]["kind"] == "config_handoff_failed"
+
+
+class TestWebviewPermissionGrammar:
+    """The media-capture hook logs through the events grammar (§8)."""
+
+    def test_auto_grant_failure_emits_degraded(
+        self, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A failed install degrades via DEGRADED with the exception summary, no traceback.
+
+        Given: The WebKit import is unavailable (poisoned sys.modules entry)
+        When: _configure_webview_permissions() runs
+        Then: One DEGRADED component="webview" operation="media-capture-grant"
+            line at WARNING carries the summary; no exc_info rides along
+        """
+        import logging
+        import sys
+
+        from profiles.desktop import launcher
+
+        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setitem(sys.modules, "objc", None)
+        caplog.set_level(logging.WARNING, logger="profiles.desktop.launcher")
+
+        launcher._configure_webview_permissions()
+
+        records = [r for r in caplog.records if r.getMessage().startswith("DEGRADED")]
+        assert len(records) == 1
+        message = records[0].getMessage()
+        assert message.startswith(
+            'DEGRADED component="webview" operation="media-capture-grant" error='
+        )
+        assert not records[0].exc_info
+        assert all("\n" not in r.getMessage() for r in caplog.records)

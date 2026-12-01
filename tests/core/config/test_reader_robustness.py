@@ -245,5 +245,63 @@ def test_cross_platform_path_handling() -> None:
     assert 'scan: "{home}/Images"' not in STARTER_CONFIG_TEMPLATE
 
 
+def test_missing_config_file_emits_config_trace(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """No config file is the normal first-run path: TRACE, not DEGRADED (§8).
+
+    Given: A directory with no .profiles file
+    When: ConfigReader.load() is called
+    Then: Returns default config and emits one TRACE component="config" line
+        naming the missing path and the CWD fallback
+    """
+    config_file = tmp_path / ".profiles"
+
+    caplog.set_level(logging.DEBUG, logger="profiles.core.config.reader")
+
+    config = ConfigReader(config_file).load()
+
+    assert isinstance(config, AppConfig)
+    records = [r for r in caplog.records if r.getMessage().startswith("TRACE")]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert 'TRACE component="config"' in message
+    assert str(config_file) in message
+    assert "Using defaults" in message
+    assert not [r for r in caplog.records if r.getMessage().startswith("DEGRADED")]
+
+
+def test_missing_config_race_emits_degraded(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A config vanishing between exists() and read falls back via DEGRADED (§8).
+
+    Given: The path exists at the exists() check but read_yaml hits FileNotFoundError
+    When: ConfigReader.load() is called
+    Then: Returns default config and one DEGRADED component="config"
+        operation="config-not-found" line carrying the missing path and the
+        CWD fallback in error=
+    """
+
+    def _raise_not_found(_path: object) -> dict:
+        raise FileNotFoundError("config disappeared")
+
+    config_file = tmp_path / ".profiles"
+    config_file.write_text("defaults:\n  search_dir: /x\n", encoding="utf-8")
+    monkeypatch.setattr("profiles.core.config.reader.read_yaml", _raise_not_found)
+    caplog.set_level(logging.WARNING, logger="profiles.core.config.reader")
+
+    config = ConfigReader(config_file).load()
+
+    assert isinstance(config, AppConfig)
+    records = [r for r in caplog.records if r.getMessage().startswith("DEGRADED")]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert 'DEGRADED component="config" operation="config-not-found"' in message
+    assert str(config_file) in message
+    assert "Falling back to defaults" in message
+    assert all("\n" not in r.getMessage() for r in caplog.records)
+
+
 if __name__ == "__main__":
     pytest.main([__file__, "-v"])

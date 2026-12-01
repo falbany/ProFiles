@@ -11,6 +11,7 @@ import webview
 from fastapi import HTTPException
 
 from profiles.core.config.models import AppConfig
+from profiles.core.telemetry import events
 from profiles.desktop.lifecycle import BackgroundServer
 from profiles.server.state import ServerState
 
@@ -57,11 +58,18 @@ def _configure_webview_permissions() -> None:
                 signature=_MEDIA_CAPTURE_TYPESTR,
             ),
         )
-        logger.debug("WKWebView media-capture auto-grant installed")
-    except Exception:
+        events.trace(
+            logger, component="webview", message="WKWebView media-capture auto-grant installed"
+        )
+    except Exception as exc:
         # Auto-grant is best-effort: without it WKWebView shows its own
         # permission prompt, so failing to install it is not fatal.
-        logger.warning("Could not install WKWebView media-capture auto-grant", exc_info=True)
+        events.degraded(
+            logger,
+            component="webview",
+            operation="media-capture-grant",
+            error=f"{type(exc).__name__}: {exc}",
+        )
 
 
 def _make_document_applier(state: ServerState) -> Callable[[Sequence[str]], None]:
@@ -86,7 +94,13 @@ def _make_document_applier(state: ServerState) -> Callable[[Sequence[str]], None
         for raw in paths:
             config_path = Path(raw).expanduser().resolve()
             if not is_config_file_name(config_path.name):
-                logger.debug("Skipping non-config odoc document: %s", config_path)
+                # odoc-adjacent, not webview plumbing: the skipped item is a
+                # document of the odoc stream (issue #193 skip rule).
+                events.trace(
+                    logger,
+                    component="odoc",
+                    message=f"Skipping non-config odoc document: {config_path}",
+                )
                 continue
             try:
                 apply_config_from_disk(state, config_path)

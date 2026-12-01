@@ -894,3 +894,37 @@ class TestPhaseTelemetry:
         ):
             run_workflow(steps, None, logger=logger)
         assert 'phase="pre"' in caplog.text
+
+
+class TestTraceGrammar:
+    """Internal workflow debug notes route through the TRACE grammar (§8)."""
+
+    def test_notify_command_ignored_emits_trace(self, caplog):
+        import logging
+
+        logger = logging.getLogger("profiles.test-workflow-trace")
+        steps = [WorkflowStep(action="notify", message="Hello", command="ignored-cmd")]
+        with caplog.at_level(logging.DEBUG, logger="profiles.test-workflow-trace"):
+            run_workflow(steps, None, notify_callback=lambda m, w: None, logger=logger)
+        record = next(r for r in caplog.records if r.getMessage().startswith("TRACE"))
+        assert record.levelno == logging.DEBUG
+        assert (
+            record.getMessage() == 'TRACE component="workflow" msg="\'command\' is ignored on a '
+            "'notify' step: ignored-cmd\""
+        )
+
+    def test_replace_success_emits_trace(self, caplog):
+        import logging
+
+        logger = logging.getLogger("profiles.test-workflow-trace-replace")
+        steps = [WorkflowStep(action="replace", command="echo hi")]
+        with (
+            caplog.at_level(logging.DEBUG, logger="profiles.test-workflow-trace-replace"),
+            patch(
+                "profiles.core.environment.workflow._run_command",
+                side_effect=_record_run([]),
+            ),
+        ):
+            run_workflow(steps, None, logger=logger)
+        record = next(r for r in caplog.records if "Replace command success" in r.getMessage())
+        assert record.getMessage().startswith('TRACE component="workflow" msg="Replace command')

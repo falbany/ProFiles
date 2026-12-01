@@ -388,3 +388,32 @@ class TestExtractAllWithAttrs:
         extractor.add_rule("Size", "size", default="?")
         result = extractor.extract_all("dump.log", ("Size",))
         assert result["Size"] == "?"
+
+
+class TestInvalidRegexDegradedGrammar:
+    """The once-per-pattern warning routes through DEGRADED (§8)."""
+
+    def test_invalid_regex_emits_degraded_once(self, caplog) -> None:
+        """Given: A column rule whose regex fails to compile
+        When: compiled() runs twice
+        Then: Exactly one DEGRADED component="columns" operation="extraction"
+            line carries the rule name, the pattern and the reason
+        """
+        import logging
+
+        ColumnRule.clear_cache()
+        caplog.set_level(logging.WARNING, logger="profiles")
+
+        rule = ColumnRule(name="Bad", match=r"(unclosed")
+        assert rule.compiled() is ColumnRule._BROKEN_SENTINEL
+        assert rule.compiled() is ColumnRule._BROKEN_SENTINEL
+
+        records = [r for r in caplog.records if r.getMessage().startswith("DEGRADED")]
+        assert len(records) == 1
+        message = records[0].getMessage()
+        assert message.startswith('DEGRADED component="columns" operation="extraction" error=')
+        assert "Bad" in message
+        assert "(unclosed" in message
+        # Grammar invariant: single line even though re.error details may be multi-line.
+        assert all("\n" not in r.getMessage() for r in caplog.records)
+        ColumnRule.clear_cache()

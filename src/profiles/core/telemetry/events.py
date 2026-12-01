@@ -422,6 +422,26 @@ def file_launched(
     logger.info("FILE_LAUNCHED %s", " ".join(parts))
 
 
+def file_exported(
+    logger: logging.Logger, *, kind: str, path: str, status: str, error: str = ""
+) -> None:
+    """Emit FILE_EXPORTED — a server-side CSV/image export finished (§8).
+
+    INFO on ``status="ok"``, ERROR with the ``error=`` reason on failure.
+    ``kind`` distinguishes ``csv`` from ``image`` payloads.
+    """
+    if status == "ok":
+        logger.info('FILE_EXPORTED kind="%s" path=%s status="ok"', kind, _quote(path))
+    else:
+        logger.error(
+            'FILE_EXPORTED kind="%s" path=%s status="%s" error="%s"',
+            kind,
+            _quote(path),
+            status,
+            error,
+        )
+
+
 # ---------------------------------------------------------------------------
 # Workflow
 # ---------------------------------------------------------------------------
@@ -504,6 +524,58 @@ def command_output(logger: logging.Logger, *, code: int, command: str, output: s
         )
     else:
         logger.log(level, 'COMMAND_OUTPUT code=%d command="%s" output="%s"', code, command, escaped)
+
+
+# ---------------------------------------------------------------------------
+# Internal traces & degradations (§8 sweep)
+# ---------------------------------------------------------------------------
+
+
+def trace(logger: logging.Logger, *, component: str, message: str) -> None:
+    """Emit TRACE — an internal debug note shaped for the grammar (§8).
+
+    Plain prose, no key-value splitting: ``component`` attributes the
+    subsystem and ``message`` carries the note verbatim. Replaces the
+    raw ``logger.debug`` calls that used to bypass the events layer.
+    """
+    logger.debug('TRACE component="%s" msg="%s"', component, message)
+
+
+def degraded(logger: logging.Logger, *, component: str, operation: str, error: str) -> None:
+    """Emit DEGRADED — a degradation the app survives, at WARNING (§8).
+
+    ``error`` is the single-line reason (line breaks escaped, same rule
+    as :func:`config_invalid`/:func:`command_output`). Exception
+    tracebacks are deliberately dropped: the error string carries the
+    summary and the crash hook owns real tracebacks.
+    """
+    escaped = error.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
+    logger.warning(
+        'DEGRADED component="%s" operation="%s" error="%s"', component, operation, escaped
+    )
+
+
+def odoc_capture(
+    logger: logging.Logger,
+    *,
+    stage: str,
+    timeout_s: float = 0.0,
+    count: int = 0,
+) -> None:
+    """Emit ODOC_CAPTURE — the macOS open-document capture flow (§8, #188).
+
+    ``stage="armed"`` carries ``timeout_s`` (the pump window); ``stage="done"``
+    carries ``count`` (documents captured). Each field renders only when
+    non-default (``timeout_s`` > 0, ``count`` > 0), so the redundant
+    ``pid=`` of the old prose line stays gone — ``APP_STARTED`` owns it
+    (issue #268 §5).
+    """
+    parts = [f'stage="{stage}"']
+    if timeout_s > 0:
+        parts.append(f"timeout_s={timeout_s:.1f}")
+    if count > 0:
+        parts.append(f"count={count}")
+    logger.info("ODOC_CAPTURE %s", " ".join(parts))
 
 
 # ---------------------------------------------------------------------------

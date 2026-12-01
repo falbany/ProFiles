@@ -225,3 +225,33 @@ async def test_returns_503_when_zxing_cpp_missing(test_state: ServerState) -> No
 
     assert response.status_code == 503
     assert "zxing-cpp" in response.json()["detail"]
+
+
+def test_unknown_format_emits_degraded(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An unknown format name degrades via DEGRADED, naming the bad value (§8).
+
+    Given: A formats list mixing a valid and an unknown name
+    When: _resolve_decode_formats resolves them
+    Then: The valid format is kept and one DEGRADED component="barcode"
+        operation="format-request" line carries the unknown name
+    """
+    import logging
+
+    import zxingcpp
+
+    from profiles.server.routes.actions import _resolve_decode_formats
+
+    caplog.set_level(logging.WARNING, logger="profiles.server.actions")
+
+    formats = _resolve_decode_formats(zxingcpp, ["qrcode", "bogus-format"])
+
+    assert formats is not None
+    assert len(list(formats)) == 1
+    records = [r for r in caplog.records if r.getMessage().startswith("DEGRADED")]
+    assert len(records) == 1
+    assert (
+        records[0].getMessage() == 'DEGRADED component="barcode" operation="format-request" '
+        'error="unknown barcode format requested: bogus-format"'
+    )
