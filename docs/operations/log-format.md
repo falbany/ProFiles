@@ -25,9 +25,6 @@ Every line follows this shape:
 |---|---|---|
 | `APP_STARTED` | App startup — exactly once per process, from the common `run()` path (every mode: GUI, server-only, headless); anchors `APP_CLOSED` uptime | `pid`, `version`, `headless`, `python` (optional), `os` (optional) |
 | `APP_CLOSED` | App shutdown — exactly once per process, on every mode's exit path (headless, server-only, GUI); silent when `APP_STARTED` never fired (e.g. a configuration failure exited first) | `uptime_s` |
-| `APP_RESTARTING` | About to spawn new instance | — |
-| `APP_LAUNCHED` | New process spawned | `command` |
-| `APP_GUI_FAILED` | Tk root creation or restart failed | `error` |
 | `CONFIG_LOADED` | Config file parsed successfully | `path`, `mode`, `release` |
 | `CONFIG_RELOADED` | Config reloaded after file change | `path` |
 | `CONFIG_CREATED` | Starter config written | `path` |
@@ -42,9 +39,6 @@ Every line follows this shape:
 | `WATCH_ENABLED` | Watcher set (re)built — user enable or scan re-target | `roots` |
 | `WATCH_DISABLED` | Watcher set stopped — INFO on user disable, WARNING with `reason` on degradation | `roots`, `reason` |
 | `WATCH_ERROR` | One root's watcher died; the others keep watching (WARNING) | `root`, `error`, `remaining` |
-| `THEME_SWITCHED` | User changed theme | `value`, `warnings` |
-| `LANG_SWITCHED` | User changed language | `value` |
-| `WCAG_CONTRAST_FAINT` | Theme pair below AA ratio | `pair`, `ratio`, `fg`, `bg` |
 | `FILE_OPEN_CONFIG` | User opened config file | `path` |
 | `FILE_OPEN_LOG` | User opened log file | `path` |
 | `FILE_NOT_FOUND` | Launch target missing | `path` |
@@ -63,10 +57,7 @@ Every line follows this shape:
 | `COMMAND_OUTPUT` | Blocking command finished — captured stdout+stderr, INFO on success / WARNING otherwise | `code`, `command`, `output` (line breaks escaped as `\n`; capped at 2000 chars of escaped text, `truncated=true` appended when cut) |
 | `FILE_REVEALED` | Right-click → Reveal | `path`, `status`, `error` |
 | `EXTERNAL_OPENED` | Right-click → Open folder / Open terminal | `kind`, `path`, `status`, `reason`, `error` |
-| `FILTER_CHANGED` | Right-click → Filter applied | `kind`, `value` |
-| `FILTER_REJECTED` | Right-click → Filter pre-check failed | `kind`, `reason`, `value` |
 | `HASH_COMPUTED` | Right-click → Hash computed | `algorithm`, `path`, `status`, `duration_ms`, `error`, `reason` |
-| `HASH_VERIFIED` | Right-click → Hash verified against clipboard | `algorithm`, `path`, `match`, `status`, `reason`, `error` |
 | `WEB_CLIENT` | Web UI client connected / reconnected after an idle gap / disconnected after going silent (dedup per client IP; idle threshold 120 s) | `event` (`connected` / `reconnected` / `disconnected`), `ip`, `path`, `ua`, `idle_s` |
 | `BIND_CHANGED` | Server rebound between LAN exposure and loopback (status-bar LAN toggle) | `host`, `lan` |
 | `BIND_CHANGE_FAILED` | Rebind request failed; the server reverted to the previous address | `host`, `error` |
@@ -78,8 +69,6 @@ Every line follows this shape:
 2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: APP_STARTED pid=4321 version="0.11.0-rc.2" headless=false
 2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: SERVER_STARTED host="127.0.0.1" port=8088
 2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: SCAN_COMPLETE dir="base" filter="" ext=* depth=10 files=284 duration_ms=25.657 rate=11069.10 errors=0
-2026-08-29 13:01:22 - INFO  - MACBOOKFA.LOCAL: THEME_SWITCHED value=dark warnings=2
-2026-08-29 13:01:22 - WARNING - MACBOOKFA.LOCAL: WCAG_CONTRAST_FAINT pair="border/surface" ratio=4.22 fg=#7A7680 bg=#121212
 2026-08-29 13:01:30 - INFO  - MACBOOKFA.LOCAL: FILE_LAUNCHED path="/Users/falbany/.../README.md" version="0.11.0-rc.2" user="falbany" args="-"
 2026-08-29 13:01:40 - INFO  - MACBOOKFA.LOCAL: COMMAND_OUTPUT code=0 command="run_tests.cmd" output="42 passed\n0 failed"
 2026-08-29 13:01:45 - ERROR - MACBOOKFA.LOCAL: CONFIG_INVALID path=/Users/falbany/.profiles line=12 col=3 error="ScannerError: mapping values are not allowed here"
@@ -100,11 +89,6 @@ Every line follows this shape:
 grep 'SCAN_FAILED' profiles.log
 ```
 
-**Themes that produced contrast warnings:**
-```bash
-grep 'THEME_SWITCHED.*warnings=[1-9]' profiles.log
-```
-
 **Largest scans by file count:**
 ```bash
 grep 'SCAN_COMPLETE' profiles.log | awk -F'files=' '{print $2 " " $0}' | sort -nr | head
@@ -123,16 +107,6 @@ grep 'FILE_LAUNCHED' profiles.log
 **Client connections (who opened the web UI):**
 ```bash
 grep 'WEB_CLIENT' profiles.log
-```
-
-**All right-click filter changes:**
-```bash
-grep 'FILTER_CHANGED' profiles.log
-```
-
-**All hash verifications that mismatched (WARNING):**
-```bash
-grep 'HASH_VERIFIED.*match=false' profiles.log
 ```
 
 **Watch degradation post-mortem (which root dropped, what survived):**

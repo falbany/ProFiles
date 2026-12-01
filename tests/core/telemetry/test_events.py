@@ -10,9 +10,6 @@ from profiles.core.telemetry.events import (
     _bool,
     _quote,
     app_closed,
-    app_gui_failed,
-    app_launched,
-    app_restarting,
     app_started,
     bind_changed,
     command_exit,
@@ -35,23 +32,17 @@ from profiles.core.telemetry.events import (
     file_open_config,
     file_open_log,
     file_revealed,
-    filter_changed,
-    filter_rejected,
     hash_computed,
-    hash_verified,
-    lang_switched,
     processing_failed,
     scan_complete,
     scan_failed,
     scan_root_skipped,
     scan_skipped,
     server_started,
-    theme_switched,
     toast,
     watch_disabled,
     watch_enabled,
     watch_error,
-    wcag_contrast_faint,
     web_client,
     web_client_left,
     web_client_reconnected,
@@ -130,24 +121,6 @@ class TestAppEvents:
         with caplog.at_level(logging.INFO, logger=logger.name):
             app_closed(logger, uptime_s=42.7)
         assert "APP_CLOSED uptime_s=43" in caplog.text
-
-    def test_restarting(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_restarting")
-        with caplog.at_level(logging.INFO, logger=logger.name):
-            app_restarting(logger)
-        assert "APP_RESTARTING" in caplog.text
-
-    def test_launched(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_launched_app")
-        with caplog.at_level(logging.INFO, logger=logger.name):
-            app_launched(logger, command="/usr/bin/python")
-        assert 'APP_LAUNCHED command="/usr/bin/python"' in caplog.text
-
-    def test_gui_failed(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_gui_failed")
-        with caplog.at_level(logging.ERROR, logger=logger.name):
-            app_gui_failed(logger, error="no display")
-        assert 'APP_GUI_FAILED error="no display"' in caplog.text
 
 
 # ---------------------------------------------------------------------------
@@ -546,42 +519,6 @@ class TestWatchEvents:
 
 
 # ---------------------------------------------------------------------------
-# Theme / Language / WCAG
-# ---------------------------------------------------------------------------
-
-
-class TestThemeEvents:
-    def test_theme_switched(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_theme")
-        with caplog.at_level(logging.INFO, logger=logger.name):
-            theme_switched(logger, value="dark", warnings=2)
-        assert 'THEME_SWITCHED value="dark" warnings=2' in caplog.text
-
-    def test_lang_switched(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_lang")
-        with caplog.at_level(logging.INFO, logger=logger.name):
-            lang_switched(logger, value="fr")
-        assert 'LANG_SWITCHED value="fr"' in caplog.text
-
-    def test_wcag_contrast(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_wcag")
-        with caplog.at_level(logging.WARNING, logger=logger.name):
-            wcag_contrast_faint(
-                logger,
-                pair="border/surface",
-                ratio="4.22",
-                fg="#7A7680",
-                bg="#121212",
-            )
-        text = caplog.text
-        assert "WCAG_CONTRAST_FAINT" in text
-        assert 'pair="border/surface"' in text
-        assert "ratio=4.22" in text
-        assert "fg=#7A7680" in text
-        assert "bg=#121212" in text
-
-
-# ---------------------------------------------------------------------------
 # File operations
 # ---------------------------------------------------------------------------
 
@@ -849,13 +786,6 @@ class TestGrammarRegression:
         m = GRAMMAR_RE.match(line)
         assert m is not None, f"Grammar failed: {line}"
 
-    def test_wcag_parses(self) -> None:
-        line = '2026-08-29 01:08:12 - WARNING - HOST: WCAG_CONTRAST_FAINT pair="border/surface" ratio=4.22 fg=#7A7680 bg=#121212'
-        # The grammar regex requires "value" or bare token, but #/etc are bare.
-        # Just assert the event name and key prefix are present.
-        assert "WCAG_CONTRAST_FAINT" in line
-        assert "ratio=4.22" in line
-
     def test_app_closed_parses(self) -> None:
         line = "2026-08-29 13:01:51 - INFO  - HOST: APP_CLOSED uptime_s=36"
         m = GRAMMAR_RE.match(line)
@@ -920,46 +850,6 @@ class TestExternalOpened:
         )
 
 
-class TestFilterChanged:
-    def test_folder(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_filter_folder")
-        caplog.set_level(logging.INFO, logger="test_filter_folder")
-        filter_changed(logger, kind="folder", value="/abs/dir")
-        assert 'FILTER_CHANGED kind="folder" value=/abs/dir' in caplog.text
-
-    def test_extension(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_filter_extension")
-        caplog.set_level(logging.INFO, logger="test_filter_extension")
-        filter_changed(logger, kind="extension", value=".mttl")
-        assert 'FILTER_CHANGED kind="extension" value=.mttl' in caplog.text
-
-
-class TestFilterRejected:
-    def test_already_active(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_filter_rej_already")
-        caplog.set_level(logging.DEBUG, logger="test_filter_rej_already")
-        filter_rejected(
-            logger,
-            kind="folder",
-            reason="already_active",
-            value="/abs/dir",
-        )
-        assert 'FILTER_REJECTED kind="folder" reason="already_active" value=/abs/dir' in caplog.text
-
-    def test_no_extension(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_filter_rej_ext")
-        caplog.set_level(logging.DEBUG, logger="test_filter_rej_ext")
-        filter_rejected(
-            logger,
-            kind="extension",
-            reason="no_extension",
-            value=".gitignore",
-        )
-        assert (
-            'FILTER_REJECTED kind="extension" reason="no_extension" value=.gitignore' in caplog.text
-        )
-
-
 class TestHashComputed:
     def test_ok_with_duration(self, caplog: pytest.LogCaptureFixture) -> None:
         logger = logging.getLogger("test_hash_ok")
@@ -1003,35 +893,6 @@ class TestHashComputed:
         )
         assert (
             'HASH_COMPUTED algorithm="md5" path=/a.bin status="rejected" reason="not_found"'
-            in caplog.text
-        )
-
-
-class TestHashVerified:
-    def test_match_true(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_verify_match")
-        caplog.set_level(logging.INFO, logger="test_verify_match")
-        hash_verified(logger, algorithm="md5", path="/a.zip", match=True)
-        assert 'HASH_VERIFIED algorithm="md5" path=/a.zip match=true' in caplog.text
-
-    def test_match_false(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_verify_mismatch")
-        caplog.set_level(logging.WARNING, logger="test_verify_mismatch")
-        hash_verified(logger, algorithm="sha256", path="/a.zip", match=False)
-        assert 'HASH_VERIFIED algorithm="sha256" path=/a.zip match=false' in caplog.text
-
-    def test_rejected_empty_clipboard(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_verify_rejected")
-        caplog.set_level(logging.DEBUG, logger="test_verify_rejected")
-        hash_verified(
-            logger,
-            algorithm="md5",
-            path="/a.zip",
-            status="rejected",
-            reason="empty_clipboard",
-        )
-        assert (
-            'HASH_VERIFIED algorithm="md5" path=/a.zip status="rejected" reason="empty_clipboard"'
             in caplog.text
         )
 

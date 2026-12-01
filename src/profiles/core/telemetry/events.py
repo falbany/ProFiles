@@ -85,17 +85,6 @@ def app_closed(logger: logging.Logger, *, uptime_s: float) -> None:
     logger.info("APP_CLOSED uptime_s=%.0f", uptime_s)
 
 
-def log_rotated(logger: logging.Logger, *, old_size_bytes: int) -> None:
-    """Emit LOG_ROTATED — the rotating file handler rolled the log over.
-
-    Do not call this from inside a handler callback: Python 3.13's
-    logger reentrancy guard drops records logged through
-    ``Logger.handle`` while that thread is already handling one.  Use
-    :func:`profiles.core.telemetry.diagnostics.emit_event_through_handlers`.
-    """
-    logger.info(LOG_ROTATED_MSG, old_size_bytes)
-
-
 def uncaught_exception(logger: logging.Logger, *, type_name: str, error: str) -> None:
     """Emit UNCAUGHT_EXCEPTION — an exception escaped the excepthook."""
     logger.critical('UNCAUGHT_EXCEPTION type="%s" error="%s"', type_name, error)
@@ -163,21 +152,6 @@ def bind_changed(logger: logging.Logger, *, host: str, lan: bool) -> None:
 def bind_change_failed(logger: logging.Logger, *, host: str, error: str) -> None:
     """Emit BIND_CHANGE_FAILED — a rebind failed and the server reverted."""
     logger.warning('BIND_CHANGE_FAILED host="%s" error="%s"', host, error)
-
-
-def app_restarting(logger: logging.Logger) -> None:
-    """Emit APP_RESTARTING."""
-    logger.info("APP_RESTARTING")
-
-
-def app_launched(logger: logging.Logger, *, command: str) -> None:
-    """Emit APP_LAUNCHED."""
-    logger.info('APP_LAUNCHED command="%s"', command)
-
-
-def app_gui_failed(logger: logging.Logger, *, error: str) -> None:
-    """Emit APP_GUI_FAILED."""
-    logger.error('APP_GUI_FAILED error="%s"', error)
 
 
 # ---------------------------------------------------------------------------
@@ -390,26 +364,6 @@ def watch_error(logger: logging.Logger, *, root: str, error: str, remaining: int
 
 
 # ---------------------------------------------------------------------------
-# UI / Theme / Language
-# ---------------------------------------------------------------------------
-
-
-def theme_switched(logger: logging.Logger, *, value: str, warnings: int = 0) -> None:
-    """Emit THEME_SWITCHED."""
-    logger.info('THEME_SWITCHED value="%s" warnings=%d', value, warnings)
-
-
-def lang_switched(logger: logging.Logger, *, value: str) -> None:
-    """Emit LANG_SWITCHED."""
-    logger.info('LANG_SWITCHED value="%s"', value)
-
-
-def wcag_contrast_faint(logger: logging.Logger, *, pair: str, ratio: str, fg: str, bg: str) -> None:
-    """Emit WCAG_CONTRAST_FAINT."""
-    logger.warning('WCAG_CONTRAST_FAINT pair="%s" ratio=%s fg=%s bg=%s', pair, ratio, fg, bg)
-
-
-# ---------------------------------------------------------------------------
 # File operations
 # ---------------------------------------------------------------------------
 
@@ -582,21 +536,6 @@ def external_opened(
     logger.debug("EXTERNAL_OPENED %s", " ".join(parts))
 
 
-def filter_changed(logger: logging.Logger, *, kind: str, value: str) -> None:
-    """Emit FILTER_CHANGED. kind is "folder" or "extension"."""
-    logger.info('FILTER_CHANGED kind="%s" value=%s', kind, _quote(value))
-
-
-def filter_rejected(logger: logging.Logger, *, kind: str, reason: str, value: str) -> None:
-    """Emit FILTER_REJECTED. reason describes why the filter was not applied."""
-    logger.debug(
-        'FILTER_REJECTED kind="%s" reason="%s" value=%s',
-        kind,
-        reason,
-        _quote(value),
-    )
-
-
 def hash_computed(
     logger: logging.Logger,
     *,
@@ -625,46 +564,6 @@ def hash_computed(
     else:  # rejected
         logger.debug(
             'HASH_COMPUTED algorithm="%s" path=%s status="rejected" reason="%s"',
-            algorithm,
-            _quote(path),
-            reason,
-        )
-
-
-def hash_verified(
-    logger: logging.Logger,
-    *,
-    algorithm: str,
-    path: str,
-    match: bool | None = None,
-    status: str = "",
-    reason: str = "",
-    error: str = "",
-) -> None:
-    """Emit HASH_VERIFIED. match is True/False for verification outcomes;
-    pass status="rejected" or status="failed" with reason/error for pre-checks."""
-    if match is True:
-        logger.info(
-            'HASH_VERIFIED algorithm="%s" path=%s match=true',
-            algorithm,
-            _quote(path),
-        )
-    elif match is False:
-        logger.warning(
-            'HASH_VERIFIED algorithm="%s" path=%s match=false',
-            algorithm,
-            _quote(path),
-        )
-    elif status == "failed":
-        logger.debug(
-            'HASH_VERIFIED algorithm="%s" path=%s status="failed" error="%s"',
-            algorithm,
-            _quote(path),
-            error,
-        )
-    else:  # rejected
-        logger.debug(
-            'HASH_VERIFIED algorithm="%s" path=%s status="rejected" reason="%s"',
             algorithm,
             _quote(path),
             reason,
