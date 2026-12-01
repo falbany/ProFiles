@@ -538,7 +538,8 @@ The `Last output:` block is appended only when the failing step sets
   leaks into the ProFiles console**: child processes write to the capture
   buffer instead of the console (headless mode still prints notices).
 - The captured output of every blocking command is also written to the
-  profiles log as a `COMMAND_OUTPUT` event (line breaks escaped, one
+  profiles log as a `COMMAND_OUTPUT` event (line breaks escaped, capped at
+  2000 chars of escaped text with `truncated=true` when cut, one
   single-line entry per command), so it stays visible in the dedicated
   logger and the **web log viewer** regardless of the `output:` display
   mode. Successful commands log at INFO, failing ones at WARNING.
