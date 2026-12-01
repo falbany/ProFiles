@@ -447,6 +447,9 @@ class ProFileApp:
             # uptime (issue #268 §7: every GUI exit path).
             self._emit_app_closed()
             self._report_server_start_failure(fallback_port, exc)
+        else:
+            # The fallback window ran and closed — a normal GUI exit.
+            self._emit_app_closed()
 
     def _handoff_to_running_instance(self, port: int) -> bool:
         """Forward the resolved config to a ProFiles instance on *port*.
