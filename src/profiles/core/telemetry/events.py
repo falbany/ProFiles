@@ -242,7 +242,7 @@ def scan_complete(
     filter_text: str,
     files: int,
     depth: int,
-    duration_ms: float | None,
+    duration_ms: float,
     errors: int = 0,
     skipped: int = 0,
     roots: int = 1,
@@ -251,10 +251,10 @@ def scan_complete(
     """Emit SCAN_COMPLETE at INFO; SLOW_SCAN at WARNING when slow.
 
     One unconditional line per scan (issue #268 §1, merging the old
-    SCAN_METRICS DEBUG line): ``duration_ms`` and ``rate`` are appended
-    only when timing actually ran — i.e. when *duration_ms* is not
-    ``None`` (the ``scan_metrics``-gated fields). ``errors`` is always
-    emitted, even ``errors=0``.
+    SCAN_METRICS DEBUG line), always carrying the timing tail
+    ``duration_ms=``/``rate=`` — metrics are always on (issue #268 §1
+    amendment: the ``scan_metrics`` config key was removed). ``errors``
+    is always emitted, even ``errors=0``.
 
     ``depth`` is the effective scan depth (issue #253): 1 = selected
     directory only, N = N levels below it.
@@ -275,9 +275,9 @@ def scan_complete(
     very end of the line — after ``errors=`` — ONLY when ``> 0``, so
     healthy lines stay byte-stable.
 
-    A scan slower than ``SLOW_SCAN_THRESHOLD_MS`` (only possible when
-    timed) also emits ``SLOW_SCAN`` at WARNING with its tail ordered
-    ``files= duration_ms= errors=``.
+    A scan slower than ``SLOW_SCAN_THRESHOLD_MS`` also emits
+    ``SLOW_SCAN`` at WARNING with its tail ordered
+    ``files= duration_ms= rate= errors=``.
     """
     parts = [f"dir={_quote(directory)}"]
     if roots > 1:
@@ -288,15 +288,14 @@ def scan_complete(
     parts.append(f"ext={_quote(extension)}")
     parts.append(f"depth={depth}")
     parts.append(f"files={files}")
-    if duration_ms is not None:
-        rate = files / (duration_ms / 1000) if duration_ms > 0 else 0.0
-        parts.append(f"duration_ms={duration_ms:.3f}")
-        parts.append(f"rate={rate:.2f}")
+    rate = files / (duration_ms / 1000) if duration_ms > 0 else 0.0
+    parts.append(f"duration_ms={duration_ms:.3f}")
+    parts.append(f"rate={rate:.2f}")
     parts.append(f"errors={errors}")
     if skipped > 0:
         parts.append(f"skipped={skipped}")
     logger.info("SCAN_COMPLETE %s", " ".join(parts))
-    if duration_ms is not None and duration_ms > SLOW_SCAN_THRESHOLD_MS:
+    if duration_ms > SLOW_SCAN_THRESHOLD_MS:
         attribution = f" roots={roots}" if roots > 1 else ""
         logger.warning(
             "SLOW_SCAN dir=%s%s files=%d duration_ms=%.3f rate=%.2f errors=%d",

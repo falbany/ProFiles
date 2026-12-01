@@ -18,22 +18,19 @@ ProFiles includes built-in performance monitoring for file scanning operations. 
 
 ---
 
-## 🔧 Enabling Performance Metrics
+## 🔧 Performance Metrics — Always On
 
-### Via Configuration File
+No configuration is needed: every `SCAN_COMPLETE` log line carries the
+`duration_ms` and `rate` timing metrics (issue #268 amendment — the
+`scan_metrics` key was removed; a config file that still carries it is
+accepted but the value is ignored). `SLOW_SCAN` fires at WARNING when a
+timed scan exceeds 5 s.
 
-Add the `scan_metrics` setting to your `defaults` section:
-
-```yaml
-defaults:
-  scan_metrics: true
-```
-
-**Available values**:
-- `true` (or `yes`, `1`, `on`) - Append `duration_ms` and `rate` metrics to each `SCAN_COMPLETE` log line (and emit `SLOW_SCAN` at WARNING if a scan exceeds 5 s)
-- `false` (or `no`, `0`, `off`) - Emit `SCAN_COMPLETE` without timing metrics (default)
-
-> **Note**: `SCAN_COMPLETE` (including `duration_ms` and `rate` when `scan_metrics: true`) is logged at **INFO** level — visible at the default verbosity (`verbose: INFO`). See [Log File Format](./operations/log-format.md) for the full event grammar.
+> **Note**: `SCAN_COMPLETE` (always including `duration_ms` and `rate`)
+> is logged at **INFO** level — visible at the default verbosity
+> (`verbose: INFO`). See [Log File Format](./operations/log-format.md)
+> for the full event grammar. Verbosity no longer affects metrics:
+> `verbose` only controls what else you see.
 
 ### Via Code (Programmatic API)
 
@@ -43,11 +40,9 @@ When using ProFiles programmatically:
 from profiles.core.config.models import AppConfig
 from profiles.core.processing.scanner import scan_and_process
 
-# Create config with metrics enabled
+# Metrics are always collected — no flag needed
 config = AppConfig(
     search_dir="/path/to/scan",
-    scan_metrics=True,  # Enable metrics
-    verbose="DEBUG",
 )
 
 # Scan with automatic metrics logging
@@ -79,8 +74,8 @@ When enabled, ProFiles appends `duration_ms` and `rate` to the `SCAN_COMPLETE` e
 | `ext` | string | Extension filter (`*` for all) |
 | `depth` | integer | Effective scan depth: 1 = selected directory only, N = N levels below it |
 | `files` | integer | Number of files found matching criteria |
-| `duration_ms` | float | Total scan duration in milliseconds (emitted when `scan_metrics: true`) |
-| `rate` | float | Throughput in files processed per second (emitted when `scan_metrics: true`) |
+| `duration_ms` | float | Total scan duration in milliseconds (always emitted) |
+| `rate` | float | Throughput in files processed per second (always emitted) |
 | `errors` | integer | Number of errors encountered during scan |
 | `skipped` | integer | Number of skipped entries (emitted only when `> 0`) |
 
@@ -94,7 +89,6 @@ Track scan performance over time to establish baselines:
 
 ```yaml
 defaults:
-  scan_metrics: true
 ```
 
 **Example log output**:
@@ -114,12 +108,10 @@ Test different exclusion patterns to improve scan speed:
 # Before optimization
 defaults:
   search_exclude_dirs: [.git]
-  scan_metrics: true
 
 # After optimization - add more exclusions
 defaults:
   search_exclude_dirs: [.git, __pycache__, bin, obj, tmp, Debug]
-  scan_metrics: true
 ```
 
 **Compare metrics**:
@@ -134,12 +126,10 @@ Evaluate the performance impact of recursive scanning:
 # Shallow scan (Depth 1 — selected directory only)
 defaults:
   max_search_depth: 1
-  scan_metrics: true
 
 # Recursive scan at the configured depth
 defaults:
   max_search_depth: 10
-  scan_metrics: true
 ```
 
 ### 4. **Large Directory Monitoring**
@@ -158,17 +148,15 @@ Monitor scans of very large directory trees (10,000+ files):
 
 ### Metrics Not Appearing
 
-**Problem**: `scan_metrics: true` but no `duration_ms=`/`rate=` in logs.
+**Problem**: no `duration_ms=`/`rate=` in logs.
 
 **Solutions**:
 1. Verify `verbose` is `INFO` (the default) or `DEBUG` — `WARNING` or higher suppresses `SCAN_COMPLETE`
 2. Check log file path and permissions
-3. Verify `scan_metrics: true` is in the active configuration
 
 ```yaml
 defaults:
   verbose: INFO
-  scan_metrics: true
 ```
 
 ### Slow Scan Performance
@@ -192,7 +180,6 @@ defaults:
   max_search_depth: 1
 
   # Enable metrics to verify improvement
-  scan_metrics: true
 ```
 
 ### High Error Count

@@ -153,6 +153,9 @@ class Defaults(BaseModel):
     search_exclude_dirs: list[str] = Field(default_factory=lambda: [".git"])
     search_exclude_files: list[str] = Field(default_factory=list)
     verbose: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
+    # DEPRECATED (issue #268 amendment): accepted but ignored — metrics
+    # are always on. Kept so existing configs carrying the key keep
+    # loading (extra="forbid" would otherwise reject the whole file).
     scan_metrics: bool = False
     max_search_depth: int = Field(default=10, ge=0)
 

@@ -139,21 +139,16 @@ class ScanTimer:
             root_count=self.root_count,
         )
 
-    def finish(self, file_count: int, *, metrics: bool = True) -> ScanMetrics | None:
+    def finish(self, file_count: int) -> ScanMetrics | None:
         """Record the final file count, stop the timer, and emit SCAN_COMPLETE.
 
         Convenience wrapper for the common end-of-scan sequence:
-        record count, close timer, emit the structured log line.
+        record count, close timer, emit the structured log line (always
+        carrying the ``duration_ms``/``rate`` tail — issue #268 §1
+        amendment: metrics are always on).
 
         Args:
             file_count: Number of files found by the scan.
-            metrics: When True (default) the computed ``duration_ms``/``rate``
-                tail is appended to the SCAN_COMPLETE line; when False the
-                line is still emitted but without the timing tail (issue
-                #268 §1: the scan line is unconditional, the timing
-                fields are what ``scan_metrics`` gates). The
-                :class:`ScanMetrics` object is computed and returned
-                either way.
 
         Returns:
             The computed ScanMetrics, or ``None`` if the timer was
@@ -170,7 +165,7 @@ class ScanTimer:
                 filter_text=self.filter_text,
                 files=result.file_count,
                 depth=result.depth,
-                duration_ms=result.duration_ms if metrics else None,
+                duration_ms=result.duration_ms,
                 errors=result.error_count,
                 skipped=self.skipped,
                 roots=result.root_count,

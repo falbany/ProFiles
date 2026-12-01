@@ -282,12 +282,9 @@ class ProFileApp:
         temp_logger = self._setup_logging()
         self._config = self._load_configuration(temp_logger)
 
-        # Step 2: Determine logging level
-        # If scan_metrics is enabled, force DEBUG level to capture metrics
-        if self._config.scan_metrics:
-            log_level = logging.DEBUG
-        else:
-            log_level = self._parse_log_level(self._config.verbose)
+        # Step 2: Determine logging level from verbosity alone
+        # (metrics are always on — #268; verbosity no longer affects them).
+        log_level = self._parse_log_level(self._config.verbose)
 
         # Step 3: Reconfigure logging with the determined level
         self._logger = self._setup_logging(log_level)
@@ -535,7 +532,7 @@ class ProFileApp:
                 filter_text="",
                 files=0,
                 depth=DEFAULT_MAX_SEARCH_DEPTH,
-                duration_ms=None,
+                duration_ms=0.0,
             )
 
         # If file_path is not provided, scan all configured directories
@@ -554,7 +551,7 @@ class ProFileApp:
                         recursive=eff_depth > 1,
                         exclude_dirs=_config.search_exclude_dirs,
                         exclude_files=cfg.search_exclude_files,
-                        config=_config,  # Pass config for scan_metrics
+                        config=_config,
                     )
                     for scanned in scanned_files:
                         result = actions.launch_selected_file(

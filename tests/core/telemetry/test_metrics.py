@@ -4,6 +4,7 @@ These tests verify that the metrics feature works correctly without
 relying on log capture which can cause issues in some environments.
 """
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -87,27 +88,6 @@ class TestScanTimer:
         assert "duration_ms=" in scan_records[0].message
         # SCAN_METRICS is gone — no companion DEBUG line, ever.
         assert not any("SCAN_METRICS" in r.message for r in caplog.records)
-
-    def test_timer_finish_metrics_false_omits_timing_tail(
-        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
-    ) -> None:
-        """finish(metrics=False) still emits the scan line, without duration_ms/rate."""
-        import logging
-
-        with caplog.at_level(logging.DEBUG, logger="profiles"):
-            with ScanTimer(str(tmp_path), depth=1) as timer:
-                pass
-
-            metrics = timer.finish(7, metrics=False)
-
-        # The metrics object is still computed for the caller...
-        assert metrics is not None
-        assert metrics.duration_ms >= 0
-        # ...but the emitted line carries no timing tail.
-        scan_records = [r for r in caplog.records if "SCAN_COMPLETE" in r.message]
-        assert len(scan_records) == 1
-        assert "duration_ms=" not in scan_records[0].message
-        assert "rate=" not in scan_records[0].message
 
     def test_metrics_to_dict(self) -> None:
         """Test metrics serialization to dictionary."""
@@ -379,7 +359,7 @@ class TestScanExtensionFilterIntegration:
             (tmp_path / f"beta_{i}.txt").write_text(f"content {i}")
         (tmp_path / "alpha_skip.log").write_text("skipped")
 
-        config = AppConfig(scan_metrics=True)
+        config = AppConfig()
         with caplog.at_level(logging.DEBUG, logger="profiles"):
             results = scan_and_process(
                 str(tmp_path),
@@ -411,7 +391,7 @@ class TestMultiRootScanAttribution:
         (root_a / "a.txt").write_text("x")
         (root_b / "b.txt").write_text("x")
 
-        config = AppConfig(scan_metrics=True)
+        config = AppConfig()
         with caplog.at_level(logging.DEBUG, logger="profiles"):
             results = scan_and_process([str(root_a), str(root_b)], extension=".txt", config=config)
 
@@ -429,7 +409,7 @@ class TestMultiRootScanAttribution:
 
         (tmp_path / "a.txt").write_text("x")
 
-        config = AppConfig(scan_metrics=True)
+        config = AppConfig()
         with caplog.at_level(logging.DEBUG, logger="profiles"):
             results = scan_and_process(str(tmp_path), extension=".txt", config=config)
 
@@ -446,7 +426,7 @@ class TestScanMetricsIntegration:
         for i in range(5):
             (tmp_path / f"test_{i}.txt").write_text(f"content {i}")
 
-        config = AppConfig(scan_metrics=True)
+        config = AppConfig()
         results = scan_and_process(str(tmp_path), extension=".txt", config=config)
 
         assert len(results) == 5
@@ -456,7 +436,7 @@ class TestScanMetricsIntegration:
         for i in range(3):
             (tmp_path / f"test_{i}.txt").write_text(f"content {i}")
 
-        config = AppConfig(scan_metrics=False)
+        config = AppConfig()
         results = scan_and_process(str(tmp_path), extension=".txt", config=config)
 
         assert len(results) == 3
@@ -477,7 +457,7 @@ class TestScanMetricsIntegration:
         (tmp_path / "root.txt").write_text("root")
         (subdir / "nested.txt").write_text("nested")
 
-        config = AppConfig(scan_metrics=True)
+        config = AppConfig()
         results = scan_and_process(
             str(tmp_path),
             extension=".txt",
@@ -487,85 +467,46 @@ class TestScanMetricsIntegration:
 
         assert len(results) == 2
 
-    def test_explicit_log_metrics_override(self, tmp_path: Path) -> None:
-        """Test that explicit log_metrics=True overrides config."""
+    def test_timing_tail_unconditional(self, tmp_path: Path, caplog) -> None:
+        """SCAN_COMPLETE always carries the timing tail (#268: metrics always on)."""
         for i in range(2):
             (tmp_path / f"test_{i}.txt").write_text(f"content {i}")
 
-        # Config says False, but explicit param says True
-        config = AppConfig(scan_metrics=False)
-        results = scan_and_process(
-            str(tmp_path),
-            extension=".txt",
-            config=config,
-            log_metrics=True,
-        )
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            results = scan_and_process(str(tmp_path), extension=".txt")
 
         assert len(results) == 2
+        complete = [r for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(complete) == 1
+        assert "duration_ms=" in complete[0].message
+        assert "rate=" in complete[0].message
 
 
-class TestConfigScanMetrics:
-    """Tests for scan_metrics configuration."""
+class TestDeprecatedScanMetricsKey:
+    """The removed ``scan_metrics`` key is still accepted (ignored) in configs.
 
-    def test_config_default_value(self) -> None:
-        """Test that scan_metrics defaults to False."""
-        config = AppConfig()
-        assert config.scan_metrics is False
+    ``Defaults`` keeps the field so existing ``.profiles`` files carrying
+    ``scan_metrics:`` keep loading (``extra="forbid"`` would otherwise
+    reject the whole file); the value is no longer applied to anything
+    (issue #268 amendment: metrics are always on).
+    """
 
-    def test_config_explicit_true(self) -> None:
-        """Test explicit scan_metrics=True."""
-        config = AppConfig(scan_metrics=True)
-        assert config.scan_metrics is True
+    def test_deprecated_key_still_loads(self, tmp_path: Path, caplog) -> None:
+        """A config carrying scan_metrics: true parses without CONFIG_INVALID."""
+        import logging
 
-    def test_config_explicit_false(self) -> None:
-        """Test explicit scan_metrics=False."""
-        config = AppConfig(scan_metrics=False)
-        assert config.scan_metrics is False
-
-    def test_config_parsing_vrai(self, tmp_path: Path) -> None:
-        """Test ConfigReader parses 'True' as True."""
         from profiles.core.config.reader import ConfigReader
 
         profiles_file = tmp_path / ".profiles"
-        profiles_file.write_text("defaults:\n  scan_metrics: true\n")
+        profiles_file.write_text("defaults:\n  scan_metrics: true\n  extensions: [.mttl]\n")
 
-        reader = ConfigReader(profiles_file)
-        config = reader.load()
+        with caplog.at_level(logging.ERROR, logger="profiles"):
+            reader = ConfigReader(profiles_file)
+            config = reader.load()
 
-        assert config.scan_metrics is True
-
-    def test_config_parsing_faux(self, tmp_path: Path) -> None:
-        """Test ConfigReader parses 'False' as False."""
-        from profiles.core.config.reader import ConfigReader
-
-        profiles_file = tmp_path / ".profiles"
-        profiles_file.write_text("defaults:\n  scan_metrics: false\n")
-
-        reader = ConfigReader(profiles_file)
-        config = reader.load()
-
-        assert config.scan_metrics is False
-
-    def test_config_parsing_true(self, tmp_path: Path) -> None:
-        """Test ConfigReader parses 'True' as True."""
-        from profiles.core.config.reader import ConfigReader
-
-        profiles_file = tmp_path / ".profiles"
-        profiles_file.write_text("defaults:\n  scan_metrics: true\n")
-
-        reader = ConfigReader(profiles_file)
-        config = reader.load()
-
-        assert config.scan_metrics is True
-
-    def test_config_parsing_false(self, tmp_path: Path) -> None:
-        """Test ConfigReader parses 'false' as False."""
-        from profiles.core.config.reader import ConfigReader
-
-        profiles_file = tmp_path / ".profiles"
-        profiles_file.write_text("defaults:\n  scan_metrics: false\n")
-
-        reader = ConfigReader(profiles_file)
-        config = reader.load()
-
-        assert config.scan_metrics is False
+        # The key is gone from the internal representation...
+        assert not hasattr(config, "scan_metrics")
+        # ...the file was NOT rejected (extra="forbid" must not trip on the
+        # deprecated key: a CONFIG_INVALID fallback would reset extensions).
+        assert "CONFIG_INVALID" not in caplog.text
+        assert config.extensions == (".mttl",)

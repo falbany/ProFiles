@@ -118,7 +118,6 @@ version: 1
 # max_search_depth:     int, default 10 — recursive scan depth (1 = selected folder
 #                       only; 2 = two levels below it).
 # verbose:              logging verbosity — "DEBUG" | "INFO" | "WARNING" | "ERROR" | "CRITICAL".
-# scan_metrics:         bool, default false — log performance metrics after each scan.
 # ============================================================================
 defaults:
   title: ""
@@ -139,7 +138,6 @@ defaults:
   search_exclude_files: []    # e.g. ["*backup*", "~$*", "*.tmp"] — quote: a
                               # leading * in an unquoted YAML item is an alias
   verbose: INFO            # DEBUG | INFO | WARNING | ERROR | CRITICAL
-  scan_metrics: false
 
 # ============================================================================
 # COLUMNS — dynamic columns extracted from filenames, paths and file

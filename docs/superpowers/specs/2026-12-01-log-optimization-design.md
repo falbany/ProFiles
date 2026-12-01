@@ -83,27 +83,34 @@ every catalogue row live, every scan attributable.
 Merged shape (field order mirrors the UI: Directory → Filter → Ext →
 Depth, then results, then metrics tail). **The line is unconditional —
 every scan emits exactly one `SCAN_COMPLETE`; `duration_ms`/`rate` are
-appended only when `scan_metrics` is enabled** (user ruling, refining
-the earlier "no gating change"):
+appended only when `scan_metrics` is enabled** (user ruling, since
+AMENDED — see below):
 
 ```
-… INFO … SCAN_COMPLETE dir="base" filter="" ext="*" depth=3 files=284 errors=0                                        (scan_metrics: false)
-… INFO … SCAN_COMPLETE dir="base" filter="" ext="*" depth=3 files=284 duration_ms=25.657 rate=11082.31 errors=0       (scan_metrics: true)
-… INFO … SCAN_COMPLETE dir="a" roots=2 filter="" ext="*" depth=3 files=284 duration_ms=25.657 rate=11082.31 errors=0
+… INFO … SCAN_COMPLETE dir="base" filter="" ext="*" depth=3 files=284 duration_ms=25.657 rate=11069.10 errors=0
+… INFO … SCAN_COMPLETE dir="a" roots=2 filter="" ext="*" depth=3 files=284 duration_ms=25.657 rate=11069.10 errors=0
 ```
+
+> **AMENDMENT (post-implementation, user-ruled): metrics are always on —
+> the `scan_metrics` config key was removed.** One canonical shape beats
+> two: `duration_ms` is a plain `float` (no `| None` two-shape design),
+> the timer/line gating disappears, and the DEBUG-force side effect
+> (`scan_metrics: true` used to force `verbose=DEBUG`) is gone —
+> verbosity and metrics are orthogonal. The YAML schema keeps accepting
+> the key as a deprecated no-op so existing configs carrying it keep
+> loading (`extra="forbid"` would otherwise reject the whole file into
+> fallback).
 
 - `SCAN_METRICS` is deleted (catalogue, helper branch, tests, docs).
   `scan_complete()` becomes one unconditional `logger.info`; the
-  `ScanTimer` is always created (its cost is two `perf_counter` reads)
-  so errors/duration are always collected — the metrics FIELDS are what
-  `scan_metrics` gates.
-- `rate` **kept** (pure-preservation merge), gated behind
-  `scan_metrics` together with `duration_ms`.
+  `ScanTimer` is always created (its cost is two `perf_counter` reads);
+  after the amendment the timing tail is unconditional too.
+- `rate` **kept** (pure-preservation merge), unconditional after the
+  amendment.
 - `roots=N` stays immediately after `dir=` when `roots > 1` (#257
   invariant); single-root lines keep the exact shape above.
 - `SLOW_SCAN` stays as-is in role and level (WARNING, > 5 s,
-  `SLOW_SCAN_THRESHOLD_MS` unchanged; only possible when timing ran —
-  i.e. metrics enabled) but its tail is re-ordered to
+  `SLOW_SCAN_THRESHOLD_MS` unchanged) but its tail is re-ordered to
   `dir= [roots=] files= duration_ms= rate= errors=` (rate added in the
   same pass — it is already computed for `SCAN_COMPLETE` and the
   branch only fires when timing ran).

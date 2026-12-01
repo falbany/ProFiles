@@ -490,11 +490,6 @@ def _process_file_dynamic(
     return ScannedFileDynamic(file_path, column_values, display_path, attrs)
 
 
-def _metrics_enabled(log_metrics: bool, config: AppConfig | None) -> bool:
-    """Return whether scan metrics should be collected and logged."""
-    return log_metrics or (config is not None and config.scan_metrics)
-
-
 # pylint: disable=too-many-arguments,too-many-locals
 # Facade multiplier: mirrors the kwargs of the public scan_* functions
 # (facade kwargs also count as pylint locals).
@@ -506,7 +501,6 @@ def _run_scan_pipeline(
     recursive: bool,
     exclude_dirs: Sequence[str] | None,
     exclude_files: Sequence[str] | None,
-    enable_metrics: bool,
     worker: Callable[[Path, str, str, FileAttrs | None], T],
     config: AppConfig | None = None,
     recursive_override: bool | None = None,
@@ -535,9 +529,6 @@ def _run_scan_pipeline(
         recursive: Whether to descend into subdirectories.
         exclude_dirs: Directory names to skip during recursion.
         exclude_files: File name glob patterns to skip during scanning.
-        enable_metrics: If True, the SCAN_COMPLETE line carries the \
-``duration_ms``/``rate`` timing tail (the line itself is always \
-emitted, #268 §1).
         worker: Per-file processor \
 ``(file_path, display_path, full_suffix, attrs) -> T``.
         recursive_override: Explicit recursive-search override; \
@@ -558,9 +549,8 @@ candidates during collection. Must not raise.
     # first folder. Empty entries walk nothing and are dropped. The
     # timer is ALWAYS created when at least one root remains (its cost
     # is two perf_counter reads) so errors/duration are collected and
-    # the SCAN_COMPLETE line is emitted for every scan (#268 §1);
-    # ``enable_metrics`` only gates the duration/rate FIELDS (via
-    # ``finish(metrics=...)`` below).
+    # the SCAN_COMPLETE line is emitted for every scan, timing tail
+    # included (#268 §1 amendment: metrics are always on).
     roots = [directories] if isinstance(directories, str) else [d for d in directories if d]
     timer = None
     if roots:
@@ -617,11 +607,10 @@ candidates during collection. Must not raise.
             return results
         finally:
             # Record metrics and close timer; emit the unconditional
-            # SCAN_COMPLETE line, with the timing tail only when
-            # metrics are enabled (#268 §1).
+            # SCAN_COMPLETE line with its timing tail (always on, #268).
             if timer:
                 timer.error_count += error_count
-                timer.finish(len(results), metrics=enable_metrics)
+                timer.finish(len(results))
 
 
 def _process_files(
@@ -682,7 +671,6 @@ def scan_and_process(
     recursive: bool = False,
     exclude_dirs: Sequence[str] | None = None,
     exclude_files: Sequence[str] | None = None,
-    log_metrics: bool = False,
     config: AppConfig | None = None,
     recursive_override: bool | None = None,
     max_depth_override: int | None = None,
@@ -701,9 +689,7 @@ def scan_and_process(
         recursive: Whether to descend into subdirectories.
         exclude_dirs: Directory names to skip during recursion.
         exclude_files: File name glob patterns to skip during scanning.
-        log_metrics: If True, the SCAN_COMPLETE line carries the
-            duration/rate timing tail (scan_metrics override).
-        config: Optional AppConfig to check scan_metrics setting.
+        config: Optional AppConfig for scan boundaries/exclusions.
         recursive_override: Explicit recursive-search override; \
 ``None`` = defer to config-entry/param precedence.
         max_depth_override: Explicit depth override; \
@@ -722,7 +708,6 @@ def scan_and_process(
         recursive=recursive,
         exclude_dirs=exclude_dirs,
         exclude_files=exclude_files,
-        enable_metrics=_metrics_enabled(log_metrics, config),
         worker=_process_file,
         config=config,
         recursive_override=recursive_override,
@@ -743,7 +728,6 @@ def scan_and_process_dynamic(
     exclude_files: Sequence[str] | None = None,
     column_names: tuple[str, ...] = ("File",),
     columns: dict[str, ColumnConfiguration] | None = None,
-    log_metrics: bool = False,
     config: AppConfig | None = None,
     recursive_override: bool | None = None,
     max_depth_override: int | None = None,
@@ -764,9 +748,7 @@ def scan_and_process_dynamic(
         exclude_files: File name glob patterns to skip during scanning.
         column_names: Ordered list of column names to extract.
         columns: Dictionary of ColumnConfiguration objects from config.
-        log_metrics: If True, the SCAN_COMPLETE line carries the
-            duration/rate timing tail (scan_metrics override).
-        config: Optional AppConfig to check scan_metrics setting.
+        config: Optional AppConfig for scan boundaries/exclusions.
         recursive_override: Explicit recursive-search override; \
 ``None`` = defer to config-entry/param precedence.
         max_depth_override: Explicit depth override; \
@@ -796,7 +778,6 @@ candidates during collection. Must not raise.
         recursive=recursive,
         exclude_dirs=exclude_dirs,
         exclude_files=exclude_files,
-        enable_metrics=_metrics_enabled(log_metrics, config),
         worker=dynamic_worker,
         config=config,
         recursive_override=recursive_override,

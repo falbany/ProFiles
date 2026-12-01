@@ -553,18 +553,17 @@ class TestScanPipelineSharedOrchestration:
             return real(file_path, display_path, full_suffix, attrs)
 
         monkeypatch.setattr(scanner, "_process_file", failing)
-        config = AppConfig(scan_metrics=True)
 
         with caplog.at_level(logging.DEBUG, logger="profiles"):
-            scan_and_process(str(tmp_path), extension=".mttl", config=config)
+            scan_and_process(str(tmp_path), extension=".mttl", config=AppConfig())
 
         complete_records = [r for r in caplog.records if "SCAN_COMPLETE" in r.message]
         assert len(complete_records) == 1
         assert "duration_ms=" in complete_records[0].message
         assert "errors=1" in complete_records[0].message
 
-    def test_no_metrics_when_disabled(self, tmp_path: Path, caplog) -> None:
-        """With metrics disabled, exactly one scan line WITHOUT the timing tail."""
+    def test_metrics_always_on(self, tmp_path: Path, caplog) -> None:
+        """Metrics are unconditional (#268): every scan line carries the timing tail."""
         self._write_files(tmp_path, 2)
 
         with caplog.at_level(logging.DEBUG, logger="profiles"):
@@ -572,11 +571,11 @@ class TestScanPipelineSharedOrchestration:
 
         complete_records = [r for r in caplog.records if "SCAN_COMPLETE" in r.message]
         assert len(complete_records) == 1
-        assert "duration_ms=" not in complete_records[0].message
-        assert "rate=" not in complete_records[0].message
+        assert "duration_ms=" in complete_records[0].message
+        assert "rate=" in complete_records[0].message
 
-    def test_dynamic_log_metrics_flag(self, tmp_path: Path, caplog) -> None:
-        """log_metrics=True on the dynamic scan appends the timing tail."""
+    def test_dynamic_emits_timing_tail(self, tmp_path: Path, caplog) -> None:
+        """The dynamic scan's SCAN_COMPLETE carries the timing tail (always on)."""
         self._write_files(tmp_path, 2)
 
         with caplog.at_level(logging.DEBUG, logger="profiles"):
@@ -584,7 +583,6 @@ class TestScanPipelineSharedOrchestration:
                 str(tmp_path),
                 extension=".mttl",
                 column_names=("File",),
-                log_metrics=True,
             )
 
         complete_records = [r for r in caplog.records if "SCAN_COMPLETE" in r.message]
