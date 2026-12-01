@@ -672,6 +672,7 @@ def test_file_processor():
 - [ ] **Pylint** score > 8.0 : `pylint src/profiles`
 - [ ] **Tests** passent : `pytest`
 - [ ] **Couverture** > 85% : `pytest --cov=src/profiles`
+- [ ] **Aucun log multi-ligne brut** hors de la couche events (`profiles.core.telemetry.events`)
 - [ ] **Aucun TODO** laissé (ou documenté dans le tracker d'issues)
 - [ ] **Type hints** ajoutés pour les fonctions publiques
 - [ ] **Docstrings** présents pour les APIs publiques

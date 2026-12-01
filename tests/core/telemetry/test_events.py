@@ -1035,6 +1035,27 @@ class TestWebClientEvents:
         assert 'WEB_CLIENT event="connected" ip="192.168.1.50" path=/api/system' in caplog.text
         assert "ua=" not in caplog.text
 
+    def test_connected_user_agent_capped_at_80(self, caplog: pytest.LogCaptureFixture) -> None:
+        """A 120-char UA keeps exactly its first 80 chars, no marker (#268 §8)."""
+        logger = logging.getLogger("test_web_client_ua_cap")
+        ua_120 = "Mozilla/5.0 " + "z" * 108
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            web_client(logger, ip="192.168.1.50", path="/api/system", user_agent=ua_120)
+        record = next(r for r in caplog.records if "WEB_CLIENT" in r.getMessage())
+        message = record.getMessage()
+        assert f'ua="{ua_120[:80]}"' in message
+        assert f'ua="{ua_120}"' not in message
+        assert "truncated" not in message
+
+    def test_connected_user_agent_at_80_unchanged(self, caplog: pytest.LogCaptureFixture) -> None:
+        """An 80-char UA is emitted whole — at the cap is not truncation."""
+        logger = logging.getLogger("test_web_client_ua_80")
+        ua_80 = "y" * 80
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            web_client(logger, ip="192.168.1.50", path="/api/system", user_agent=ua_80)
+        record = next(r for r in caplog.records if "WEB_CLIENT" in r.getMessage())
+        assert f'ua="{ua_80}"' in record.getMessage()
+
     def test_reconnected(self, caplog: pytest.LogCaptureFixture) -> None:
         logger = logging.getLogger("test_web_client_reconnected")
         with caplog.at_level(logging.INFO, logger=logger.name):
