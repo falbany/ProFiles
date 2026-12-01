@@ -34,9 +34,8 @@ Every line follows this shape:
 | `CONFIG_INVALID` | YAML/validation error | `error` |
 | `CONFIG_RELOAD_FAILED` | Reload raised | `error` |
 | `CONFIG_CREATE_FAILED` | Starter write failed | `error` |
-| `SCAN_COMPLETE` | Directory scan finished (INFO) | `dir`, `roots` (multi-root scans only), `ext`, `filter`, `files`, `depth` (`1` = selected directory only, N = N levels below it) |
-| `SCAN_METRICS` | Same scan, DEBUG only | `dir`, `roots` (multi-root scans only), `duration_ms`, `rate`, `errors` |
-| `SLOW_SCAN` | Scan slower than 5 s (WARNING) | `dir`, `roots` (multi-root scans only), `duration_ms`, `files`, `errors` |
+| `SCAN_COMPLETE` | Directory scan finished — exactly one line per scan (INFO, unconditional); `duration_ms`/`rate` appended only when `scan_metrics` is enabled | `dir`, `roots` (multi-root scans only), `filter`, `ext`, `depth` (`1` = selected directory only, N = N levels below it), `files`, `duration_ms` + `rate` (scan_metrics only), `errors` (always, even `0`) |
+| `SLOW_SCAN` | Timed scan slower than 5 s (WARNING) | `dir`, `roots` (multi-root scans only), `files`, `duration_ms`, `errors` |
 | `SCAN_FAILED` | Scan exception | `dir`, `error` |
 | `SCAN_ROOT_SKIPPED` | A configured root missing on disk was excluded from the scan/watch set (DEBUG) | `root`, `reason` |
 | `WATCH_ENABLED` | Watcher set (re)built — user enable or scan re-target | `roots` |
@@ -75,14 +74,17 @@ Every line follows this shape:
 
 ```
 2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: APP_STARTED version="0.11.0-rc.2" headless=false
-2026-08-29 13:01:15 - DEBUG - MACBOOKFA.LOCAL: SCAN_COMPLETE dir="base" ext="*" filter="" files=284 depth=10
-2026-08-29 13:01:15 - DEBUG - MACBOOKFA.LOCAL: SCAN_METRICS dir="base" duration_ms=25.657 rate=11082.31 errors=0
+2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: SCAN_COMPLETE dir="base" filter="" ext=* depth=10 files=284 duration_ms=25.657 rate=11069.10 errors=0
 2026-08-29 13:01:22 - INFO  - MACBOOKFA.LOCAL: THEME_SWITCHED value=dark warnings=2
 2026-08-29 13:01:22 - WARNING - MACBOOKFA.LOCAL: WCAG_CONTRAST_FAINT pair="border/surface" ratio=4.22 fg=#7A7680 bg=#121212
 2026-08-29 13:01:30 - INFO  - MACBOOKFA.LOCAL: FILE_LAUNCHED path="/Users/falbany/.../README.md" version="0.11.0-rc.2" user="falbany" args="-"
 2026-08-29 13:01:40 - INFO  - MACBOOKFA.LOCAL: COMMAND_OUTPUT code=0 command="run_tests.cmd" output="42 passed\n0 failed"
 2026-08-29 13:01:51 - INFO  - MACBOOKFA.LOCAL: APP_CLOSED uptime_s=36
 ```
+
+> With `scan_metrics: false` the `SCAN_COMPLETE` line is still emitted,
+> without the `duration_ms=`/`rate=` tail:
+> `SCAN_COMPLETE dir="base" filter="" ext=* depth=10 files=284 errors=0`.
 
 > The app emits SemVer versions (e.g. `0.11.0-rc.2`) since v0.9.0; older logs may
 > show CalVer strings such as `2026.8.0`.
@@ -104,9 +106,9 @@ grep 'THEME_SWITCHED.*warnings=[1-9]' profiles.log
 grep 'SCAN_COMPLETE' profiles.log | awk -F'files=' '{print $2 " " $0}' | sort -nr | head
 ```
 
-**Slowest scans (DEBUG only):**
+**Slowest scans (metrics-enabled sessions only):**
 ```bash
-grep 'SCAN_METRICS' profiles.log | awk -F'duration_ms=' '{print $2}' | sort -nr | head
+grep 'SCAN_COMPLETE' profiles.log | awk -F'duration_ms=' '{print $2}' | sort -nr | head
 ```
 
 **Audit trail (who launched what):**

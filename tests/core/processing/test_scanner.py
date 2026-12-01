@@ -556,21 +556,25 @@ class TestScanPipelineSharedOrchestration:
         with caplog.at_level(logging.DEBUG, logger="profiles"):
             scan_and_process(str(tmp_path), extension=".mttl", config=config)
 
-        metrics_records = [r for r in caplog.records if "SCAN_METRICS" in r.message]
-        assert len(metrics_records) == 1
-        assert "errors=1" in metrics_records[0].message
+        complete_records = [r for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(complete_records) == 1
+        assert "duration_ms=" in complete_records[0].message
+        assert "errors=1" in complete_records[0].message
 
     def test_no_metrics_when_disabled(self, tmp_path: Path, caplog) -> None:
-        """With metrics disabled, no DEBUG metrics line is emitted."""
+        """With metrics disabled, exactly one scan line WITHOUT the timing tail."""
         self._write_files(tmp_path, 2)
 
         with caplog.at_level(logging.DEBUG, logger="profiles"):
             scan_and_process(str(tmp_path), extension=".mttl")
 
-        assert not any("SCAN_METRICS" in r.message for r in caplog.records)
+        complete_records = [r for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(complete_records) == 1
+        assert "duration_ms=" not in complete_records[0].message
+        assert "rate=" not in complete_records[0].message
 
     def test_dynamic_log_metrics_flag(self, tmp_path: Path, caplog) -> None:
-        """log_metrics=True on the dynamic scan enables metrics logging."""
+        """log_metrics=True on the dynamic scan appends the timing tail."""
         self._write_files(tmp_path, 2)
 
         with caplog.at_level(logging.DEBUG, logger="profiles"):
@@ -581,7 +585,9 @@ class TestScanPipelineSharedOrchestration:
                 log_metrics=True,
             )
 
-        assert any("SCAN_METRICS" in r.message for r in caplog.records)
+        complete_records = [r for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(complete_records) == 1
+        assert "duration_ms=" in complete_records[0].message
 
     def test_dynamic_default_columns_equivalent_to_legacy(self, tmp_path: Path) -> None:
         """Dynamic extraction with default File/Version columns matches legacy output."""

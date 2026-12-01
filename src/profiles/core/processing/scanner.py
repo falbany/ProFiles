@@ -492,7 +492,9 @@ def _run_scan_pipeline(
     Collects candidate files via ``_scan_and_filter``, dispatches them to
     ``_process_files_sequential`` below ``_PARALLEL_THRESHOLD`` files or to
     ``_process_files_parallel`` at/above it, and wraps the whole pipeline
-    in the performance timer when metrics are enabled. Per-file failures
+    in the performance timer so every scan emits exactly one
+    ``SCAN_COMPLETE`` line (its ``duration_ms``/``rate`` tail appears only
+    when metrics are enabled, #268 §1). Per-file failures
     are logged and skipped (never fatal) with identical semantics on both
     processing paths, and reported through ``ScanMetrics.error_count``.
 
@@ -503,7 +505,9 @@ def _run_scan_pipeline(
         recursive: Whether to descend into subdirectories.
         exclude_dirs: Directory names to skip during recursion.
         exclude_files: File name glob patterns to skip during scanning.
-        enable_metrics: If True, time the scan and log DEBUG metrics.
+        enable_metrics: If True, the SCAN_COMPLETE line carries the \
+``duration_ms``/``rate`` timing tail (the line itself is always \
+emitted, #268 §1).
         worker: Per-file processor \
 ``(file_path, display_path, full_suffix, attrs) -> T``.
         recursive_override: Explicit recursive-search override; \
@@ -518,11 +522,15 @@ candidates during collection. Must not raise.
     """
     # Timer attribution carries the WHOLE root list (issue #257): a
     # multi-root scan logs roots=N instead of posing as a scan of its
-    # first folder. Empty entries walk nothing and are dropped; with no
-    # root at all there is nothing to time (today's gate).
+    # first folder. Empty entries walk nothing and are dropped. The
+    # timer is ALWAYS created when at least one root remains (its cost
+    # is two perf_counter reads) so errors/duration are collected and
+    # the SCAN_COMPLETE line is emitted for every scan (#268 §1);
+    # ``enable_metrics`` only gates the duration/rate FIELDS (via
+    # ``finish(metrics=...)`` below).
     roots = [directories] if isinstance(directories, str) else [d for d in directories if d]
     timer = None
-    if enable_metrics and roots:
+    if roots:
         # The log's depth (#253): the explicit override when the client
         # sent one, else the resolved config depth of the first root
         # (multi-root web scans carry one picked depth for every root).
@@ -569,10 +577,12 @@ candidates during collection. Must not raise.
 
             return results
         finally:
-            # Record metrics and close timer
+            # Record metrics and close timer; emit the unconditional
+            # SCAN_COMPLETE line, with the timing tail only when
+            # metrics are enabled (#268 §1).
             if timer:
                 timer.error_count += error_count
-                timer.finish(len(results))
+                timer.finish(len(results), metrics=enable_metrics)
 
 
 def _process_files(
@@ -651,7 +661,8 @@ def scan_and_process(
         recursive: Whether to descend into subdirectories.
         exclude_dirs: Directory names to skip during recursion.
         exclude_files: File name glob patterns to skip during scanning.
-        log_metrics: If True, log performance metrics at DEBUG level.
+        log_metrics: If True, the SCAN_COMPLETE line carries the
+            duration/rate timing tail (scan_metrics override).
         config: Optional AppConfig to check scan_metrics setting.
         recursive_override: Explicit recursive-search override; \
 ``None`` = defer to config-entry/param precedence.
@@ -709,7 +720,8 @@ def scan_and_process_dynamic(
         exclude_files: File name glob patterns to skip during scanning.
         column_names: Ordered list of column names to extract.
         columns: Dictionary of ColumnConfiguration objects from config.
-        log_metrics: If True, log performance metrics at DEBUG level.
+        log_metrics: If True, the SCAN_COMPLETE line carries the
+            duration/rate timing tail (scan_metrics override).
         config: Optional AppConfig to check scan_metrics setting.
         recursive_override: Explicit recursive-search override; \
 ``None`` = defer to config-entry/param precedence.
