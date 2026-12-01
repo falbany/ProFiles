@@ -9,6 +9,7 @@ Provides timing instrumentation for file scan operations:
 from __future__ import annotations
 
 import logging
+import threading
 import time
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -83,7 +84,14 @@ class ScanTimer:
         # SCAN_SKIPPED emission during the walk via ``record_skip`` and
         # passed straight into ``scan_complete`` by ``finish`` (NOT
         # carried on ScanMetrics — the timer is the source of truth).
+        # Lock-guarded (fix I-1): ``scan_directory``'s parallel walk
+        # invokes the skip callback from ThreadPoolExecutor workers (one
+        # subtree per future), so the read-modify-write must be
+        # serialized or SCAN_COMPLETE under-reports the WARNING lines
+        # actually emitted — exactly in the skip-flood case the field
+        # exists for.
         self.skipped: int = 0
+        self._skip_lock = threading.Lock()
 
     def __enter__(self) -> ScanTimer:
         self.start_time = time.perf_counter()
@@ -103,8 +111,15 @@ class ScanTimer:
 
         Called by the scan pipeline at each skip emit site; the total is
         rendered as the conditional ``skipped=N`` tail of SCAN_COMPLETE.
+        Thread-safe (fix I-1): ``scan_directory``'s parallel walk calls
+        this from worker threads, so the increment is lock-guarded — a
+        lost increment would make the summary line contradict the
+        WARNING records already emitted. Reads in :meth:`finish` are
+        safe without the lock: every skip is recorded before the scan
+        generator is fully consumed and the pipeline closes the timer.
         """
-        self.skipped += 1
+        with self._skip_lock:
+            self.skipped += 1
 
     def get_metrics(self) -> ScanMetrics | None:
         """Get scan metrics if completed."""
