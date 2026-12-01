@@ -508,6 +508,122 @@ class TestRunAppStarted:
         mock_app_started.assert_not_called()
 
 
+class TestRunAppClosed:
+    """Every mode's exit path emits exactly one APP_CLOSED (#268 §7).
+
+    ``uptime_s`` is measured from the APP_STARTED monotonic anchor
+    captured on the common ``run()`` path; a process that exits before
+    APP_STARTED fired (configuration failure) logs nothing. On the
+    headless path the emission must land BEFORE the ``finally`` flushes
+    and closes the log handlers, or the line never reaches profiles.log.
+    """
+
+    @staticmethod
+    def _patch_run_environment(mocker) -> MagicMock:  # type: ignore[no-untyped-def]
+        """Make run() cheap and isolate its APP_CLOSED emission."""
+        mocker.patch("profiles.app.configure_logger")
+        config = mocker.MagicMock()
+        config.verbose = "INFO"
+        mocker.patch("profiles.app.load_config", return_value=config)
+        return mocker.patch("profiles.app.events.app_closed")
+
+    def test_gui_shutdown_emits_once(self, mocker) -> None:  # type: ignore[no-untyped-def]
+        mocker.patch("profiles.desktop.launcher.launch_desktop_window")
+        mock_app_closed = self._patch_run_environment(mocker)
+
+        app = ProFileApp()
+        app.run()
+
+        assert mock_app_closed.call_count == 1
+        uptime = mock_app_closed.call_args.kwargs["uptime_s"]
+        assert isinstance(uptime, float)
+        assert 0 <= uptime < 60
+
+    def test_server_only_shutdown_emits_once(self, mocker) -> None:  # type: ignore[no-untyped-def]
+        mock_server_cls = mocker.patch("profiles.desktop.lifecycle.BackgroundServer")
+        mock_server_cls.return_value.is_running = False
+        mock_server_cls.return_value.port = 8088
+        mock_server_cls.return_value.host = "127.0.0.1"
+        mock_app_closed = self._patch_run_environment(mocker)
+
+        app = ProFileApp(server_only=True)
+        app.run()
+
+        assert mock_app_closed.call_count == 1
+        uptime = mock_app_closed.call_args.kwargs["uptime_s"]
+        assert isinstance(uptime, float)
+        assert 0 <= uptime < 60
+
+    def test_headless_shutdown_emits_once(self, mocker) -> None:  # type: ignore[no-untyped-def]
+        mocker.patch.object(ProFileApp, "run_headless", return_value=0)
+        mock_app_closed = self._patch_run_environment(mocker)
+
+        app = ProFileApp(headless=True)
+        with pytest.raises(SystemExit):
+            app.run()
+
+        assert mock_app_closed.call_count == 1
+        uptime = mock_app_closed.call_args.kwargs["uptime_s"]
+        assert isinstance(uptime, float)
+        assert 0 <= uptime < 60
+
+    def test_headless_emits_before_handler_flush(self, mocker) -> None:  # type: ignore[no-untyped-def]
+        """APP_CLOSED must reach the live handlers before the finally closes them."""
+        logger = mocker.MagicMock()
+        handler = mocker.MagicMock()
+        logger.handlers = [handler]
+        mocker.patch("profiles.app.configure_logger", return_value=logger)
+        config = mocker.MagicMock()
+        config.verbose = "INFO"
+        mocker.patch("profiles.app.load_config", return_value=config)
+        mocker.patch.object(ProFileApp, "run_headless", return_value=0)
+        mock_app_closed = mocker.patch("profiles.app.events.app_closed")
+
+        manager = mocker.MagicMock()
+        manager.attach_mock(mock_app_closed, "app_closed")
+        manager.attach_mock(handler, "handler")
+
+        app = ProFileApp(headless=True)
+        with pytest.raises(SystemExit):
+            app.run()
+
+        tracked_names = [name for name, _args, _kwargs in manager.mock_calls]
+        assert tracked_names[0] == "app_closed"
+        assert "handler.flush" in tracked_names
+
+    def test_server_only_unresolvable_start_emits_once(self, mocker) -> None:  # type: ignore[no-untyped-def]
+        """Even the fatal server-start tail (SystemExit 1) has emitted APP_CLOSED."""
+        mock_server_cls = mocker.patch("profiles.desktop.lifecycle.BackgroundServer")
+        mock_server_cls.return_value.is_running = False
+        mock_server_cls.return_value.start.side_effect = ServerStartError("busy")
+        mocker.patch(
+            "profiles.desktop.handoff.forward_config_to_running_instance",
+            return_value=HandoffResult(status="owner_not_profiles"),
+        )
+        mocker.patch("profiles.desktop.lifecycle.find_available_port", return_value=8127)
+        mock_app_closed = self._patch_run_environment(mocker)
+
+        app = ProFileApp(server_only=True)
+        with pytest.raises(SystemExit):
+            app.run()
+
+        assert mock_app_closed.call_count == 1
+        assert mock_app_closed.call_args.kwargs["uptime_s"] >= 0
+
+    def test_exit_before_app_started_is_silent(self, mocker) -> None:  # type: ignore[no-untyped-def]
+        """A config-failure exit (before APP_STARTED) logs no APP_CLOSED."""
+        mocker.patch("profiles.app.configure_logger")
+        mocker.patch("profiles.app.load_config", side_effect=ValueError("bad value"))
+        mock_app_closed = mocker.patch("profiles.app.events.app_closed")
+
+        app = ProFileApp(headless=True)
+        with pytest.raises(SystemExit):
+            app.run()
+
+        mock_app_closed.assert_not_called()
+        assert app._started_at is None
+
+
 class TestWebGuiBusyPortResolution:
     """_run_web_gui never dies on a busy port: handoff first, free port second.
 

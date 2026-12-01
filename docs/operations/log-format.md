@@ -24,7 +24,7 @@ Every line follows this shape:
 | Event | When emitted | Fields |
 |---|---|---|
 | `APP_STARTED` | App startup — exactly once per process, from the common `run()` path (every mode: GUI, server-only, headless); anchors `APP_CLOSED` uptime | `pid`, `version`, `headless`, `python` (optional), `os` (optional) |
-| `APP_CLOSED` | App shutdown | `uptime_s` |
+| `APP_CLOSED` | App shutdown — exactly once per process, on every mode's exit path (headless, server-only, GUI); silent when `APP_STARTED` never fired (e.g. a configuration failure exited first) | `uptime_s` |
 | `APP_RESTARTING` | About to spawn new instance | — |
 | `APP_LAUNCHED` | New process spawned | `command` |
 | `APP_GUI_FAILED` | Tk root creation or restart failed | `error` |
@@ -70,11 +70,13 @@ Every line follows this shape:
 | `WEB_CLIENT` | Web UI client connected / reconnected after an idle gap / disconnected after going silent (dedup per client IP; idle threshold 120 s) | `event` (`connected` / `reconnected` / `disconnected`), `ip`, `path`, `ua`, `idle_s` |
 | `BIND_CHANGED` | Server rebound between LAN exposure and loopback (status-bar LAN toggle) | `host`, `lan` |
 | `BIND_CHANGE_FAILED` | Rebind request failed; the server reverted to the previous address | `host`, `error` |
+| `SERVER_STARTED` | Background server first reached the serving state — the initial bind of the process (INFO; rebinds stay silent, they emit `BIND_CHANGED`) | `host`, `port` |
 
 ## Examples
 
 ```
 2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: APP_STARTED pid=4321 version="0.11.0-rc.2" headless=false
+2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: SERVER_STARTED host="127.0.0.1" port=8088
 2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: SCAN_COMPLETE dir="base" filter="" ext=* depth=10 files=284 duration_ms=25.657 rate=11069.10 errors=0
 2026-08-29 13:01:22 - INFO  - MACBOOKFA.LOCAL: THEME_SWITCHED value=dark warnings=2
 2026-08-29 13:01:22 - WARNING - MACBOOKFA.LOCAL: WCAG_CONTRAST_FAINT pair="border/surface" ratio=4.22 fg=#7A7680 bg=#121212

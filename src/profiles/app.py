@@ -140,6 +140,10 @@ class ProFileApp:
         # Monotonic timestamp taken alongside the APP_STARTED emission in
         # run() (issue #268 §5) — the uptime anchor for APP_CLOSED.
         self._started_at: float | None = None
+        # APP_CLOSED exactly-once guard (issue #268 §7): several exit
+        # tails may run for one process (a finally block interleaves
+        # with sys.exit on the headless path).
+        self._app_closed_emitted = False
 
     @staticmethod
     def _parse_log_level(verbose: str) -> int:
@@ -309,6 +313,9 @@ class ProFileApp:
             try:
                 sys.exit(self.run_headless(file_path=file))
             finally:
+                # APP_CLOSED must reach the live handlers BEFORE they are
+                # flushed and closed below (issue #268 §7).
+                self._emit_app_closed()
                 # Ensure all log handlers are flushed before exit
                 for handler in self._logger.handlers[:]:
                     handler.flush()
@@ -323,6 +330,22 @@ class ProFileApp:
         # (Missing-config proposal lives in the web frontend's config modal
         # and the /api/config/create endpoint.)
         self._run_web_gui()
+
+    def _emit_app_closed(self) -> None:
+        """Emit APP_CLOSED exactly once per process, at the first exit call.
+
+        Uptime is measured from the APP_STARTED anchor captured on the
+        common ``run()`` path (issue #268 §5). A process that exits
+        before APP_STARTED fired — a configuration failure, for
+        instance — logs nothing: an uptime without a start event would
+        be meaningless. The flag guards the exactly-once contract
+        (issue #268 §7) because ``finally`` blocks can interleave with
+        ``sys.exit``.
+        """
+        if self._app_closed_emitted or self._started_at is None or self._logger is None:
+            return
+        self._app_closed_emitted = True
+        events.app_closed(self._logger, uptime_s=time.monotonic() - self._started_at)
 
     def _run_server_only(self, port: int = _DEFAULT_PORT, host: str | None = None) -> None:
         """Run only the FastAPI background server without opening PyWebView.
@@ -348,6 +371,7 @@ class ProFileApp:
             server.start()
         except ServerStartError:
             if self._handoff_to_running_instance(port):
+                self._emit_app_closed()
                 return
             fallback_port = find_available_port(port)
             if fallback_port != port:
@@ -358,6 +382,9 @@ class ProFileApp:
             try:
                 server.start()
             except ServerStartError as exc:
+                # Emit before the fatal report so the exit still logs an
+                # uptime (issue #268 §7: every server-only exit path).
+                self._emit_app_closed()
                 self._report_server_start_failure(fallback_port, exc)
 
         # Advertise LAN URLs only when the bind actually exposes them.
@@ -377,6 +404,7 @@ class ProFileApp:
             print("\nShutting down ProFiles server...")
         finally:
             server.stop()
+            self._emit_app_closed()
 
     def _run_web_gui(self, port: int = _DEFAULT_PORT, host: str | None = None) -> None:
         """Launch web backend via PyWebView desktop shell.
@@ -398,11 +426,13 @@ class ProFileApp:
         effective_host = host or self._host
         try:
             launch_desktop_window(self._config, port=port, host=effective_host)
+            self._emit_app_closed()
             return
         except ServerStartError:
             pass  # busy port — try handoff or a free port below
 
         if self._handoff_to_running_instance(port):
+            self._emit_app_closed()
             return
 
         from profiles.desktop.lifecycle import find_available_port
@@ -413,6 +443,9 @@ class ProFileApp:
         try:
             launch_desktop_window(self._config, port=fallback_port, host=effective_host)
         except ServerStartError as exc:
+            # Emit before the fatal report so the exit still logs an
+            # uptime (issue #268 §7: every GUI exit path).
+            self._emit_app_closed()
             self._report_server_start_failure(fallback_port, exc)
 
     def _handoff_to_running_instance(self, port: int) -> bool:

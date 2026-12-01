@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import socket
 import time
 from pathlib import Path
@@ -316,3 +317,107 @@ def test_rebind_failure_reverts_to_previous_host(mocker, tmp_path: Path) -> None
         assert response.status_code == 200
     finally:
         server.stop()
+
+
+# ---------------------------------------------------------------------------
+# SERVER_STARTED announces the first successful bind (#268 §9)
+# ---------------------------------------------------------------------------
+
+
+def _event_messages(caplog: pytest.LogCaptureFixture, event: str) -> list[str]:
+    """Return the captured message lines for one event name."""
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith(event)]
+
+
+class TestServerStartedAnnouncement:
+    """SERVER_STARTED fires once, on the FIRST successful start (#268 §9).
+
+    ``rebind()`` and revert retries go through ``stop()``+``start()`` on
+    the SAME instance; the announce flag must survive ``stop()`` (it is
+    initialized in ``__init__`` only) so only the initial bind is logged
+    — host switches carry ``BIND_CHANGED`` instead.
+    """
+
+    def test_first_start_emits_host_and_port(self, caplog: pytest.LogCaptureFixture) -> None:
+        server = BackgroundServer(config=AppConfig(title="announce"), port=0)
+        try:
+            with caplog.at_level(logging.INFO, logger="profiles"):
+                server.start()
+            started = _event_messages(caplog, "SERVER_STARTED")
+            assert len(started) == 1
+            assert f'host="{server.host}"' in started[0]
+            assert f"port={server.port}" in started[0]
+        finally:
+            server.stop()
+
+    def test_failed_start_emits_none(self, caplog: pytest.LogCaptureFixture) -> None:
+        blocker = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        blocker.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        blocker.bind(("127.0.0.1", 0))
+        blocker.listen(1)
+        taken_port = blocker.getsockname()[1]
+        try:
+            server = BackgroundServer(config=AppConfig(title="silent failure"), port=taken_port)
+            with (
+                caplog.at_level(logging.INFO, logger="profiles"),
+                pytest.raises(ServerStartError),
+            ):
+                server.start()
+            assert _event_messages(caplog, "SERVER_STARTED") == []
+        finally:
+            blocker.close()
+
+    def test_rebind_does_not_re_emit(self, caplog: pytest.LogCaptureFixture) -> None:
+        port = find_available_port(start_port=8000)
+        server = BackgroundServer(
+            config=AppConfig(title="rebind stays silent"), host="127.0.0.1", port=port
+        )
+        try:
+            with caplog.at_level(logging.INFO, logger="profiles"):
+                server.start()
+                caplog.clear()
+                server.rebind("0.0.0.0")
+            assert _event_messages(caplog, "SERVER_STARTED") == []
+        finally:
+            server.stop()
+
+    def test_stop_does_not_reset_the_announce_flag(self, caplog: pytest.LogCaptureFixture) -> None:
+        """A restart of the same instance (stop + start) stays silent."""
+        server = BackgroundServer(config=AppConfig(title="restart once"), port=0)
+        try:
+            with caplog.at_level(logging.INFO, logger="profiles"):
+                server.start()
+                server.stop()
+                server.start()
+            started = _event_messages(caplog, "SERVER_STARTED")
+            assert len(started) == 1
+        finally:
+            server.stop()
+
+    def test_rebind_route_emits_bind_changed_but_not_second_server_started(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A LAN rebind logs BIND_CHANGED; SERVER_STARTED stays at exactly one."""
+        port = find_available_port(start_port=8000)
+        server = BackgroundServer(
+            config=AppConfig(title="route events"), host="127.0.0.1", port=port
+        )
+        try:
+            with caplog.at_level(logging.INFO, logger="profiles"):
+                server.start()
+                response = httpx.post(
+                    f"http://127.0.0.1:{port}/api/system/bind",
+                    json={"lan": True},
+                    timeout=5.0,
+                )
+                assert response.status_code == 200
+                # The worker sets host before start() confirms the bind;
+                # wait for the BIND_CHANGED emission itself, not the host.
+                assert _wait_for(lambda: _event_messages(caplog, "BIND_CHANGED")), (
+                    "rebind worker never emitted BIND_CHANGED"
+                )
+
+            assert len(_event_messages(caplog, "SERVER_STARTED")) == 1
+            assert len(_event_messages(caplog, "BIND_CHANGED")) == 1
+        finally:
+            server.stop()

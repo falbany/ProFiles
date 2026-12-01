@@ -45,6 +45,7 @@ from profiles.core.telemetry.events import (
     scan_failed,
     scan_root_skipped,
     scan_skipped,
+    server_started,
     theme_switched,
     toast,
     watch_disabled,
@@ -1135,3 +1136,12 @@ class TestBindChanged:
         with caplog.at_level(logging.INFO, logger=logger.name):
             bind_changed(logger, host="127.0.0.1", lan=False)
         assert 'BIND_CHANGED host="127.0.0.1" lan=false' in caplog.text
+
+
+class TestServerStarted:
+    def test_emits_host_and_port(self, caplog: pytest.LogCaptureFixture) -> None:
+        """host is quoted, port bare — the §9 grammar shape."""
+        logger = logging.getLogger("test_server_started")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            server_started(logger, host="127.0.0.1", port=8088)
+        assert 'SERVER_STARTED host="127.0.0.1" port=8088' in caplog.text
