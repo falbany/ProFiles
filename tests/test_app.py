@@ -623,6 +623,33 @@ class TestRunAppClosed:
         mock_app_closed.assert_not_called()
         assert app._started_at is None
 
+    def test_gui_fallback_port_success_emits_once(self, mocker, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+        """A fallback-port window run is a normal GUI exit: one APP_CLOSED.
+
+        Given: the first launch attempt hits a busy port, the handoff
+            fails (foreign owner), and the fallback-port launch succeeds
+        When: the window runs and closes normally
+        Then: exactly one APP_CLOSED is emitted on that exit tail
+        """
+        mocker.patch(
+            "profiles.desktop.launcher.launch_desktop_window",
+            side_effect=[ServerStartError("busy"), None],
+        )
+        mocker.patch(
+            "profiles.desktop.handoff.forward_config_to_running_instance",
+            return_value=HandoffResult(status="owner_not_profiles"),
+        )
+        mocker.patch("profiles.desktop.lifecycle.find_available_port", return_value=8123)
+        mock_app_closed = self._patch_run_environment(mocker)
+
+        config_path = tmp_path / ".profiles"
+        config_path.write_text("defaults:\n  title: T\n", encoding="utf-8")
+        app = ProFileApp(config_path=config_path)
+        app.run()
+
+        assert mock_app_closed.call_count == 1
+        assert mock_app_closed.call_args.kwargs["uptime_s"] >= 0
+
 
 class TestWebGuiBusyPortResolution:
     """_run_web_gui never dies on a busy port: handoff first, free port second.
