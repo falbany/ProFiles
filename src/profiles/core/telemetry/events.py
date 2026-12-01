@@ -43,6 +43,11 @@ def _quote(s: str) -> str:
     return s
 
 
+def _escape_newlines(s: str) -> str:
+    """Escape CR/LF line breaks so multi-line text stays on one log line."""
+    return s.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
+
+
 # ---------------------------------------------------------------------------
 # Application lifecycle
 # ---------------------------------------------------------------------------
@@ -180,8 +185,12 @@ def config_created(logger: logging.Logger, *, path: str) -> None:
 
 
 def config_reload_failed(logger: logging.Logger, *, path: str, error: str) -> None:
-    """Emit CONFIG_RELOAD_FAILED."""
-    logger.error('CONFIG_RELOAD_FAILED path=%s error="%s"', _quote(path), error)
+    """Emit CONFIG_RELOAD_FAILED (line breaks in *error* are escaped)."""
+    logger.error(
+        'CONFIG_RELOAD_FAILED path=%s error="%s"',
+        _quote(path),
+        _escape_newlines(error),
+    )
 
 
 def config_invalid(
@@ -210,7 +219,7 @@ def config_invalid(
         parts.append(f"col={col:d}")
     if field:
         parts.append(f"field={_quote(field)}")
-    escaped = error.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
+    escaped = _escape_newlines(error)
     parts.append(f'error="{escaped}"')
     logger.error("CONFIG_INVALID %s", " ".join(parts))
 
@@ -517,7 +526,7 @@ def command_output(logger: logging.Logger, *, code: int, command: str, output: s
     gains ``truncated=true`` after ``output=``. Logged at INFO when the
     command succeeded, WARNING otherwise.
     """
-    escaped = output.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
+    escaped = _escape_newlines(output)
     level = logging.INFO if code == 0 else logging.WARNING
     if len(escaped) > COMMAND_OUTPUT_MAX_CHARS:
         logger.log(
@@ -545,7 +554,7 @@ def trace(logger: logging.Logger, *, component: str, message: str) -> None:
     ``str(exc)`` summary stay a single grammar-valid line. Replaces the
     raw ``logger.debug`` calls that used to bypass the events layer.
     """
-    escaped = message.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
+    escaped = _escape_newlines(message)
     logger.debug('TRACE component="%s" msg="%s"', component, escaped)
 
 
@@ -557,7 +566,7 @@ def degraded(logger: logging.Logger, *, component: str, operation: str, error: s
     tracebacks are deliberately dropped: the error string carries the
     summary and the crash hook owns real tracebacks.
     """
-    escaped = error.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
+    escaped = _escape_newlines(error)
     logger.warning(
         'DEGRADED component="%s" operation="%s" error="%s"', component, operation, escaped
     )

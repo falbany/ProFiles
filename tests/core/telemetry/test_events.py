@@ -8,6 +8,7 @@ import pytest
 from profiles.core.telemetry.events import (
     COMMAND_OUTPUT_MAX_CHARS,
     _bool,
+    _escape_newlines,
     _quote,
     app_closed,
     app_started,
@@ -80,6 +81,14 @@ class TestQuote:
 
     def test_quoted_empty(self) -> None:
         assert _quote("") == '""'
+
+
+class TestEscapeNewlines:
+    def test_leaves_single_line_untouched(self) -> None:
+        assert _escape_newlines("plain text") == "plain text"
+
+    def test_normalizes_crlf_cr_and_lf(self) -> None:
+        assert _escape_newlines("a\r\nb\rc\nd") == "a\\nb\\nc\\nd"
 
 
 # ---------------------------------------------------------------------------
@@ -160,6 +169,26 @@ class TestConfigEvents:
         with caplog.at_level(logging.ERROR, logger=logger.name):
             config_reload_failed(logger, path="/a/b/.profiles", error="parse error")
         assert 'CONFIG_RELOAD_FAILED path=/a/b/.profiles error="parse error"' in caplog.text
+
+    def test_reload_failed_escapes_newlines_in_error(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Multi-line error strings (e.g. ruamel/pydantic) stay on one log line."""
+        logger = logging.getLogger("test_reload_failed_escapes")
+        with caplog.at_level(logging.ERROR, logger=logger.name):
+            config_reload_failed(
+                logger,
+                path="/a/b/.profiles",
+                error="line 1\r\nline 2\nline 3\rline 4",
+            )
+        assert len(caplog.records) == 1
+        message = caplog.records[0].getMessage()
+        assert "\n" not in message
+        assert "\r" not in message
+        assert (
+            message
+            == 'CONFIG_RELOAD_FAILED path=/a/b/.profiles error="line 1\\nline 2\\nline 3\\nline 4"'
+        )
 
     def test_invalid_minimal(self, caplog: pytest.LogCaptureFixture) -> None:
         """Without a ruamel mark or a pydantic loc only path= and error= appear."""
@@ -1156,3 +1185,10 @@ class TestServerStarted:
         with caplog.at_level(logging.INFO, logger=logger.name):
             server_started(logger, host="127.0.0.1", port=8088)
         assert 'SERVER_STARTED host="127.0.0.1" port=8088' in caplog.text
+
+    def test_exported_from_telemetry_package(self) -> None:
+        """server_started is re-exported on profiles.core.telemetry's public surface."""
+        from profiles.core import telemetry
+
+        assert "server_started" in telemetry.__all__
+        assert telemetry.server_started is server_started

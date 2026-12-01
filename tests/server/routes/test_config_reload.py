@@ -210,6 +210,8 @@ async def test_reload_invalid_file_emits_config_reload_failed(
     records = _event_records(caplog, "CONFIG_RELOAD_FAILED")
     assert len(records) == 1
     assert f"path={config_path}" in records[0].message
+    assert "\n" not in records[0].message
+    assert "\r" not in records[0].message
     error_field = [part for part in records[0].message.split() if part.startswith("error=")]
     assert error_field and error_field[0] != 'error=""'
     assert records[0].levelno == logging.ERROR
