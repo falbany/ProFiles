@@ -299,11 +299,12 @@ def scan_complete(
     if duration_ms is not None and duration_ms > SLOW_SCAN_THRESHOLD_MS:
         attribution = f" roots={roots}" if roots > 1 else ""
         logger.warning(
-            "SLOW_SCAN dir=%s%s files=%d duration_ms=%.3f errors=%d",
+            "SLOW_SCAN dir=%s%s files=%d duration_ms=%.3f rate=%.2f errors=%d",
             _quote(directory),
             attribution,
             files,
             duration_ms,
+            rate,
             errors,
         )
 

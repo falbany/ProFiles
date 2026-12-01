@@ -104,7 +104,9 @@ the earlier "no gating change"):
 - `SLOW_SCAN` stays as-is in role and level (WARNING, > 5 s,
   `SLOW_SCAN_THRESHOLD_MS` unchanged; only possible when timing ran —
   i.e. metrics enabled) but its tail is re-ordered to
-  `dir= [roots=] files= duration_ms= errors=`.
+  `dir= [roots=] files= duration_ms= rate= errors=` (rate added in the
+  same pass — it is already computed for `SCAN_COMPLETE` and the
+  branch only fires when timing ran).
 - `errors=` is always emitted (even `errors=0`), matching `SLOW_SCAN`'s
   current behavior.
 - The synthetic zero-scan call in `app.py` (no-config case) gains the

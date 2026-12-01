@@ -323,7 +323,9 @@ class TestScanEvents:
                 duration_ms=7500.0,
                 errors=1,
             )
-        assert "SLOW_SCAN dir=base files=750 duration_ms=7500.000 errors=1" in caplog.text
+        assert (
+            "SLOW_SCAN dir=base files=750 duration_ms=7500.000 rate=100.00 errors=1" in caplog.text
+        )
 
     def test_no_slow_scan_when_untimed(self, caplog: pytest.LogCaptureFixture) -> None:
         """duration_ms=None (scan_metrics OFF) never emits SLOW_SCAN."""
@@ -372,7 +374,10 @@ class TestScanEvents:
             )
         text = caplog.text
         assert "SCAN_COMPLETE dir=base roots=2 filter=" in text
-        assert "SLOW_SCAN dir=base roots=2 files=1612 duration_ms=7500.000 errors=0" in text
+        assert (
+            "SLOW_SCAN dir=base roots=2 files=1612 duration_ms=7500.000 rate=214.93 errors=0"
+            in text
+        )
         assert "SCAN_METRICS" not in text
 
     def test_single_root_keeps_legacy_shape(self, caplog: pytest.LogCaptureFixture) -> None:
