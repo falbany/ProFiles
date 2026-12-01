@@ -199,6 +199,7 @@ def scan_complete(
     duration_ms: float | None,
     errors: int = 0,
     roots: int = 1,
+    trigger: str = "user",
 ) -> None:
     """Emit SCAN_COMPLETE at INFO; SLOW_SCAN at WARNING when slow.
 
@@ -217,6 +218,11 @@ def scan_complete(
     ``dir=`` so a merged pass is distinguishable from a scan of its
     first folder (issue #257).
 
+    ``trigger`` is WHY the scan ran (issue #268 §2): ``user`` (the
+    default — explicit commands) keeps the field off the line; a
+    machine-issued rescan renders ``trigger=<v>`` right after the
+    ``dir=``/``roots=`` attribution block, before ``filter=``.
+
     A scan slower than ``SLOW_SCAN_THRESHOLD_MS`` (only possible when
     timed) also emits ``SLOW_SCAN`` at WARNING with its tail ordered
     ``files= duration_ms= errors=``.
@@ -224,6 +230,8 @@ def scan_complete(
     parts = [f"dir={_quote(directory)}"]
     if roots > 1:
         parts.append(f"roots={roots}")
+    if trigger != "user":
+        parts.append(f"trigger={trigger}")
     parts.append(f"filter={_quote(filter_text)}")
     parts.append(f"ext={_quote(extension)}")
     parts.append(f"depth={depth}")

@@ -341,6 +341,65 @@ class TestScanEvents:
             )
         assert "roots=" not in caplog.text
 
+    def test_trigger_watch_renders_after_attribution_block(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A non-user trigger renders right after the dir=/roots= block, before filter=."""
+        logger = logging.getLogger("test_scan_trigger_watch")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            scan_complete(
+                logger,
+                directory="base",
+                extension="*",
+                filter_text="",
+                files=284,
+                depth=3,
+                duration_ms=25.657,
+                errors=0,
+                trigger="watch",
+            )
+        records = [r for r in caplog.records if r.message.startswith("SCAN_COMPLETE")]
+        assert len(records) == 1
+        assert (
+            records[0].message == 'SCAN_COMPLETE dir=base trigger=watch filter="" ext=* depth=3 '
+            "files=284 duration_ms=25.657 rate=11069.10 errors=0"
+        )
+
+    def test_trigger_lands_between_roots_and_filter(self, caplog: pytest.LogCaptureFixture) -> None:
+        """On a multi-root scan the trigger follows roots=N (attribution block order)."""
+        logger = logging.getLogger("test_scan_trigger_roots")
+        with caplog.at_level(logging.DEBUG, logger=logger.name):
+            scan_complete(
+                logger,
+                directory="a",
+                extension="*",
+                filter_text="",
+                files=1612,
+                depth=10,
+                duration_ms=25.657,
+                errors=0,
+                roots=2,
+                trigger="watch",
+            )
+        text = caplog.text
+        assert "SCAN_COMPLETE dir=a roots=2 trigger=watch filter=" in text
+
+    def test_trigger_default_emits_no_field(self, caplog: pytest.LogCaptureFixture) -> None:
+        """The default trigger=user emits no trigger= field (conditional-field precedent)."""
+        logger = logging.getLogger("test_scan_trigger_default")
+        with caplog.at_level(logging.DEBUG, logger=logger.name):
+            scan_complete(
+                logger,
+                directory="base",
+                extension="*",
+                filter_text="",
+                files=10,
+                depth=3,
+                duration_ms=1.0,
+            )
+        records = [r for r in caplog.records if r.message.startswith("SCAN_COMPLETE")]
+        assert records and "trigger=" not in records[0].message
+
     def test_root_skipped_debug(self, caplog: pytest.LogCaptureFixture) -> None:
         """A skipped configured root is logged at DEBUG with its reason."""
         logger = logging.getLogger("test_scan_root_skipped")

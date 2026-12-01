@@ -306,13 +306,14 @@ export function useScanController(deps: ScanControllerDeps): ScanController {
    * keystroke / depth change / extension change. The timer callback
    * reads the scan params at FIRE time through the latest-ref, so the
    * latest state wins (issue #34 semantics) — an explicit scan inside the
-   * window cancels it via beginScan's collision rule.
+   * window cancels it via beginScan's collision rule. Machine-issued:
+   * attributed trigger=auto (#268 §2).
    */
   const scheduleDeferredRescan = () => {
     if (pendingAutoRescanRef.current) clearTimeout(pendingAutoRescanRef.current);
     pendingAutoRescanRef.current = setTimeout(() => {
       pendingAutoRescanRef.current = null;
-      void scanWith(depsRef.current.getScanParams());
+      void scanWith({ ...depsRef.current.getScanParams(), trigger: "auto" });
     }, AUTO_RESCAN_DEBOUNCE_MS);
   };
 

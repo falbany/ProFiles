@@ -152,7 +152,11 @@ describe("useBarcodeMode", () => {
       vi.advanceTimersByTime(50);
     });
     expect(deps.scanWith).toHaveBeenCalledTimes(1);
-    expect(deps.scanWith).toHaveBeenCalledWith(BASE_PARAMS, { errorPrefix: "Scan failed" });
+    // Barcode-driven scans carry trigger=barcode (#268 §2).
+    expect(deps.scanWith).toHaveBeenCalledWith(
+      { ...BASE_PARAMS, trigger: "barcode" },
+      { errorPrefix: "Scan failed" },
+    );
   });
 
   it("plain-filter barcode sets filter and rescans", () => {
@@ -171,7 +175,11 @@ describe("useBarcodeMode", () => {
       vi.advanceTimersByTime(50);
     });
     expect(deps.scanWith).toHaveBeenCalledTimes(1);
-    expect(deps.scanWith).toHaveBeenCalledWith(BASE_PARAMS, { errorPrefix: "Scan failed" });
+    // Barcode-driven scans carry trigger=barcode (#268 §2).
+    expect(deps.scanWith).toHaveBeenCalledWith(
+      { ...BASE_PARAMS, trigger: "barcode" },
+      { errorPrefix: "Scan failed" },
+    );
   });
 
   it("quirk: scan=0-only barcode does not scan and mode stays on", () => {
@@ -280,8 +288,15 @@ describe("useBarcodeMode", () => {
     });
 
     expect(deps.scanWith).toHaveBeenCalledTimes(1);
-    expect(deps.scanWith).toHaveBeenCalledWith(paramsB, { errorPrefix: "Scan failed" });
-    expect(deps.scanWith).not.toHaveBeenCalledWith(paramsA, { errorPrefix: "Scan failed" });
+    // Barcode-driven scans carry trigger=barcode (#268 §2).
+    expect(deps.scanWith).toHaveBeenCalledWith(
+      { ...paramsB, trigger: "barcode" },
+      { errorPrefix: "Scan failed" },
+    );
+    expect(deps.scanWith).not.toHaveBeenCalledWith(
+      { ...paramsA, trigger: "barcode" },
+      { errorPrefix: "Scan failed" },
+    );
   });
 
   it("camera detection applies, scans with Scan error prefix, prompts on single match", async () => {
@@ -308,7 +323,7 @@ describe("useBarcodeMode", () => {
     expect(deps.onApplyValues).toHaveBeenCalledWith({ dir: "C:/cam", filter: "q" });
     expect(deps.scanWith).toHaveBeenCalledTimes(1);
     expect(deps.scanWith).toHaveBeenCalledWith(
-      { directory: "C:/cam", extension: ".mttl", filter_text: "q", max_depth: 10 },
+      { directory: "C:/cam", extension: ".mttl", filter_text: "q", max_depth: 10, trigger: "barcode" },
       { errorPrefix: "Scan error" },
     );
     expect(deps.onSingleMatch).toHaveBeenCalledTimes(1);
@@ -374,7 +389,7 @@ describe("barcode depth → scan depth mapping", () => {
 
     expect(deps.scanWith).toHaveBeenCalledTimes(1);
     expect(deps.scanWith).toHaveBeenCalledWith(
-      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 3 },
+      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 3, trigger: "barcode" },
       { errorPrefix: "Scan error" },
     );
   });
@@ -388,7 +403,7 @@ describe("barcode depth → scan depth mapping", () => {
 
     expect(deps.scanWith).toHaveBeenCalledTimes(1);
     expect(deps.scanWith).toHaveBeenCalledWith(
-      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 1 },
+      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 1, trigger: "barcode" },
       { errorPrefix: "Scan error" },
     );
   });
@@ -402,7 +417,7 @@ describe("barcode depth → scan depth mapping", () => {
 
     expect(deps.scanWith).toHaveBeenCalledTimes(1);
     expect(deps.scanWith).toHaveBeenCalledWith(
-      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 10 },
+      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 10, trigger: "barcode" },
       { errorPrefix: "Scan error" },
     );
   });
@@ -416,7 +431,7 @@ describe("barcode depth → scan depth mapping", () => {
 
     expect(deps.scanWith).toHaveBeenCalledTimes(1);
     expect(deps.scanWith).toHaveBeenCalledWith(
-      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 1 },
+      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 1, trigger: "barcode" },
       { errorPrefix: "Scan error" },
     );
   });
@@ -430,7 +445,7 @@ describe("barcode depth → scan depth mapping", () => {
 
     expect(deps.scanWith).toHaveBeenCalledTimes(1);
     expect(deps.scanWith).toHaveBeenCalledWith(
-      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 10 },
+      { directory: "C:/cam", extension: ".mttl", filter_text: "", max_depth: 10, trigger: "barcode" },
       { errorPrefix: "Scan error" },
     );
   });

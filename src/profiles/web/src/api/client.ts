@@ -350,12 +350,20 @@ export async function executeScan(
     extension: string;
     filter_text: string;
     max_depth: number;
+    /**
+     * Scan attribution (#268 §2): WHY this scan ran. Machine-issued rescans
+     * set it ("watch" | "barcode" | "auto"); user-initiated scans omit the
+     * key entirely and the server keeps the field off the log line.
+     */
+    trigger?: "watch" | "barcode" | "auto";
   },
   signal?: AbortSignal,
 ): Promise<{ count: number; directory: string; warning?: string }> {
   const res = await fetch("/api/scan", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
+    // `trigger` lands in the body ONLY when present: JSON.stringify drops
+    // absent/undefined keys, so user scans keep the exact body shape.
     body: JSON.stringify(params),
     signal,
   });

@@ -712,6 +712,31 @@ class TestScanPipelineSharedOrchestration:
         assert [r.path for r in legacy] == [d.path for d in dynamic]
 
 
+class TestScanTriggerAttribution:
+    """The pipeline threads trigger= into the SCAN_COMPLETE line (#268 §2)."""
+
+    def test_trigger_threads_into_scan_line(self, tmp_path: Path, caplog) -> None:
+        """scan_and_process_dynamic(trigger="barcode") renders trigger=barcode."""
+        (tmp_path / "app.mttl").write_text("x")
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            scan_and_process_dynamic(str(tmp_path), extension=".mttl", trigger="barcode")
+
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(complete) == 1
+        assert "trigger=barcode filter=" in complete[0]
+
+    def test_default_trigger_omits_field(self, tmp_path: Path, caplog) -> None:
+        """Default scans keep the exact shape: no trigger= field (user default)."""
+        (tmp_path / "app.mttl").write_text("x")
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            scan_and_process(str(tmp_path), extension=".mttl")
+
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert complete and "trigger=" not in complete[0]
+
+
 class TestDynamicScanProgress:
     """Tests for the optional on_progress callback (issue #152)."""
 

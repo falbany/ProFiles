@@ -59,6 +59,10 @@ class ScanRequest(BaseModel):
     # No upper bound: the API accepts any depth >= 1 — the 25-entry cap is
     # UI-side (the dropdown only offers that many).
     max_depth: int | None = Field(default=None, ge=1)
+    # Scan attribution (#268 §2): WHY this scan ran. Validated — an unknown
+    # value is a 422 before the endpoint runs. Absent (old dists, cURL, CLI)
+    # defaults to "user", which keeps the ``trigger=`` field off the log line.
+    trigger: Literal["user", "watch", "barcode", "auto"] = "user"
 
 
 def _resolve_scan_roots(
@@ -265,6 +269,9 @@ async def execute_scan(payload: ScanRequest, request: Request) -> dict:
             column_names=state.config.column_names,
             columns=state.config.columns,
             on_progress=_push_progress,
+            # Scan attribution (#268 §2): the validated payload value
+            # threads to the SCAN_COMPLETE line ("user" renders nothing).
+            trigger=payload.trigger,
         )
         if scan_generation == state.scan_generation:
             state.cached_results = results
