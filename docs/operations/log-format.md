@@ -60,7 +60,7 @@ Every line follows this shape:
 | `COMMAND_TIMEOUT` | Exec timeout | `timeout_s`, `command` |
 | `COMMAND_EXIT` | Exec finished (DEBUG) | `code`, `command` |
 | `COMMAND_FAILED` | Exec exception | `error`, `command` |
-| `COMMAND_OUTPUT` | Blocking command finished — captured stdout+stderr, INFO on success / WARNING otherwise | `code`, `command`, `output` (line breaks escaped as `\n`) |
+| `COMMAND_OUTPUT` | Blocking command finished — captured stdout+stderr, INFO on success / WARNING otherwise | `code`, `command`, `output` (line breaks escaped as `\n`; capped at 2000 chars of escaped text, `truncated=true` appended when cut) |
 | `FILE_REVEALED` | Right-click → Reveal | `path`, `status`, `error` |
 | `EXTERNAL_OPENED` | Right-click → Open folder / Open terminal | `kind`, `path`, `status`, `reason`, `error` |
 | `FILTER_CHANGED` | Right-click → Filter applied | `kind`, `value` |
