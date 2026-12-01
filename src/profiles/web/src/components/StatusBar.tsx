@@ -46,39 +46,39 @@ export function StatusBar({
   onToggleLan,
 }: StatusBarProps) {
   return (
-    <footer className="flex items-center justify-between border-t border-line bg-app px-4 py-2 text-[11px] text-ink-muted transition-colors duration-200">
-      <div className="flex items-center gap-4">
+    <footer className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-line bg-app px-4 py-2 text-[11px] text-ink-muted transition-colors duration-200">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
         {/* Identity pill — hostname / IP links plus the session user. */}
         {systemInfo && (
-          <div className="flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-0.5 text-ink-secondary">
+          <div className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-1 rounded-full border border-line bg-surface px-2.5 py-0.5 text-ink-secondary">
             <Activity className="h-3 w-3 text-status-success-text" />
             <a
               href={`http://${systemInfo.hostname}:${window.location.port}`}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={`Open ProFiles on ${systemInfo.hostname}`}
-              className="font-mono hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1 py-0.5"
+              className="min-w-0 truncate rounded px-1 py-0.5 font-mono hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               {systemInfo.hostname}
             </a>
-            <span className="text-ink-faint">|</span>
+            <span className="shrink-0 text-ink-faint">|</span>
             <a
               href={`http://${systemInfo.ip}:${window.location.port}`}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={`Open ProFiles on ${systemInfo.ip}`}
-              className="font-mono hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 rounded px-1 py-0.5"
+              className="min-w-0 truncate rounded px-1 py-0.5 font-mono hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
             >
               {systemInfo.ip}
             </a>
-            <span className="text-ink-faint">|</span>
-            <span className="flex items-center gap-1" title="Session user">
-              <User className="h-3 w-3 text-ink-faint" />
-              <span>{systemInfo.username || "operator"}</span>
+            <span className="shrink-0 text-ink-faint">|</span>
+            <span className="flex min-w-0 items-center gap-1" title="Session user">
+              <User className="h-3 w-3 shrink-0 text-ink-faint" />
+              <span className="min-w-0 truncate">{systemInfo.username || "operator"}</span>
             </span>
             {onToggleLan !== undefined && (
               <>
-                <span className="text-ink-faint">|</span>
+                <span className="shrink-0 text-ink-faint">|</span>
                 <Tooltip text="LAN access" block={false}>
                   <button
                     onClick={() => onToggleLan(lanEnabled !== true)}
@@ -102,12 +102,12 @@ export function StatusBar({
         )}
       </div>
 
-      <div className="flex items-center gap-3">
-        <span>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="whitespace-nowrap">
           <strong className="text-ink">{fileCount}</strong> files found
         </span>
 
-        <span className="text-ink-faint">|</span>
+        <span className="shrink-0 text-ink-faint">|</span>
 
         {/* Command Palette Button — every action is reachable from here (#224) */}
         {onOpenCommandPalette && (
@@ -115,7 +115,7 @@ export function StatusBar({
           <button
             onClick={onOpenCommandPalette}
             aria-keyshortcuts="Control+Shift+P"
-            className="focus-ring flex items-center gap-1 text-ink-muted hover:text-ink"
+            className="focus-ring flex items-center gap-1 whitespace-nowrap text-ink-muted hover:text-ink"
           >
             <Command className="h-3 w-3" />
             <span>Commands</span>
@@ -129,7 +129,7 @@ export function StatusBar({
           <button
             onClick={onOpenDocs}
             aria-keyshortcuts="Control+Shift+D"
-            className="focus-ring flex items-center gap-1 text-ink-muted hover:text-ink"
+            className="focus-ring flex items-center gap-1 whitespace-nowrap text-ink-muted hover:text-ink"
           >
             <BookOpen className="h-3 w-3" />
             <span>Docs</span>
@@ -142,14 +142,14 @@ export function StatusBar({
         <button
           onClick={onOpenLog}
 
-          className="focus-ring flex items-center gap-1 text-ink-muted hover:text-ink"
+          className="focus-ring flex items-center gap-1 whitespace-nowrap text-ink-muted hover:text-ink"
         >
           <FileText className="h-3 w-3" />
           <span>Logs</span>
         </button>
         </Tooltip>
 
-        <span className="text-ink-faint">|</span>
+        <span className="shrink-0 text-ink-faint">|</span>
 
         {/* Reload Config Button */}
         {onReloadConfig && (
@@ -157,7 +157,7 @@ export function StatusBar({
           <button
             onClick={onReloadConfig}
 
-            className="focus-ring flex items-center gap-1 text-ink-muted hover:text-ink"
+            className="focus-ring flex items-center gap-1 whitespace-nowrap text-ink-muted hover:text-ink"
           >
             <RefreshCw className="h-3 w-3" />
             <span>Reload</span>
@@ -172,7 +172,7 @@ export function StatusBar({
             onClick={onExport}
             disabled={exportDisabled}
 
-            className="focus-ring flex items-center gap-1 rounded text-ink-muted hover:text-ink disabled:opacity-40 disabled:hover:text-ink-muted"
+            className="focus-ring flex items-center gap-1 whitespace-nowrap rounded text-ink-muted hover:text-ink disabled:opacity-40 disabled:hover:text-ink-muted"
           >
             <Download className="h-3 w-3" />
             <span>Export CSV</span>
@@ -182,7 +182,7 @@ export function StatusBar({
 
         {/* Language Switcher */}
         {onLanguageChange && (
-          <div className="flex items-center overflow-hidden rounded border border-line text-[10px]">
+          <div className="flex shrink-0 items-center overflow-hidden rounded border border-line text-[10px]">
             <Tooltip text="English" block={false}>
             <button
               onClick={() => onLanguageChange("en")}
@@ -214,7 +214,7 @@ export function StatusBar({
         <button
           onClick={onOpenConfig}
 
-          className="focus-ring flex items-center gap-1 text-ink-muted hover:text-ink"
+          className="focus-ring flex items-center gap-1 whitespace-nowrap text-ink-muted hover:text-ink"
         >
           <Settings className="h-3 w-3" />
           <span>Config</span>
@@ -225,7 +225,7 @@ export function StatusBar({
         <Tooltip text={`Switch to ${theme === "dark" ? "light" : "dark"} mode`} block={false}>
         <button
           onClick={onToggleTheme}
-          className="focus-ring flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-muted hover:bg-elevated hover:text-status-warning-text"
+          className="focus-ring flex items-center gap-1 whitespace-nowrap rounded px-1.5 py-0.5 text-ink-muted hover:bg-elevated hover:text-status-warning-text"
         >
           {theme === "dark" ? <Sun className="h-3 w-3 text-status-warning-text" /> : <Moon className="h-3 w-3 text-chip-indigo-text" />}
           <span>{theme === "dark" ? "Light" : "Dark"}</span>
