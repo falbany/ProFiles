@@ -173,20 +173,55 @@ class TestConfigEvents:
     def test_reload_failed(self, caplog: pytest.LogCaptureFixture) -> None:
         logger = logging.getLogger("test_reload_failed")
         with caplog.at_level(logging.ERROR, logger=logger.name):
-            config_reload_failed(logger, error="parse error")
-        assert 'CONFIG_RELOAD_FAILED error="parse error"' in caplog.text
+            config_reload_failed(logger, path="/a/b/.profiles", error="parse error")
+        assert 'CONFIG_RELOAD_FAILED path=/a/b/.profiles error="parse error"' in caplog.text
 
-    def test_invalid(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_invalid")
+    def test_invalid_minimal(self, caplog: pytest.LogCaptureFixture) -> None:
+        """Without a ruamel mark or a pydantic loc only path= and error= appear."""
+        logger = logging.getLogger("test_invalid_minimal")
         with caplog.at_level(logging.ERROR, logger=logger.name):
-            config_invalid(logger, error="missing key")
-        assert 'CONFIG_INVALID error="missing key"' in caplog.text
+            config_invalid(logger, path="/a/.profiles", error="missing key")
+        assert 'CONFIG_INVALID path=/a/.profiles error="missing key"' in caplog.text
+
+    def test_invalid_full_shape(self, caplog: pytest.LogCaptureFixture) -> None:
+        """Key order is path, line, col, field, then error last (design §3)."""
+        logger = logging.getLogger("test_invalid_full_shape")
+        with caplog.at_level(logging.ERROR, logger=logger.name):
+            config_invalid(
+                logger,
+                path="/a b/base.profiles",
+                error="ScannerError: mapping values are not allowed here",
+                line=12,
+                col=3,
+                field="defaults theme",
+            )
+        record = next(r for r in caplog.records if "CONFIG_INVALID" in r.getMessage())
+        assert (
+            record.getMessage()
+            == 'CONFIG_INVALID path="/a b/base.profiles" line=12 col=3 field="defaults theme" '
+            'error="ScannerError: mapping values are not allowed here"'
+        )
+
+    def test_invalid_escapes_newlines_in_error(self, caplog: pytest.LogCaptureFixture) -> None:
+        """Multi-line error strings are escaped so the record stays one line."""
+        logger = logging.getLogger("test_invalid_escapes")
+        with caplog.at_level(logging.ERROR, logger=logger.name):
+            config_invalid(
+                logger,
+                path="/a/.profiles",
+                error="ValidationError: 1 error\ndefaults.theme\n  bad value",
+            )
+        record = next(r for r in caplog.records if "CONFIG_INVALID" in r.getMessage())
+        assert "\n" not in record.getMessage()
+        assert 'error="ValidationError: 1 error\\ndefaults.theme\\n  bad value"' in (
+            record.getMessage()
+        )
 
     def test_create_failed(self, caplog: pytest.LogCaptureFixture) -> None:
         logger = logging.getLogger("test_create_failed")
         with caplog.at_level(logging.ERROR, logger=logger.name):
-            config_create_failed(logger, error="disk full")
-        assert 'CONFIG_CREATE_FAILED error="disk full"' in caplog.text
+            config_create_failed(logger, path="/a/b/.profiles", error="disk full")
+        assert 'CONFIG_CREATE_FAILED path=/a/b/.profiles error="disk full"' in caplog.text
 
 
 # ---------------------------------------------------------------------------

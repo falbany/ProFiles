@@ -9,6 +9,8 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from pydantic import ValidationError
+
 from profiles.core.config.inheritance import resolve_configs
 from profiles.core.config.io.yaml_io import find_config_file as _find_config_file
 from profiles.core.config.io.yaml_io import read_yaml, read_yaml_text
@@ -142,15 +144,20 @@ class ConfigReader:
             self._build_column_configs(config)
             return config
         except Exception as e:
-            # Catch ALL YAML parsing errors (escape chars, syntax errors, etc.)
-            logger.error(
-                "Failed to parse configuration file: %s\n"
-                "Error: %s: %s\n"
-                "Falling back to defaults from %s",
-                self._config_path,
-                type(e).__name__,
-                e,
-                Path.cwd(),
+            # Catch ALL YAML parsing errors (escape chars, syntax errors,
+            # etc.) as one single-line structured event; the fallback to
+            # defaults is unchanged. ruamel syntax errors carry a
+            # ``problem_mark`` (0-based) — surface it 1-based when
+            # present; mark-less errors simply omit line/col (#268 §3).
+            mark = getattr(e, "problem_mark", None)
+            mark_line = getattr(mark, "line", None)
+            mark_col = getattr(mark, "column", None)
+            events.config_invalid(
+                logger,
+                path=str(self._config_path),
+                error=f"{type(e).__name__}: {e}",
+                line=mark_line + 1 if mark_line is not None else None,
+                col=mark_col + 1 if mark_col is not None else None,
             )
             self._build_column_configs(config)
             return config
@@ -163,10 +170,19 @@ class ConfigReader:
             self._apply_hooks(config, schema)
             config.configurations = self._build_configurations(schema)
         except Exception as e:
-            # Catch validation/schema errors
+            # Catch validation/schema errors — name the offending field
+            # from the pydantic loc when a single error is available
+            # (multiple errors or no loc simply omit field=).
+            field = None
+            if isinstance(e, ValidationError):
+                found = e.errors()
+                if len(found) == 1:
+                    field = ".".join(str(part) for part in found[0].get("loc", ())) or None
             events.config_invalid(
                 logger,
-                error=f"{type(e).__name__}: {e} (path={self._config_path})",
+                path=str(self._config_path),
+                error=f"{type(e).__name__}: {e}",
+                field=field,
             )
             self._build_column_configs(config)
             return config

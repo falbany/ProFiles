@@ -155,6 +155,36 @@ class TestLoadConfiguration:
             app._load_configuration(mock_logger)
         assert exc.value.code == 1
 
+    def test_missing_config_emits_path_key(self, mocker, tmp_path) -> None:  # type: ignore[no-untyped-def]
+        """Not-found exits; CONFIG_INVALID carries path= outside the quoted error."""
+        mocker.patch("profiles.app.configure_logger")
+        missing = tmp_path / ".profiles"
+        mocker.patch("profiles.app.resolve_config_path", return_value=missing)
+        app = ProFileApp()
+        mock_logger = mocker.MagicMock()
+        with pytest.raises(SystemExit) as exc:
+            app._load_configuration(mock_logger)
+        assert exc.value.code == 1
+        text = " ".join(str(call.args[1]) for call in mock_logger.error.call_args_list)
+        assert f"path={missing}" in text
+        assert 'error="Config file not found"' in text
+
+    def test_oserror_exits_with_path_key(self, mocker, tmp_path) -> None:  # type: ignore[no-untyped-def]
+        """A load failure exits; CONFIG_INVALID carries path= as its own key."""
+        mocker.patch("profiles.app.configure_logger")
+        resolved = tmp_path / ".profiles"
+        resolved.write_text("", encoding="utf-8")
+        mocker.patch("profiles.app.resolve_config_path", return_value=resolved)
+        mocker.patch("profiles.app.load_config", side_effect=OSError("bad file"))
+        app = ProFileApp()
+        mock_logger = mocker.MagicMock()
+        with pytest.raises(SystemExit) as exc:
+            app._load_configuration(mock_logger)
+        assert exc.value.code == 1
+        text = " ".join(str(call.args[1]) for call in mock_logger.error.call_args_list)
+        assert f"path={resolved}" in text
+        assert 'error="bad file"' in text
+
     def test_valueerror_exits(self, mocker) -> None:  # type: ignore[no-untyped-def]
         mocker.patch("profiles.app.configure_logger")
         mocker.patch("profiles.app.load_config", side_effect=ValueError("bad value"))
