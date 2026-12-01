@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import pytest
@@ -131,3 +132,85 @@ async def test_reload_reports_theme_change(config_state: ServerState, tmp_path: 
 
     assert response.status_code == 200
     assert response.json()["theme"] == "light"
+
+
+# ---------------------------------------------------------------------------
+# Telemetry wiring (issue #268 §7): the reload endpoint emits
+# config_reloaded on success and config_reload_failed on both failure paths.
+# ---------------------------------------------------------------------------
+
+
+def _event_records(caplog: pytest.LogCaptureFixture, event: str) -> list[logging.LogRecord]:
+    """Caplog records whose formatted message carries *event*."""
+    return [r for r in caplog.records if event in r.message]
+
+
+@pytest.mark.anyio
+async def test_reload_success_emits_config_reloaded(
+    config_state: ServerState, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A successful reload logs CONFIG_RELOADED carrying the config path (INFO)."""
+    config_path = tmp_path / ".profiles"
+    config_path.write_text("version: 1\n", encoding="utf-8")
+    config_state.config.config_path = config_path
+    config_state.config_path = config_path
+
+    app = create_app(config_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            await client.post("/api/config/reload")
+
+    records = _event_records(caplog, "CONFIG_RELOADED")
+    assert len(records) == 1
+    assert f"path={config_path}" in records[0].message
+    assert records[0].levelno == logging.INFO
+    assert not _event_records(caplog, "CONFIG_RELOAD_FAILED")
+
+
+@pytest.mark.anyio
+async def test_reload_missing_file_emits_config_reload_failed(
+    config_state: ServerState, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The missing-path degrade branch logs CONFIG_RELOAD_FAILED (ERROR)."""
+    missing = tmp_path / "gone.profiles"
+    config_state.config.config_path = missing
+    config_state.config_path = missing
+
+    app = create_app(config_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            response = await client.post("/api/config/reload")
+
+    assert response.status_code == 200
+    assert response.json()["reloaded"] is False
+    records = _event_records(caplog, "CONFIG_RELOAD_FAILED")
+    assert len(records) == 1
+    assert f"path={missing}" in records[0].message
+    assert 'error="config file not found"' in records[0].message
+    assert records[0].levelno == logging.ERROR
+    assert not _event_records(caplog, "CONFIG_RELOADED")
+
+
+@pytest.mark.anyio
+async def test_reload_invalid_file_emits_config_reload_failed(
+    config_state: ServerState, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The ValueError→400 branch logs CONFIG_RELOAD_FAILED before raising."""
+    config_path = tmp_path / ".profiles"
+    config_path.write_text("defaults: [unclosed", encoding="utf-8")
+    config_state.config.config_path = config_path
+    config_state.config_path = config_path
+
+    app = create_app(config_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            response = await client.post("/api/config/reload")
+
+    assert response.status_code == 400
+    records = _event_records(caplog, "CONFIG_RELOAD_FAILED")
+    assert len(records) == 1
+    assert f"path={config_path}" in records[0].message
+    error_field = [part for part in records[0].message.split() if part.startswith("error=")]
+    assert error_field and error_field[0] != 'error=""'
+    assert records[0].levelno == logging.ERROR
+    assert not _event_records(caplog, "CONFIG_RELOADED")

@@ -6,6 +6,7 @@ import base64
 import binascii
 import hashlib
 import logging
+import time
 from io import BytesIO
 from types import ModuleType
 from typing import TYPE_CHECKING
@@ -16,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from profiles.core import actions
 from profiles.core.processing.file_metadata import FileMetadata, get_file_metadata
+from profiles.core.telemetry import events
 from profiles.core.telemetry.diagnostics import default_log_path
 from profiles.server.state import ServerState
 from profiles.utils.file_utils import open_file_explorer
@@ -26,6 +28,10 @@ if TYPE_CHECKING:
     from zxingcpp import BarcodeFormat, BarcodeFormats
 
 logger = logging.getLogger("profiles.server.actions")
+
+# Telemetry logger — same module-level lookup as routes/scan.py: the
+# "profiles" logger writes profiles.log (issue #268 §7 route-level events).
+_LOGGER = logging.getLogger("profiles")
 
 router = APIRouter(prefix="/api/actions", tags=["actions"])
 
@@ -52,12 +58,27 @@ class LaunchWithArgsRequest(BaseModel):
 
 @router.post("/open-folder")
 async def open_folder(payload: PathRequest) -> dict:
-    """Open folder in host file manager."""
+    """Open folder in host file manager.
+
+    The open runs inline through the utils helper (no core detour), so the
+    EXTERNAL_OPENED event is emitted right here at the route — the same
+    route-level emission precedent as ``routes/scan.py`` (issue #268 §7).
+    """
     path = normalize_user_path(payload.file_path)
     target_dir = path if path.is_dir() else path.parent
     if not target_dir.exists():
         raise HTTPException(status_code=404, detail="Directory does not exist")
     success = open_file_explorer(str(target_dir))
+    if success:
+        events.external_opened(_LOGGER, kind="folder", path=str(target_dir), status="ok")
+    else:
+        events.external_opened(
+            _LOGGER,
+            kind="folder",
+            path=str(target_dir),
+            status="failed",
+            reason="file manager open failed",
+        )
     return {"success": success}
 
 
@@ -68,7 +89,7 @@ async def open_terminal(payload: PathRequest) -> dict:
     target_dir = path if path.is_dir() else path.parent
     if not target_dir.exists():
         raise HTTPException(status_code=404, detail="Directory does not exist")
-    res = actions.open_terminal_in_directory(target_dir)
+    res = actions.open_terminal_in_directory(target_dir, logger=_LOGGER)
     return {
         "status": str(res.status.value) if hasattr(res.status, "value") else str(res.status),
         "message": res.message,
@@ -163,7 +184,7 @@ async def launch_file(payload: LaunchRequest, request: Request) -> dict:
 async def reveal_file(payload: PathRequest) -> dict:
     """Reveal file in host file explorer."""
     path = normalize_user_path(payload.file_path)
-    result = actions.reveal_in_file_manager(path)
+    result = actions.reveal_in_file_manager(path, logger=_LOGGER)
     if result.status != actions.ActionStatus.SUCCESS:
         status_code = 404 if result.status == actions.ActionStatus.NOT_FOUND else 500
         raise HTTPException(status_code=status_code, detail=result.message)
@@ -203,7 +224,12 @@ async def delete_file(payload: PathRequest) -> dict:
 
 @router.post("/hash")
 async def compute_hash(payload: HashRequest) -> dict:
-    """Compute cryptographic hash of file."""
+    """Compute cryptographic hash of file.
+
+    Emits HASH_COMPUTED (issue #268 §7): ``status="ok"`` with the measured
+    ``duration_ms`` on success, ``status="failed"`` before the 500 when the
+    read fails. The 404/400 pre-checks are client errors, not telemetry.
+    """
     path = normalize_user_path(payload.file_path)
     if not path.exists() or not path.is_file():
         raise HTTPException(status_code=404, detail="File does not exist")
@@ -216,13 +242,21 @@ async def compute_hash(payload: HashRequest) -> dict:
     else:
         raise HTTPException(status_code=400, detail="Unsupported hash algorithm")
 
+    started = time.perf_counter()
     try:
         with open(path, "rb") as f:
             for chunk in iter(lambda: f.read(65536), b""):
                 hasher.update(chunk)
     except OSError as exc:
+        events.hash_computed(
+            _LOGGER, algorithm=algo, path=str(path), status="failed", error=str(exc)
+        )
         raise HTTPException(status_code=500, detail="Error reading file") from exc
+    duration_ms = (time.perf_counter() - started) * 1000
 
+    events.hash_computed(
+        _LOGGER, algorithm=algo, path=str(path), status="ok", duration_ms=duration_ms
+    )
     return {"algorithm": algo, "hash": hasher.hexdigest()}
 
 

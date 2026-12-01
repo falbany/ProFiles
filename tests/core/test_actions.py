@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+
+import pytest
 
 import profiles.utils.file_utils as file_utils
 from profiles.config import AppConfig, MachineConfiguration
@@ -1033,6 +1036,141 @@ class TestOpenTerminalInDirectory:
             result = actions.open_terminal_in_directory(tmp_path)
         assert result.status is ActionStatus.FAILED
         assert "No terminal emulator" in result.message
+
+
+# ---------------------------------------------------------------------------
+# Telemetry wiring (issue #268 §7): reveal / open-terminal emit their
+# designed events through the optional logger (launch_selected_file pattern).
+# ---------------------------------------------------------------------------
+
+
+def _event_records(caplog: pytest.LogCaptureFixture, event: str) -> list[logging.LogRecord]:
+    """Caplog records whose formatted message carries *event*."""
+    return [r for r in caplog.records if event in r.message]
+
+
+class TestRevealTelemetry:
+    """reveal_in_file_manager() emits FILE_REVEALED when given a logger."""
+
+    @patch("profiles.core.actions.subprocess.Popen")
+    def test_success_emits_file_revealed_ok(
+        self, mock_popen: MagicMock, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        target = tmp_path / "thing.txt"
+        target.write_text("")
+        with (
+            caplog.at_level(logging.DEBUG, logger="profiles"),
+            patch("profiles.core.actions.sys.platform", "darwin"),
+        ):
+            result = actions.reveal_in_file_manager(target, logger=logging.getLogger("profiles"))
+        assert result.status is ActionStatus.SUCCESS
+        records = _event_records(caplog, "FILE_REVEALED")
+        assert len(records) == 1
+        message = records[0].message
+        assert f"path={target}" in message
+        assert 'status="ok"' in message
+        assert "error=" not in message
+        assert records[0].levelno == logging.DEBUG
+
+    def test_missing_file_emits_file_revealed_failed(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        missing = tmp_path / "missing.txt"
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            result = actions.reveal_in_file_manager(missing, logger=logging.getLogger("profiles"))
+        assert result.status is ActionStatus.NOT_FOUND
+        records = _event_records(caplog, "FILE_REVEALED")
+        assert len(records) == 1
+        message = records[0].message
+        assert f"path={missing}" in message
+        assert 'status="failed"' in message
+        assert 'error="file not found"' in message
+        assert records[0].levelno == logging.DEBUG
+
+    @patch("profiles.core.actions.subprocess.Popen")
+    def test_oserror_emits_file_revealed_failed(
+        self, mock_popen: MagicMock, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        mock_popen.side_effect = OSError("spawn denied")
+        target = tmp_path / "thing.txt"
+        target.write_text("")
+        with (
+            caplog.at_level(logging.DEBUG, logger="profiles"),
+            patch("profiles.core.actions.sys.platform", "darwin"),
+        ):
+            result = actions.reveal_in_file_manager(target, logger=logging.getLogger("profiles"))
+        assert result.status is ActionStatus.FAILED
+        records = _event_records(caplog, "FILE_REVEALED")
+        assert len(records) == 1
+        message = records[0].message
+        assert 'status="failed"' in message
+        assert 'error="spawn denied"' in message
+
+
+class TestOpenTerminalTelemetry:
+    """open_terminal_in_directory() emits EXTERNAL_OPENED when given a logger."""
+
+    @patch("profiles.core.actions.subprocess.Popen")
+    def test_success_emits_external_opened_ok(
+        self, mock_popen: MagicMock, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        with (
+            caplog.at_level(logging.DEBUG, logger="profiles"),
+            patch("profiles.core.actions.sys.platform", "darwin"),
+        ):
+            result = actions.open_terminal_in_directory(
+                tmp_path, logger=logging.getLogger("profiles")
+            )
+        assert result.status is ActionStatus.SUCCESS
+        records = _event_records(caplog, "EXTERNAL_OPENED")
+        assert len(records) == 1
+        message = records[0].message
+        assert 'kind="terminal"' in message
+        assert f"path={tmp_path}" in message
+        assert 'status="ok"' in message
+        assert records[0].levelno == logging.DEBUG
+
+    def test_not_a_directory_emits_external_opened_failed(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        target = tmp_path / "a.txt"
+        target.write_text("")
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            result = actions.open_terminal_in_directory(
+                target, logger=logging.getLogger("profiles")
+            )
+        assert result.status is ActionStatus.NOT_FOUND
+        records = _event_records(caplog, "EXTERNAL_OPENED")
+        assert len(records) == 1
+        message = records[0].message
+        assert 'kind="terminal"' in message
+        assert f"path={target}" in message
+        assert 'status="failed"' in message
+        assert 'error="not a directory"' in message
+
+    @patch("profiles.core.actions.shutil.which", return_value=None)
+    @patch("profiles.core.actions.subprocess.Popen")
+    def test_no_terminal_emits_external_opened_failed(
+        self,
+        mock_popen: MagicMock,
+        mock_which: MagicMock,
+        tmp_path: Path,
+        caplog: pytest.LogCaptureFixture,
+    ) -> None:
+        with (
+            caplog.at_level(logging.DEBUG, logger="profiles"),
+            patch("profiles.core.actions.sys.platform", "linux"),
+        ):
+            result = actions.open_terminal_in_directory(
+                tmp_path, logger=logging.getLogger("profiles")
+            )
+        assert result.status is ActionStatus.FAILED
+        records = _event_records(caplog, "EXTERNAL_OPENED")
+        assert len(records) == 1
+        message = records[0].message
+        assert 'kind="terminal"' in message
+        assert 'status="failed"' in message
+        assert 'error="no terminal emulator found"' in message
 
 
 class TestPostLaunchPhase:
