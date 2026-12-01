@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request
@@ -15,9 +16,14 @@ from profiles.core.config.service import resolve_selection
 from profiles.core.config.template import render_starter_template
 from profiles.core.paths import default_search_directory
 from profiles.core.processing import scanner
+from profiles.core.telemetry import events
 from profiles.launch.creation import propose_creation
 from profiles.server.state import ServerState
 from profiles.utils.path_utils import normalize_user_path
+
+# Telemetry logger — same module-level lookup as routes/scan.py: the
+# "profiles" logger writes profiles.log (issue #268 §7 route-level events).
+_LOGGER = logging.getLogger("profiles")
 
 router = APIRouter(prefix="/api/config", tags=["config"])
 
@@ -393,6 +399,10 @@ async def reload_config_endpoint(request: Request) -> dict:
     The active path is resolved exactly like launch time
     (``ServerState.active_config_path``), so Reload picks up edits made
     to the attached ``.profiles`` file without restarting the server.
+
+    Emits CONFIG_RELOADED on success and CONFIG_RELOAD_FAILED on both
+    failure paths — the missing-path degrade and the ValueError-400
+    (issue #268 §7).
     """
     state: ServerState = request.app.state.server_state
     config_path = state.active_config_path()
@@ -400,6 +410,7 @@ async def reload_config_endpoint(request: Request) -> dict:
     if not config_path.exists():
         # Degrade gracefully: keep the in-memory configuration and let the
         # client explain the situation instead of silently wiping state.
+        events.config_reload_failed(_LOGGER, path=str(config_path), error="config file not found")
         response = _config_response(state)
         response["reloaded"] = False
         return response
@@ -410,6 +421,7 @@ async def reload_config_endpoint(request: Request) -> dict:
             display_name=config_path.name,
         )
     except ValueError as exc:
+        events.config_reload_failed(_LOGGER, path=str(config_path), error=str(exc))
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     loaded.config_path = config_path
@@ -420,6 +432,7 @@ async def reload_config_endpoint(request: Request) -> dict:
     state.active_directory = _choose_active_directory(loaded, config_path)
     # The re-derived selection is a plain path, never a group (#255).
     state.active_config_name = None
+    events.config_reloaded(_LOGGER, path=str(config_path))
     response = _config_response(state)
     response["reloaded"] = True
     return response

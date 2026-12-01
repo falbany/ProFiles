@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import builtins
+import logging
 from pathlib import Path
 from unittest.mock import patch
 
@@ -81,7 +83,7 @@ async def test_reveal_selects_file_and_returns_action_result(
 
     assert response.status_code == 200
     assert response.json() == {"status": "success", "message": "Revealed", "path": str(target)}
-    reveal.assert_called_once_with(target)
+    reveal.assert_called_once_with(target, logger=logging.getLogger("profiles"))
 
 
 @pytest.mark.anyio
@@ -112,7 +114,7 @@ async def test_reveal_keeps_symlink_form_of_user_path(
             )
 
     assert response.status_code == 200
-    reveal.assert_called_once_with(link / "sample.txt")
+    reveal.assert_called_once_with(link / "sample.txt", logger=logging.getLogger("profiles"))
 
 
 @pytest.mark.anyio
@@ -378,3 +380,131 @@ async def test_export_csv_reports_failure_without_raising(test_state: ServerStat
 
     assert response.status_code == 200
     assert response.json()["status"] == "failed"
+
+
+# ---------------------------------------------------------------------------
+# Telemetry wiring (issue #268 §7): the hash and open-folder routes emit
+# their designed events — hash_computed / external_opened.
+# ---------------------------------------------------------------------------
+
+
+def _event_records(caplog: pytest.LogCaptureFixture, event: str) -> list[logging.LogRecord]:
+    """Caplog records whose formatted message carries *event*."""
+    return [r for r in caplog.records if event in r.message]
+
+
+@pytest.mark.anyio
+async def test_hash_success_emits_hash_computed_ok(
+    test_state: ServerState, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The /hash route logs HASH_COMPUTED status="ok" with the measured duration."""
+    target = tmp_path / "sample.mttl"
+    target.write_text("hash me", encoding="utf-8")
+    app = create_app(test_state)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            response = await client.post(
+                "/api/actions/hash", json={"file_path": str(target), "algorithm": "md5"}
+            )
+
+    assert response.status_code == 200
+    records = _event_records(caplog, "HASH_COMPUTED")
+    assert len(records) == 1
+    message = records[0].message
+    assert 'algorithm="md5"' in message
+    assert f"path={target}" in message
+    assert 'status="ok"' in message
+    assert "duration_ms=" in message
+    assert records[0].levelno == logging.INFO
+
+
+@pytest.mark.anyio
+async def test_hash_read_failure_emits_hash_computed_failed(
+    test_state: ServerState, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An OSError mid-hash logs HASH_COMPUTED status="failed" before the 500."""
+    target = tmp_path / "sample.mttl"
+    target.write_text("hash me", encoding="utf-8")
+    real_open = builtins.open
+
+    def failing_open(file: object, *args: object, **kwargs: object) -> object:
+        if str(file) == str(target):
+            raise OSError("disk unavailable")
+        return real_open(file, *args, **kwargs)  # type: ignore[arg-type]
+
+    app = create_app(test_state)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        with (
+            caplog.at_level(logging.DEBUG, logger="profiles"),
+            patch("builtins.open", side_effect=failing_open),
+        ):
+            response = await client.post(
+                "/api/actions/hash", json={"file_path": str(target), "algorithm": "md5"}
+            )
+
+    assert response.status_code == 500
+    records = _event_records(caplog, "HASH_COMPUTED")
+    assert len(records) == 1
+    message = records[0].message
+    assert 'algorithm="md5"' in message
+    assert f"path={target}" in message
+    assert 'status="failed"' in message
+    assert 'error="disk unavailable"' in message
+    assert records[0].levelno == logging.DEBUG
+
+
+@pytest.mark.anyio
+async def test_open_folder_success_emits_external_opened_ok(
+    test_state: ServerState, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The /open-folder route logs EXTERNAL_OPENED kind="folder" status="ok"."""
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    app = create_app(test_state)
+
+    with patch("profiles.server.routes.actions.open_file_explorer", return_value=True):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            with caplog.at_level(logging.DEBUG, logger="profiles"):
+                response = await client.post(
+                    "/api/actions/open-folder", json={"file_path": str(folder)}
+                )
+
+    assert response.status_code == 200
+    assert response.json() == {"success": True}
+    records = _event_records(caplog, "EXTERNAL_OPENED")
+    assert len(records) == 1
+    message = records[0].message
+    assert 'kind="folder"' in message
+    assert f"path={folder}" in message
+    assert 'status="ok"' in message
+    assert records[0].levelno == logging.DEBUG
+
+
+@pytest.mark.anyio
+async def test_open_folder_failure_emits_external_opened_failed(
+    test_state: ServerState, tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """A failed explorer open logs EXTERNAL_OPENED status="failed" with a reason."""
+    folder = tmp_path / "folder"
+    folder.mkdir()
+    app = create_app(test_state)
+
+    with patch("profiles.server.routes.actions.open_file_explorer", return_value=False):
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            with caplog.at_level(logging.DEBUG, logger="profiles"):
+                response = await client.post(
+                    "/api/actions/open-folder", json={"file_path": str(folder)}
+                )
+
+    assert response.status_code == 200
+    assert response.json() == {"success": False}
+    records = _event_records(caplog, "EXTERNAL_OPENED")
+    assert len(records) == 1
+    message = records[0].message
+    assert 'kind="folder"' in message
+    assert f"path={folder}" in message
+    assert 'status="failed"' in message
+    assert 'reason="file manager open failed"' in message
+    assert records[0].levelno == logging.DEBUG

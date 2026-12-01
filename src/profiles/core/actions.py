@@ -506,7 +506,11 @@ def clear_file(
 # ---------------------------------------------------------------------------
 
 
-def reveal_in_file_manager(file_path: Path) -> ActionResult:
+def reveal_in_file_manager(
+    file_path: Path,
+    *,
+    logger: logging.Logger | None = None,
+) -> ActionResult:
     """Reveal *file_path* in the OS file explorer.
 
     macOS uses ``open -R`` (select in Finder).
@@ -515,11 +519,17 @@ def reveal_in_file_manager(file_path: Path) -> ActionResult:
 
     Args:
         file_path: Path of the file to reveal.
+        logger: Optional telemetry logger; when given, the outcome is
+            recorded as FILE_REVEALED (issue #268 §7).
 
     Returns:
         ``ActionResult`` describing the outcome.
     """
     if not file_path.exists():
+        if logger is not None:
+            events.file_revealed(
+                logger, path=str(file_path), status="failed", error="file not found"
+            )
         return ActionResult(
             status=ActionStatus.NOT_FOUND,
             message=f"The file does not exist:\n{file_path}",
@@ -543,18 +553,29 @@ def reveal_in_file_manager(file_path: Path) -> ActionResult:
         else:
             # Linux: open parent directory
             if not open_file_explorer(file_path.parent):
+                if logger is not None:
+                    events.file_revealed(
+                        logger,
+                        path=str(file_path),
+                        status="failed",
+                        error="file manager open failed",
+                    )
                 return ActionResult(
                     status=ActionStatus.FAILED,
                     message=f"Could not open file manager for:\n{file_path}",
                     path=file_path,
                 )
     except OSError as exc:
+        if logger is not None:
+            events.file_revealed(logger, path=str(file_path), status="failed", error=str(exc))
         return ActionResult(
             status=ActionStatus.FAILED,
             message=f"Failed to reveal file:\n{exc}",
             path=file_path,
         )
 
+    if logger is not None:
+        events.file_revealed(logger, path=str(file_path), status="ok")
     return ActionResult(
         status=ActionStatus.SUCCESS,
         message=f"Revealed in file manager:\n{file_path}",
@@ -562,7 +583,11 @@ def reveal_in_file_manager(file_path: Path) -> ActionResult:
     )
 
 
-def open_terminal_in_directory(path: Path) -> ActionResult:
+def open_terminal_in_directory(
+    path: Path,
+    *,
+    logger: logging.Logger | None = None,
+) -> ActionResult:
     """Open a terminal session in *path* (which must be a directory).
 
     macOS: ``open -a Terminal <path>``
@@ -572,11 +597,18 @@ def open_terminal_in_directory(path: Path) -> ActionResult:
 
     Args:
         path: Directory to open the terminal in.
+        logger: Optional telemetry logger; when given, the outcome is
+            recorded as EXTERNAL_OPENED with ``kind="terminal"``
+            (issue #268 §7).
 
     Returns:
         ``ActionResult`` describing the outcome.
     """
     if not path.is_dir():
+        if logger is not None:
+            events.external_opened(
+                logger, kind="terminal", path=str(path), status="failed", error="not a directory"
+            )
         return ActionResult(
             status=ActionStatus.NOT_FOUND,
             message=f"Not a directory:\n{path}",
@@ -606,6 +638,14 @@ def open_terminal_in_directory(path: Path) -> ActionResult:
                     opener = cmd
                     break
             if opener is None:
+                if logger is not None:
+                    events.external_opened(
+                        logger,
+                        kind="terminal",
+                        path=str(path),
+                        status="failed",
+                        error="no terminal emulator found",
+                    )
                 return ActionResult(
                     status=ActionStatus.FAILED,
                     message=f"No terminal emulator found.\nFolder: {path}",
@@ -614,12 +654,18 @@ def open_terminal_in_directory(path: Path) -> ActionResult:
             with subprocess.Popen(opener):
                 pass
     except OSError as exc:
+        if logger is not None:
+            events.external_opened(
+                logger, kind="terminal", path=str(path), status="failed", error=str(exc)
+            )
         return ActionResult(
             status=ActionStatus.FAILED,
             message=f"Failed to open terminal:\n{exc}",
             path=path,
         )
 
+    if logger is not None:
+        events.external_opened(logger, kind="terminal", path=str(path), status="ok")
     return ActionResult(
         status=ActionStatus.SUCCESS,
         message=f"Terminal opened in:\n{path}",
