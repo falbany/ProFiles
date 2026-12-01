@@ -168,19 +168,45 @@ def config_created(logger: logging.Logger, *, path: str) -> None:
     logger.info("CONFIG_CREATED path=%s", _quote(path))
 
 
-def config_reload_failed(logger: logging.Logger, *, error: str) -> None:
+def config_reload_failed(logger: logging.Logger, *, path: str, error: str) -> None:
     """Emit CONFIG_RELOAD_FAILED."""
-    logger.error('CONFIG_RELOAD_FAILED error="%s"', error)
+    logger.error('CONFIG_RELOAD_FAILED path=%s error="%s"', _quote(path), error)
 
 
-def config_invalid(logger: logging.Logger, *, error: str) -> None:
-    """Emit CONFIG_INVALID."""
-    logger.error('CONFIG_INVALID error="%s"', error)
+def config_invalid(
+    logger: logging.Logger,
+    *,
+    path: str,
+    error: str,
+    line: int | None = None,
+    col: int | None = None,
+    field: str | None = None,
+) -> None:
+    """Emit CONFIG_INVALID — the active configuration file is unusable.
+
+    *path* is required and comes first (issue #268 §3). ``line``/``col``
+    (1-based) are emitted when the YAML syntax error carries a ruamel
+    ``problem_mark``; ``field`` carries the dotted pydantic ``loc`` of a
+    schema error. Each optional key is omitted when unknown. ``error`` is
+    always the last key, and line breaks inside it are escaped so the
+    record stays a single grammar-valid line (same rule as
+    :func:`command_output`).
+    """
+    parts = [f"path={_quote(path)}"]
+    if line is not None:
+        parts.append(f"line={line:d}")
+    if col is not None:
+        parts.append(f"col={col:d}")
+    if field:
+        parts.append(f"field={_quote(field)}")
+    escaped = error.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
+    parts.append(f'error="{escaped}"')
+    logger.error("CONFIG_INVALID %s", " ".join(parts))
 
 
-def config_create_failed(logger: logging.Logger, *, error: str) -> None:
+def config_create_failed(logger: logging.Logger, *, path: str, error: str) -> None:
     """Emit CONFIG_CREATE_FAILED."""
-    logger.error('CONFIG_CREATE_FAILED error="%s"', error)
+    logger.error('CONFIG_CREATE_FAILED path=%s error="%s"', _quote(path), error)
 
 
 # ---------------------------------------------------------------------------

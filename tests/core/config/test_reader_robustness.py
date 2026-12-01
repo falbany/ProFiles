@@ -10,13 +10,51 @@ from profiles.core.config.reader import ConfigReader
 
 
 def test_config_load_with_invalid_yaml(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
-    """Verify that invalid YAML (escape chars) falls back to defaults and logs error.
+    """Verify invalid YAML emits an actionable CONFIG_INVALID and falls back to defaults.
 
-    Given: A .profiles file with invalid YAML (bad escape sequences)
+    Given: A .profiles file with a YAML syntax error (mapping values)
     When: ConfigReader.load() is called
-    Then: Returns default config, logs error, doesn't crash
+    Then: Returns default config, and one single-line CONFIG_INVALID record
+        carries path=, line=, col= (1-based, from the ruamel mark) and error=
     """
-    # Create invalid YAML with escape character error (like Windows paths in double quotes)
+    # A second ": " on the title line is a mapping-values ScannerError
+    # whose problem_mark points at that colon (line 3, column 11, 1-based).
+    config_file = tmp_path / ".profiles"
+    config_file.write_text(
+        "defaults:\n  search_dir: /valid/path\n  title: a: b\n",
+        encoding="utf-8",
+    )
+
+    caplog.set_level(logging.ERROR, logger="profiles.core.config.reader")
+
+    # Should not raise, should return defaults
+    reader = ConfigReader(config_file)
+    config = reader.load()
+
+    # Verify fallback to defaults is unchanged
+    assert isinstance(config, AppConfig)
+    assert config.config_path == config_file
+
+    records = [r for r in caplog.records if "CONFIG_INVALID" in r.getMessage()]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert f"path={config_file}" in message
+    assert "line=3" in message
+    assert "col=11" in message
+    assert "ScannerError" in message
+    # Grammar invariant: every record stays on a single line.
+    assert all("\n" not in rec.getMessage() for rec in caplog.records)
+
+
+def test_config_load_with_bad_escape_emits_config_invalid(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Invalid escape sequences (Windows paths in double quotes) also hit CONFIG_INVALID.
+
+    Given: A .profiles file with bad double-quoted escapes
+    When: ConfigReader.load() is called
+    Then: Returns default config, emits a single-line CONFIG_INVALID with path=
+    """
     config_file = tmp_path / ".profiles"
     config_file.write_text(
         "defaults:\n"
@@ -25,30 +63,61 @@ def test_config_load_with_invalid_yaml(tmp_path: Path, caplog: pytest.LogCapture
         encoding="utf-8",
     )
 
-    # Capture logs from the reader module
     caplog.set_level(logging.ERROR, logger="profiles.core.config.reader")
 
-    # Should not raise, should return defaults
-    reader = ConfigReader(config_file)
-    config = reader.load()
+    config = ConfigReader(config_file).load()
 
-    # Verify fallback to defaults
     assert isinstance(config, AppConfig)
-    assert config.config_path == config_file
+    assert any(
+        "CONFIG_INVALID" in r.getMessage() and "path=" in r.getMessage() for r in caplog.records
+    )
+    assert all("\n" not in r.getMessage() for r in caplog.records)
 
-    # Verify error was logged
-    assert any("Failed to parse configuration file" in rec.message for rec in caplog.records)
-    assert any("Falling back to defaults" in rec.message for rec in caplog.records)
+
+def test_config_load_with_markless_yaml_error_still_emits(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A YAMLError without problem_mark still emits CONFIG_INVALID without line/col.
+
+    Given: read_yaml raises a YAMLError carrying no mark (Review Focus 4)
+    When: ConfigReader.load() is called
+    Then: Returns default config, CONFIG_INVALID fires with path= and error= only
+    """
+    from ruamel.yaml import YAMLError
+
+    config_file = tmp_path / ".profiles"
+    config_file.write_text(
+        "defaults:\n  search_dir: /valid/path\n",
+        encoding="utf-8",
+    )
+
+    def _raise_markless(path: object) -> dict:
+        raise YAMLError("synthetic mark-less failure")
+
+    monkeypatch.setattr("profiles.core.config.reader.read_yaml", _raise_markless)
+    caplog.set_level(logging.ERROR, logger="profiles.core.config.reader")
+
+    config = ConfigReader(config_file).load()
+
+    assert isinstance(config, AppConfig)
+    records = [r for r in caplog.records if "CONFIG_INVALID" in r.getMessage()]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert f"path={config_file}" in message
+    assert "YAMLError: synthetic mark-less failure" in message
+    assert "line=" not in message
+    assert "col=" not in message
 
 
 def test_config_load_with_validation_error(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Verify that validation errors fall back to defaults and log error.
+    """Verify schema violations emit CONFIG_INVALID with field= and no line=/col=.
 
-    Given: A .profiles file with valid YAML but invalid schema
+    Given: A .profiles file with valid YAML but an invalid schema value
     When: ConfigReader.load() is called
-    Then: Returns default config, logs error, doesn't crash
+    Then: Returns default config, CONFIG_INVALID carries path= and the dotted
+        pydantic loc, without line=/col= or the old embedded "(path=...)" suffix
     """
     # Create valid YAML but invalid schema (wrong type for theme)
     config_file = tmp_path / ".profiles"
@@ -70,15 +139,21 @@ def test_config_load_with_validation_error(
         encoding="utf-8",
     )
 
-    # Capture logs from the reader module
     caplog.set_level(logging.ERROR, logger="profiles.core.config.reader")
 
     reader = ConfigReader(config_file)
     config = reader.load()
 
     assert isinstance(config, AppConfig)
-    # Check that validation error was logged (CONFIG_INVALID event)
-    assert any("CONFIG_INVALID" in rec.message for rec in caplog.records)
+    records = [r for r in caplog.records if "CONFIG_INVALID" in r.getMessage()]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert f"path={config_file}" in message
+    assert "field=defaults.theme" in message
+    assert "line=" not in message
+    assert "col=" not in message
+    assert "(path=" not in message  # the old embedded-path suffix is gone
+    assert "ValidationError" in message
 
 
 def test_config_load_missing_file_logs_warning(

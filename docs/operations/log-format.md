@@ -31,9 +31,9 @@ Every line follows this shape:
 | `CONFIG_LOADED` | Config file parsed successfully | `path`, `mode`, `release` |
 | `CONFIG_RELOADED` | Config reloaded after file change | `path` |
 | `CONFIG_CREATED` | Starter config written | `path` |
-| `CONFIG_INVALID` | YAML/validation error | `error` |
-| `CONFIG_RELOAD_FAILED` | Reload raised | `error` |
-| `CONFIG_CREATE_FAILED` | Starter write failed | `error` |
+| `CONFIG_INVALID` | YAML syntax or schema error in a config file — `path` always first; `line`/`col` (1-based) only for syntax errors carrying a ruamel `problem_mark`; `field` (dotted key path) only for single-error schema violations; `error` last, line breaks escaped | `path`, `line`, `col`, `field`, `error` |
+| `CONFIG_RELOAD_FAILED` | Reload raised | `path`, `error` |
+| `CONFIG_CREATE_FAILED` | Starter write failed | `path`, `error` |
 | `SCAN_COMPLETE` | Directory scan finished — exactly one line per scan (INFO, unconditional); `duration_ms`/`rate` appended only when `scan_metrics` is enabled | `dir`, `roots` (multi-root scans only), `filter`, `ext`, `depth` (`1` = selected directory only, N = N levels below it), `files`, `duration_ms` + `rate` (scan_metrics only), `errors` (always, even `0`) |
 | `SLOW_SCAN` | Timed scan slower than 5 s (WARNING) | `dir`, `roots` (multi-root scans only), `files`, `duration_ms`, `errors` |
 | `SCAN_FAILED` | Scan exception | `dir`, `error` |
@@ -79,6 +79,7 @@ Every line follows this shape:
 2026-08-29 13:01:22 - WARNING - MACBOOKFA.LOCAL: WCAG_CONTRAST_FAINT pair="border/surface" ratio=4.22 fg=#7A7680 bg=#121212
 2026-08-29 13:01:30 - INFO  - MACBOOKFA.LOCAL: FILE_LAUNCHED path="/Users/falbany/.../README.md" version="0.11.0-rc.2" user="falbany" args="-"
 2026-08-29 13:01:40 - INFO  - MACBOOKFA.LOCAL: COMMAND_OUTPUT code=0 command="run_tests.cmd" output="42 passed\n0 failed"
+2026-08-29 13:01:45 - ERROR - MACBOOKFA.LOCAL: CONFIG_INVALID path=/Users/falbany/.profiles line=12 col=3 error="ScannerError: mapping values are not allowed here"
 2026-08-29 13:01:51 - INFO  - MACBOOKFA.LOCAL: APP_CLOSED uptime_s=36
 ```
 

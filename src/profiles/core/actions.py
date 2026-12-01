@@ -327,7 +327,7 @@ def write_starter_config(
         write_text_atomic(target, body)
     except OSError as exc:
         if logger is not None:
-            events.config_create_failed(logger, error=str(exc))
+            events.config_create_failed(logger, path=str(target), error=str(exc))
         return ActionResult(
             status=ActionStatus.FAILED,
             message=f"Could not write starter configuration:\n{target} ({exc})",

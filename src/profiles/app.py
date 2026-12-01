@@ -234,7 +234,11 @@ class ProFileApp:
         resolved, is_missing, launch_default = self._resolve_startup_config(self._config_path)
 
         if is_missing:
-            events.config_invalid(logger, error=f"Config file not found: {resolved}")
+            events.config_invalid(
+                logger,
+                path=str(resolved) if resolved is not None else str(launch_default),
+                error="Config file not found",
+            )
             print(f"ERROR: Configuration file not found: {resolved}", file=sys.stderr)
             sys.exit(1)
 
@@ -250,7 +254,7 @@ class ProFileApp:
             self._config_path = effective_path  # Update for later use
             return config
         except (OSError, ValueError) as exc:
-            events.config_invalid(logger, error=str(exc))
+            events.config_invalid(logger, path=str(effective_path), error=str(exc))
             print(f"ERROR: Invalid configuration: {exc}", file=sys.stderr)
             sys.exit(1)
 
