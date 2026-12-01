@@ -10,6 +10,7 @@ Reference: docs/superpowers/specs/2026-08-29-log-format-and-telemetry-design.md
 from __future__ import annotations
 
 import logging
+from typing import Final
 
 # A scan slower than this (ms) also emits SLOW_SCAN as a WARNING.
 SLOW_SCAN_THRESHOLD_MS = 5000.0
@@ -17,6 +18,11 @@ SLOW_SCAN_THRESHOLD_MS = 5000.0
 # Canonical format string for LOG_ROTATED; also used by the rotating
 # handler's direct-dispatch emitter (see core.telemetry.diagnostics).
 LOG_ROTATED_MSG = "LOG_ROTATED old_size_bytes=%d"
+
+# COMMAND_OUTPUT's output= field is capped at this many characters of the
+# ESCAPED text (issue #268 §6): longer values keep their first 2000 chars
+# and the event gains truncated=true. Exactly 2000 chars is not truncation.
+COMMAND_OUTPUT_MAX_CHARS: Final[int] = 2000
 
 # ---------------------------------------------------------------------------
 # Internal utilities
@@ -510,11 +516,23 @@ def command_output(logger: logging.Logger, *, code: int, command: str, output: s
 
     Line breaks are escaped so the event stays a single, grammar-valid
     log line that the web log viewer renders as one entry per command.
-    Logged at INFO when the command succeeded, WARNING otherwise.
+    The escaped text is then capped at ``COMMAND_OUTPUT_MAX_CHARS``
+    characters: longer values keep their first 2000 chars and the event
+    gains ``truncated=true`` after ``output=``. Logged at INFO when the
+    command succeeded, WARNING otherwise.
     """
     escaped = output.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
     level = logging.INFO if code == 0 else logging.WARNING
-    logger.log(level, 'COMMAND_OUTPUT code=%d command="%s" output="%s"', code, command, escaped)
+    if len(escaped) > COMMAND_OUTPUT_MAX_CHARS:
+        logger.log(
+            level,
+            'COMMAND_OUTPUT code=%d command="%s" output="%s" truncated=true',
+            code,
+            command,
+            escaped[:COMMAND_OUTPUT_MAX_CHARS],
+        )
+    else:
+        logger.log(level, 'COMMAND_OUTPUT code=%d command="%s" output="%s"', code, command, escaped)
 
 
 # ---------------------------------------------------------------------------

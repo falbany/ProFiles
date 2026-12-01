@@ -6,6 +6,7 @@ import re
 import pytest
 
 from profiles.core.telemetry.events import (
+    COMMAND_OUTPUT_MAX_CHARS,
     _bool,
     _quote,
     app_closed,
@@ -744,6 +745,81 @@ class TestCommandEvents:
         assert entry.level == "INFO"
         assert entry.event == "COMMAND_OUTPUT"
         assert 'output="line 1\\nline 2"' in entry.message
+
+    def test_output_1999_chars_logged_whole_without_flag(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Below the cap: full text, no truncated=true (boundary cap-1)."""
+        logger = logging.getLogger("test_cmd_out_1999")
+        payload = "x" * 1999
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            command_output(logger, code=0, command="probe", output=payload)
+        record = next(r for r in caplog.records if "COMMAND_OUTPUT" in r.getMessage())
+        assert record.levelno == logging.INFO
+        assert f'output="{payload}"' in record.getMessage()
+        assert "truncated" not in record.getMessage()
+
+    def test_output_exactly_2000_chars_not_truncated(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """At the cap: no truncation, no truncated=true (#268 §6 Review Focus 2)."""
+        logger = logging.getLogger("test_cmd_out_2000")
+        payload = "x" * 2000
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            command_output(logger, code=0, command="probe", output=payload)
+        record = next(r for r in caplog.records if "COMMAND_OUTPUT" in r.getMessage())
+        assert record.levelno == logging.INFO
+        assert f'output="{payload}"' in record.getMessage()
+        assert "truncated" not in record.getMessage()
+
+    def test_output_2001_chars_truncated_to_2000_with_flag(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Over the cap: first 2000 chars kept, truncated=true appended."""
+        logger = logging.getLogger("test_cmd_out_2001")
+        kept = "x" * 2000
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            command_output(logger, code=0, command="probe", output="x" * 2001)
+        record = next(r for r in caplog.records if "COMMAND_OUTPUT" in r.getMessage())
+        message = record.getMessage()
+        assert f'output="{kept}" truncated=true' in message
+        assert ("x" * 2001) + '"' not in message
+        assert record.levelno == logging.INFO
+
+    def test_output_truncation_applies_to_escaped_text(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Newlines are escaped first; the cap applies to the escaped string."""
+        logger = logging.getLogger("test_cmd_out_esc_cap")
+        # 1500 raw chars (under the cap) inflate to 3000 escaped chars, so
+        # only escaping-first explains the truncation.
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            command_output(logger, code=0, command="probe", output="\n" * 1500)
+        expected_escaped = "\\n" * 1000  # first 2000 chars of the escaped text
+        record = next(r for r in caplog.records if "COMMAND_OUTPUT" in r.getMessage())
+        assert f'output="{expected_escaped}" truncated=true' in record.getMessage()
+        # The on-disk grammar stays a single line per event.
+        assert all("\n" not in r.getMessage() for r in caplog.records)
+
+    def test_truncated_output_success_still_info(self, caplog: pytest.LogCaptureFixture) -> None:
+        logger = logging.getLogger("test_cmd_out_trunc_ok")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            command_output(logger, code=0, command="make test", output="y" * 5000)
+        record = next(r for r in caplog.records if "COMMAND_OUTPUT" in r.getMessage())
+        assert record.levelno == logging.INFO
+        assert "truncated=true" in record.getMessage()
+
+    def test_truncated_output_failure_still_warning(self, caplog: pytest.LogCaptureFixture) -> None:
+        logger = logging.getLogger("test_cmd_out_trunc_ko")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            command_output(logger, code=3, command="make test", output="y" * 5000)
+        record = next(r for r in caplog.records if "COMMAND_OUTPUT" in r.getMessage())
+        assert record.levelno == logging.WARNING
+        assert "truncated=true" in record.getMessage()
+
+    def test_command_output_max_chars_constant(self) -> None:
+        """The cap is exported as a module constant pinned to 2000."""
+        assert COMMAND_OUTPUT_MAX_CHARS == 2000
 
 
 # ---------------------------------------------------------------------------
