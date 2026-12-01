@@ -33,22 +33,36 @@ class ClientLogRequest(BaseModel):
 
 
 @router.get("")
-async def get_logs(
+def get_logs(
     limit: int = Query(default=500, ge=1, le=5000),
     level: str | None = Query(default=None),
     search: str = Query(default=""),
+    since_bytes: int = Query(default=0, ge=0),
 ) -> dict:
     """Return the tail of the log file as structured entries.
+
+    Deliberately a **sync** handler (issue #268 audit): the tail read +
+    parse is blocking file I/O, so FastAPI runs it in the threadpool
+    instead of stalling the event loop under the viewer's 2 s live-tail
+    polls.
 
     Args:
         limit: Maximum number of entries to return.
         level: Optional level name; entries at or above that severity are kept.
         search: Optional case-insensitive substring filter.
+        since_bytes: Size the client last saw. When it matches the current
+            file size, nothing has been written — the tail read and parse
+            are skipped entirely and an empty ``entries`` list comes back
+            with ``unchanged: true``. A rotation changes the size, so a
+            same-size collision costs at most one poll cycle.
 
     Returns:
-        A payload with ``path``, ``size_bytes``, ``total_returned`` and
-        ``entries`` (oldest first). An empty entry list means the log is
-        absent or fully filtered out — both are valid, non-error states.
+        A payload with ``path``, ``size_bytes``, ``unchanged``,
+        ``total_returned`` and ``entries`` (oldest first). An empty entry
+        list with ``unchanged: false`` means the log is absent or fully
+        filtered out — both are valid, non-error states. ``raw`` carries
+        the original line only for unparsed (torn) entries; parsed
+        entries reconstruct it from the grammar client-side.
     """
     normalized_level = level.upper() if level else None
     if normalized_level and normalized_level not in log_viewer.LOG_LEVELS:
@@ -56,6 +70,18 @@ async def get_logs(
             status_code=400,
             detail=f"Unknown level '{level}'. Expected one of {list(log_viewer.LOG_LEVELS)}",
         )
+
+    size = log_viewer.log_file_size(_DEFAULT_LOG_PATH)
+    if since_bytes and size == since_bytes:
+        # Incremental short-circuit (issue #268 audit): nothing was
+        # written since the client's last look — skip the read+parse.
+        return {
+            "path": _DEFAULT_LOG_PATH,
+            "size_bytes": size,
+            "unchanged": True,
+            "total_returned": 0,
+            "entries": [],
+        }
 
     entries = log_viewer.read_log_entries(
         _DEFAULT_LOG_PATH,
@@ -65,7 +91,8 @@ async def get_logs(
     )
     return {
         "path": _DEFAULT_LOG_PATH,
-        "size_bytes": log_viewer.log_file_size(_DEFAULT_LOG_PATH),
+        "size_bytes": size,
+        "unchanged": False,
         "total_returned": len(entries),
         "entries": [
             {
@@ -74,7 +101,9 @@ async def get_logs(
                 "source": entry.source,
                 "message": entry.message,
                 "event": entry.event,
-                "raw": entry.raw,
+                # Parsed entries omit raw (a near-duplicate of the
+                # structured fields); torn lines keep it verbatim.
+                "raw": entry.raw if entry.level == log_viewer.UNKNOWN_LEVEL else "",
             }
             for entry in entries
         ],

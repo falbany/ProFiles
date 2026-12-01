@@ -77,6 +77,7 @@ tests/
 │   └── telemetry/
 │       ├── test_diagnostics.py               # ← core/telemetry/diagnostics.py
 │       ├── test_events.py                    # ← core/telemetry/events.py
+│       ├── test_log_viewer.py                # ← core/telemetry/log_viewer.py (tail reads, #268 audit)
 │       └── test_metrics.py                   # ← core/telemetry/metrics.py
 ├── desktop/
 │   ├── test_appkit_events.py                 # ← desktop/appkit_events.py
@@ -134,8 +135,7 @@ tests/
 - `tests/server/test_barcode_integration.py` — end-to-end server integration (app + state + routes).
 - `tests/test_benchmark.py` — tests the repo-root dev tool `benchmark.py` (scan A/B harness, #227; loaded via `importlib.util.spec_from_file_location`, no `src/` mirror).
 
-**Known coverage gaps (mirrored test file does not exist yet):**
-`core/telemetry/log_viewer.py`.
+
 
 ## Writing Tests
 

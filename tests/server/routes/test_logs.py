@@ -162,6 +162,72 @@ async def test_get_logs_honours_limit(log_state: ServerState) -> None:
     assert response.json()["total_returned"] == 2
 
 
+@pytest.mark.anyio
+async def test_get_logs_unchanged_short_circuit_skips_the_read(
+    log_state: ServerState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A since_bytes match answers from the stat alone — no read, no parse."""
+    content = GOOD_LINE + "\n"
+    Path("profiles.log").write_text(content, encoding="utf-8")
+    size = len(content)  # write_text writes exactly *content*
+    app = create_app(log_state)
+
+    def explode(*args: object, **kwargs: object) -> list:
+        raise AssertionError("read_log_entries must be skipped when unchanged")
+
+    monkeypatch.setattr("profiles.server.routes.logs.log_viewer.read_log_entries", explode)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get(f"/api/logs?since_bytes={size}")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["unchanged"] is True
+    assert data["entries"] == []
+    assert data["total_returned"] == 0
+    assert data["size_bytes"] == size
+
+
+@pytest.mark.anyio
+async def test_get_logs_after_append_returns_full_tail(
+    log_state: ServerState,
+) -> None:
+    """A changed size bypasses the short-circuit and reports unchanged=false."""
+    app = create_app(log_state)
+    log_file = Path("profiles.log")
+
+    log_file.write_text(GOOD_LINE + "\n", encoding="utf-8")
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        first = await client.get("/api/logs")
+
+    log_file.write_text(GOOD_LINE + "\n" + ERROR_LINE + "\n", encoding="utf-8")
+    seen = first.json()["size_bytes"]
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        second = await client.get(f"/api/logs?since_bytes={seen}")
+
+    data = second.json()
+    assert data["unchanged"] is False
+    assert data["total_returned"] == 2
+
+
+@pytest.mark.anyio
+async def test_get_logs_omits_raw_for_parsed_entries_keeps_it_for_torn(
+    log_state: ServerState,
+) -> None:
+    """Parsed lines carry no raw (reconstructible client-side); torn lines do."""
+    Path("profiles.log").write_text(GOOD_LINE + "\n" + TORN_LINE + "\n", encoding="utf-8")
+    app = create_app(log_state)
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/logs")
+
+    entries = response.json()["entries"]
+    parsed = next(e for e in entries if e["level"] == "INFO")
+    torn = next(e for e in entries if e["level"] == "UNKNOWN")
+    assert parsed["raw"] == ""
+    assert torn["raw"] == TORN_LINE
+
+
 # ---------------------------------------------------------------------------
 # POST /api/logs/client — frontend toast mirror (issue #194)
 # ---------------------------------------------------------------------------
