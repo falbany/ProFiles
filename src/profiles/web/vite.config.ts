@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { docsBundlePlugin } from "./src/utils/docsBundleNode";
+import { pwaIncludeAssets, pwaManifest } from "./src/utils/pwaManifest";
 
 // The app version lives only in [project].version of the repo-root
 // pyproject.toml; it is injected at build time as __APP_VERSION__ so the
@@ -30,27 +31,10 @@ export default defineConfig({
     }),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["favicon.ico", "robots.txt"],
-      manifest: {
-        name: "ProFiles Launcher",
-        short_name: "ProFiles",
-        description: "Modern desktop & test bench file launcher",
-        theme_color: "#0f172a",
-        background_color: "#020617",
-        display: "standalone",
-        icons: [
-          {
-            src: "/icon-192.png",
-            sizes: "192x192",
-            type: "image/png",
-          },
-          {
-            src: "/icon-512.png",
-            sizes: "512x512",
-            type: "image/png",
-          },
-        ],
-      },
+      // Shared with src/utils/pwaManifest.ts so the test suite can verify
+      // every referenced asset exists in public/ (issue #275).
+      includeAssets: [...pwaIncludeAssets],
+      manifest: pwaManifest,
     }),
   ],
   resolve: {

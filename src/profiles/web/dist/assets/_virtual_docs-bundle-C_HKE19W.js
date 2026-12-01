@@ -1,207 +1,207 @@
-const e=[{path:"README.md",group:"guides",pairId:"docs-home",lang:null,title:"ProFiles Documentation",label:"Documentation home",content:`# ProFiles Documentation
-
-> 🏠 **Documentation Home** | 
-> 📦 **[Installation](./installation-guide.en.md)** | 
-> ⚙️ **[Configuration](./configuration-profile.en.md)** | 
-> 🔧 **[Hooks](./hooks-guide.en.md)** | 
-> 📊 **[Dynamic Columns](./columns-guide.en.md)** | 
-> ⚡ **[Performance Metrics](./performance-metrics-guide.md)** | 
-> 🚀 **[Advanced Guide](./advanced/advanced-guide.en.md)**
-
----
-
-Welcome to the ProFiles documentation. This documentation is available in **English** and **French**.
-
-## 📚 Documentation Index
-
-### Configuration
-
-- **English**: [.profiles Configuration](./configuration-profile.en.md)
-- **Français**: [Configuration .profiles](./configuration-profile.fr.md)
-
-### Installation
-
-- **English**: [Installation Guide](./installation-guide.en.md)
-- **Français**: [Guide d'installation](./installation-guide.fr.md)
-
-Complete installation procedures:
-- Interactive wizard installation
-- Manual installation steps
-- Development environment setup
-- Post-installation configuration
-- Troubleshooting guide
-
-### Advanced
-
-- **English**: [Advanced Guide](./advanced/advanced-guide.en.md)
-- **Français**: [Guide Avancé](./advanced/guide-avance.fr.md)
-
-Covers headless automation, programmatic API usage, custom front-ends (CLI/Web), performance tuning, and integration patterns.
-
-### Dynamic Columns
-
-- **Column Library** (English): [Ready-to-use configurations](./column-library.md)
-  - **50+ pre-configured columns** for common use cases
-  - Production, Development, Multi-site combinations
-  - Selection guide and examples
-
-- **Technical Guide** (English): [Dynamic Column Configuration](./columns-guide.en.md)
-  - Architecture and data flow
-  - Column construction logic
-  - Runtime extraction process
-  - GUI integration details
-
-- **Usage Guide** (French): [Guide d'utilisation des colonnes dynamiques](./columns-guide.fr.md)
-  - Extract device names, project codes, versions, etc.
-  - Configure extraction rules without coding
-  - Customize column widths and default values
-  - Regex patterns and examples
-  - Troubleshooting guide
-
-### Performance Monitoring
-
-- **Metrics Guide** (English): [Performance Metrics Reference](./performance-metrics-guide.md)
-  - Enable scan performance monitoring
-  - Understand metrics output (duration, throughput)
-  - Optimize scan configuration
-  - Benchmark and troubleshoot performance
-
-### Network Server
-
-- **English**: [Network Server Guide](./network-server-guide.en.md)
-- **Français**: [Guide du serveur réseau](./network-server-guide.fr.md)
-
-  - Start ProFiles with the built-in FastAPI server (\`--server-only\`, port 8088)
-  - Access the web UI from any browser on the network
-  - Firewall, static IP and troubleshooting guidance
-
-### Log Format
-
-- **English**: [Log File Format](./operations/log-format.md)
-
-  - Structure of \`profiles.log\` event lines (source, timestamps)
-  - Telemetry events and the built-in log viewer modal
-
-### Barcode Scanner
-
-- **English**: [Barcode Scanner Mode](./barcode-scanner.en.md)
-  - Enable/disable barcode mode (UI button or \`Ctrl+B\`)
-  - Barcode payload format (\`key=value;key=value\` pairs)
-  - Auto-apply values and trigger scan
-  - UI indicators and toast notifications
-  - Technical architecture and troubleshooting
-
----
-## 🚀 Quick Start
-
-### First Launch
-
-\`\`\`bash
-# Run the installer
-python install.py
-
-# Or install manually
-pip install -e .
-
-# Launch the app (web backend by default: FastAPI server + PyWebView shell)
-python -m profiles
-\`\`\`
-
-### Generate Configuration
-
-\`\`\`bash
-# Create starter configuration file
-python -m profiles --init
-\`\`\`
-
----
-## 📖 Documentation Overview
-
-### For Users
-
-1. **Installation** — Follow the installation guide for your language
-2. **Configuration** — Learn how to customize \`.profiles\`
-3. **Usage** — Launch ProFiles in web mode (default), browser mode, or headless mode
-
-### For Developers
-
-1. **Installation** — Use development mode: \`pip install -e ".[dev]"\`
-2. **Code Quality** — Run \`ruff format .\` and \`ruff check .\`
-3. **Testing** — Execute \`pytest\` for unit tests
-4. **Architecture** — See \`AGENTS.md\` for layered architecture details
-5. **Advanced Guide** — See [advanced-guide.en.md](./advanced/advanced-guide.en.md) for CLI automation and custom front-ends
-
----
-## 🔧 Available Commands
-
-| Command                                | Description                                    |
-| -------------------------------------- | ---------------------------------------------- |
-| \`python -m profiles\`                   | Launch the web UI in a PyWebView desktop shell (default) |
-| \`python -m profiles --server-only\`     | Run the FastAPI server only (browser/PWA use)  |
-| \`python -m profiles --headless\`        | Run in CLI mode                                |
-| \`python -m profiles --headless FILE\`   | Launch specific file (no GUI)                  |
-| \`python -m profiles --init\`            | Generate configuration file                    |
-| \`python -m profiles --config PATH\`     | Use specific configuration file                |
-| \`ProFiles\`                             | Console script (same as above)                 |
-| \`python install.py\`                    | Run installation wizard                        |
-
----
-## 📁 Project Structure
-
-\`\`\`
-ProFiles/
-├── src/profiles/
-│   ├── core/               # Domain logic: config, environment/hooks, processing, telemetry
-│   ├── server/             # FastAPI backend — REST API, workflow & scan sessions
-│   ├── web/                # React + TypeScript + Vite PWA frontend (src/, dist/, build.py)
-│   ├── desktop/            # PyWebView desktop shell & background server lifecycle
-│   ├── launch/             # Launch-time resolution: *.profiles handoff & config selection
-│   ├── utils/              # Stateless utility functions
-│   ├── app.py              # Application lifecycle (web desktop, server-only, headless)
-│   └── config.py           # Convenience re-exports for config API
-├── tests/                  # Unit tests
-├── docs/                   # This documentation
-├── img/                    # Logos and assets
-├── install.py              # Installation wizard
-├── create_shortcut.py      # Desktop shortcut generator
-├── pyproject.toml          # Package configuration
-└── .profiles               # User configuration (created on demand)
-\`\`\`
-
----
-## 🌐 Language Selection
-
-Choose your preferred language for documentation:
-
-| Topic         | English                                                        | Français                                                       |
-| ------------- | -------------------------------------------------------------- | -------------------------------------------------------------- |
-| Configuration | [configuration-profile.en.md](./configuration-profile.en.md)    | [configuration-profile.fr.md](./configuration-profile.fr.md)   |
-| Installation  | [installation-guide.en.md](./installation-guide.en.md)         | [installation-guide.fr.md](./installation-guide.fr.md)         |
-| Advanced      | [advanced-guide.en.md](./advanced/advanced-guide.en.md)        | [guide-avance.fr.md](./advanced/guide-avance.fr.md)            |
-| Hooks         | [hooks-guide.en.md](./hooks-guide.en.md)                       | [hooks-guide.fr.md](./hooks-guide.fr.md)                       |
-| Network       | [network-server-guide.en.md](./network-server-guide.en.md)     | [network-server-guide.fr.md](./network-server-guide.fr.md)     |
-| Barcode       | [barcode-scanner.en.md](./barcode-scanner.en.md)               | [barcode-scanner.fr.md](./barcode-scanner.fr.md)               |
-
----
-## 📞 Support
-
-For additional support:
-
-- Review the [README.md](../README.md) at project root
-- Check source code documentation in \`src/profiles/\`
-- Run tests with \`pytest\` to verify installation
-- Use \`--help\` flag: \`python -m profiles --help\`
-
----
-## 🔄 Version Information
-
-- **Python**: 3.11+
-- **Interface**: Web UI (React + TypeScript + Vite PWA) served by FastAPI, desktop shell via PyWebView
-- **License**: See \`LICENCE\` file
-
----
-
-*Last updated: 2026-11-04*
+const e=[{path:"README.md",group:"guides",pairId:"docs-home",lang:null,title:"ProFiles Documentation",label:"Documentation home",content:`# ProFiles Documentation\r
+\r
+> 🏠 **Documentation Home** | \r
+> 📦 **[Installation](./installation-guide.en.md)** | \r
+> ⚙️ **[Configuration](./configuration-profile.en.md)** | \r
+> 🔧 **[Hooks](./hooks-guide.en.md)** | \r
+> 📊 **[Dynamic Columns](./columns-guide.en.md)** | \r
+> ⚡ **[Performance Metrics](./performance-metrics-guide.md)** | \r
+> 🚀 **[Advanced Guide](./advanced/advanced-guide.en.md)**\r
+\r
+---\r
+\r
+Welcome to the ProFiles documentation. This documentation is available in **English** and **French**.\r
+\r
+## 📚 Documentation Index\r
+\r
+### Configuration\r
+\r
+- **English**: [.profiles Configuration](./configuration-profile.en.md)\r
+- **Français**: [Configuration .profiles](./configuration-profile.fr.md)\r
+\r
+### Installation\r
+\r
+- **English**: [Installation Guide](./installation-guide.en.md)\r
+- **Français**: [Guide d'installation](./installation-guide.fr.md)\r
+\r
+Complete installation procedures:\r
+- Interactive wizard installation\r
+- Manual installation steps\r
+- Development environment setup\r
+- Post-installation configuration\r
+- Troubleshooting guide\r
+\r
+### Advanced\r
+\r
+- **English**: [Advanced Guide](./advanced/advanced-guide.en.md)\r
+- **Français**: [Guide Avancé](./advanced/guide-avance.fr.md)\r
+\r
+Covers headless automation, programmatic API usage, custom front-ends (CLI/Web), performance tuning, and integration patterns.\r
+\r
+### Dynamic Columns\r
+\r
+- **Column Library** (English): [Ready-to-use configurations](./column-library.md)\r
+  - **50+ pre-configured columns** for common use cases\r
+  - Production, Development, Multi-site combinations\r
+  - Selection guide and examples\r
+\r
+- **Technical Guide** (English): [Dynamic Column Configuration](./columns-guide.en.md)\r
+  - Architecture and data flow\r
+  - Column construction logic\r
+  - Runtime extraction process\r
+  - GUI integration details\r
+\r
+- **Usage Guide** (French): [Guide d'utilisation des colonnes dynamiques](./columns-guide.fr.md)\r
+  - Extract device names, project codes, versions, etc.\r
+  - Configure extraction rules without coding\r
+  - Customize column widths and default values\r
+  - Regex patterns and examples\r
+  - Troubleshooting guide\r
+\r
+### Performance Monitoring\r
+\r
+- **Metrics Guide** (English): [Performance Metrics Reference](./performance-metrics-guide.md)\r
+  - Enable scan performance monitoring\r
+  - Understand metrics output (duration, throughput)\r
+  - Optimize scan configuration\r
+  - Benchmark and troubleshoot performance\r
+\r
+### Network Server\r
+\r
+- **English**: [Network Server Guide](./network-server-guide.en.md)\r
+- **Français**: [Guide du serveur réseau](./network-server-guide.fr.md)\r
+\r
+  - Start ProFiles with the built-in FastAPI server (\`--server-only\`, port 8088)\r
+  - Access the web UI from any browser on the network\r
+  - Firewall, static IP and troubleshooting guidance\r
+\r
+### Log Format\r
+\r
+- **English**: [Log File Format](./operations/log-format.md)\r
+\r
+  - Structure of \`profiles.log\` event lines (source, timestamps)\r
+  - Telemetry events and the built-in log viewer modal\r
+\r
+### Barcode Scanner\r
+\r
+- **English**: [Barcode Scanner Mode](./barcode-scanner.en.md)\r
+  - Enable/disable barcode mode (UI button or \`Ctrl+B\`)\r
+  - Barcode payload format (\`key=value;key=value\` pairs)\r
+  - Auto-apply values and trigger scan\r
+  - UI indicators and toast notifications\r
+  - Technical architecture and troubleshooting\r
+\r
+---\r
+## 🚀 Quick Start\r
+\r
+### First Launch\r
+\r
+\`\`\`bash\r
+# Run the installer\r
+python install.py\r
+\r
+# Or install manually\r
+pip install -e .\r
+\r
+# Launch the app (web backend by default: FastAPI server + PyWebView shell)\r
+python -m profiles\r
+\`\`\`\r
+\r
+### Generate Configuration\r
+\r
+\`\`\`bash\r
+# Create starter configuration file\r
+python -m profiles --init\r
+\`\`\`\r
+\r
+---\r
+## 📖 Documentation Overview\r
+\r
+### For Users\r
+\r
+1. **Installation** — Follow the installation guide for your language\r
+2. **Configuration** — Learn how to customize \`.profiles\`\r
+3. **Usage** — Launch ProFiles in web mode (default), browser mode, or headless mode\r
+\r
+### For Developers\r
+\r
+1. **Installation** — Use development mode: \`pip install -e ".[dev]"\`\r
+2. **Code Quality** — Run \`ruff format .\` and \`ruff check .\`\r
+3. **Testing** — Execute \`pytest\` for unit tests\r
+4. **Architecture** — See \`AGENTS.md\` for layered architecture details\r
+5. **Advanced Guide** — See [advanced-guide.en.md](./advanced/advanced-guide.en.md) for CLI automation and custom front-ends\r
+\r
+---\r
+## 🔧 Available Commands\r
+\r
+| Command                                | Description                                    |\r
+| -------------------------------------- | ---------------------------------------------- |\r
+| \`python -m profiles\`                   | Launch the web UI in a PyWebView desktop shell (default) |\r
+| \`python -m profiles --server-only\`     | Run the FastAPI server only (browser/PWA use)  |\r
+| \`python -m profiles --headless\`        | Run in CLI mode                                |\r
+| \`python -m profiles --headless FILE\`   | Launch specific file (no GUI)                  |\r
+| \`python -m profiles --init\`            | Generate configuration file                    |\r
+| \`python -m profiles --config PATH\`     | Use specific configuration file                |\r
+| \`ProFiles\`                             | Console script (same as above)                 |\r
+| \`python install.py\`                    | Run installation wizard                        |\r
+\r
+---\r
+## 📁 Project Structure\r
+\r
+\`\`\`\r
+ProFiles/\r
+├── src/profiles/\r
+│   ├── core/               # Domain logic: config, environment/hooks, processing, telemetry\r
+│   ├── server/             # FastAPI backend — REST API, workflow & scan sessions\r
+│   ├── web/                # React + TypeScript + Vite PWA frontend (src/, dist/, build.py)\r
+│   ├── desktop/            # PyWebView desktop shell & background server lifecycle\r
+│   ├── launch/             # Launch-time resolution: *.profiles handoff & config selection\r
+│   ├── utils/              # Stateless utility functions\r
+│   ├── app.py              # Application lifecycle (web desktop, server-only, headless)\r
+│   └── config.py           # Convenience re-exports for config API\r
+├── tests/                  # Unit tests\r
+├── docs/                   # This documentation\r
+├── img/                    # Logos and assets\r
+├── install.py              # Installation wizard\r
+├── create_shortcut.py      # Desktop shortcut generator\r
+├── pyproject.toml          # Package configuration\r
+└── .profiles               # User configuration (created on demand)\r
+\`\`\`\r
+\r
+---\r
+## 🌐 Language Selection\r
+\r
+Choose your preferred language for documentation:\r
+\r
+| Topic         | English                                                        | Français                                                       |\r
+| ------------- | -------------------------------------------------------------- | -------------------------------------------------------------- |\r
+| Configuration | [configuration-profile.en.md](./configuration-profile.en.md)    | [configuration-profile.fr.md](./configuration-profile.fr.md)   |\r
+| Installation  | [installation-guide.en.md](./installation-guide.en.md)         | [installation-guide.fr.md](./installation-guide.fr.md)         |\r
+| Advanced      | [advanced-guide.en.md](./advanced/advanced-guide.en.md)        | [guide-avance.fr.md](./advanced/guide-avance.fr.md)            |\r
+| Hooks         | [hooks-guide.en.md](./hooks-guide.en.md)                       | [hooks-guide.fr.md](./hooks-guide.fr.md)                       |\r
+| Network       | [network-server-guide.en.md](./network-server-guide.en.md)     | [network-server-guide.fr.md](./network-server-guide.fr.md)     |\r
+| Barcode       | [barcode-scanner.en.md](./barcode-scanner.en.md)               | [barcode-scanner.fr.md](./barcode-scanner.fr.md)               |\r
+\r
+---\r
+## 📞 Support\r
+\r
+For additional support:\r
+\r
+- Review the [README.md](../README.md) at project root\r
+- Check source code documentation in \`src/profiles/\`\r
+- Run tests with \`pytest\` to verify installation\r
+- Use \`--help\` flag: \`python -m profiles --help\`\r
+\r
+---\r
+## 🔄 Version Information\r
+\r
+- **Python**: 3.11+\r
+- **Interface**: Web UI (React + TypeScript + Vite PWA) served by FastAPI, desktop shell via PyWebView\r
+- **License**: See \`LICENCE\` file\r
+\r
+---\r
+\r
+*Last updated: 2026-11-04*\r
 `},{path:"installation-guide.en.md",group:"guides",pairId:"installation-guide",lang:"en",title:"ProFiles Installation Guide",content:`# ProFiles Installation Guide
 
 > 🏠 **[Documentation Home](./README.md)** | 
@@ -3363,2088 +3363,2088 @@ R : Supprimez \`.profiles\` ou exécutez \`python -m profiles --init\` pour rég
 - Substitution de variables d'environnement
 - Outil de validation de configuration
 - Import/export de configuration
-`},{path:"hooks-guide.en.md",group:"guides",pairId:"hooks-guide",lang:"en",title:"Launch Workflows — Complete Reference",content:`# Launch Workflows — Complete Reference
-
-> 🏠 **[Documentation Home](./README.md)** |
-> 📦 **[Installation](./installation-guide.en.md)** |
-> ⚙️ **[Configuration](./configuration-profile.en.md)** |
-> 🔧 **Workflows** |
-> 📊 **[Dynamic Columns](./columns-guide.en.md)** |
-> 🚀 **[Advanced Guide](./advanced/advanced-guide.en.md)**
-
----
-
-Launch workflows constitute a powerful engine that executes a sequence of actions around every file launch. This system offers increased flexibility through structured YAML syntax and advanced features.
-
-**Main engine**: \`src/profiles/core/environment/workflow.py\`  
-**Orchestration**: \`src/profiles/core/actions.py\` (\`launch_selected_file\`)  
-**Configuration**: \`hooks\` section in your \`.profiles\` file
-
-## Table of Contents
-
-1. [YAML Syntax and Structure](#yaml-syntax-and-structure)
-2. [Available Actions](#available-actions)
-3. [Message Display Rules](#message-display-rules)
-4. [Confirmation Guards (ask)](#confirmation-guards-ask)
-5. [Token Substitution](#token-substitution)
-6. [Rich Notifications (Markdown)](#rich-notifications-markdown)
-7. [Error Handling and Failmode](#error-handling-and-failmode)
-8. [Command Output Capture](#command-output-capture)
-9. [Timeout Behavior](#timeout-behavior)
-10. [Execution Phases (\`phase\`)](#execution-phases-phase)
-11. [Conditional Execution (\`if\`)](#conditional-execution-if)
-12. [Pattern Specificity (Pattern Matching)](#pattern-specificity-pattern-matching)
-13. [Complete Examples](#complete-examples)
-14. [Migrating from \`content:\`](#migrating-from-content)
-15. [Programming API](#programming-api)
-16. [Troubleshooting](#troubleshooting)
-
----
-
-## YAML Syntax and Structure
-
-Workflows use a step-based YAML structure. Each entry in \`hooks.entries\` is a **glob pattern** that matches filenames.
-
-Every step carries two purpose-specific keys: **\`command:\`** — the shell command template — and **\`message:\`** — a Markdown message shown to the user. Both keys are accepted on every action; which one is required depends on the action. Steps may also carry an optional **\`phase:\`** key (\`pre\` by default, \`post\` to run after the OS launch — see [Execution Phases](#execution-phases-phase)).
-
-\`\`\`yaml
-hooks:
-  failmode: warn # Global failure mode: "warn" | "abort" | "skip"
-  timeout: 30 # Default timeout in seconds for blocking steps
-  entries:
-    "*.mttl": # Glob pattern (all .mttl files)
-      - action: notify
-        message: "# Launching {{filename}}\\\\nPreparing environment..."
-      - action: run
-        command: "prepare_env.exe --file {{path}}"
-        message: "**Preparing** {{stem}}..."
-        ask: "Run preparation script?"
-        wait: true
-        on_failure: stop
-      - action: replace
-        command: "special_launcher.exe {{path}}"
-        ask: "Use special launcher?"
-        wait: true
-        on_failure: warn
-
-    "special.mttl": # More specific pattern (exact file)
-      - action: notify
-        message: "**Special processing** for this file."
-      - action: run_after
-        command: "logger.exe --special {{filename}}"
-        wait: false
-\`\`\`
-
-> ⚠️ **Breaking change**: the old overloaded \`content:\` key is no longer
-> recognized — a config still using it fails schema validation. See
-> [Migrating from \`content:\`](#migrating-from-content).
-
-### Glob Pattern Syntax
-
-| Pattern        | Description             | Example                    |
-| -------------- | ----------------------- | -------------------------- |
-| \`*\`            | Zero or more characters | \`*.pdf\`, \`report_*.txt\`    |
-| \`?\`            | Single character        | \`test?.txt\`, \`data?.csv\`   |
-| \`.ext\`         | Shorthand for \`*.ext\`   | \`.mttl\`, \`.pdf\`            |
-| \`filename.ext\` | Exact match             | \`manual.pdf\`, \`readme.txt\` |
-
-**Priority rule**: When a file matches multiple patterns, the engine selects the **most specific** one:
-
-1. Exact match (\`manual.pdf\`) > \`?\` > \`*\` > \`.ext\`
-2. More specific patterns **override** generic patterns
-
----
-
-## Available Actions
-
-The engine supports **five action types**, each with specific behavior:
-
-### 1. \`notify\` — User Notification
-
-Displays a message to the user with Markdown support.
-
-\`\`\`yaml
-- action: notify
-  message: "# Title\\\\n**Important message**\\\\n*Note: This is italic*"
-  wait: true # Blocks until user closes the dialog
-\`\`\`
-
-**Behavior**:
-
-- **Web mode (default)**: The notification appears as a workflow modal in the web frontend (the dialog opens in the desktop shell / browser; blocking steps wait for user confirmation in the UI)
-- **Headless mode**: Prints formatted message to standard output
-- **Always succeeds**: Cannot fail, so \`on_failure\` is ignored
-- **Markdown support**: GitHub-flavored Markdown (see [Rich Notifications](#rich-notifications-markdown))
-
-### 2. \`run\` — Synchronous Execution
-
-Executes a shell command and waits for completion.
-
-\`\`\`yaml
-- action: run
-  command: "prepare_env.exe --file {{path}} --verbose"
-  wait: true # Wait for completion (default)
-  on_failure: stop # stop | warn | continue
-  timeout: 15 # Optional: override global timeout (seconds)
-  if: "env:DEBUG" # Optional: only run if DEBUG env var is set
-\`\`\`
-
-**Behavior**:
-
-- **Blocking**: Workflow waits for command completion
-- **Output captured**: stdout/stderr captured (not displayed by default)
-- **Return code**: 0 = success, non-0 = failure
-- **Error handling**: Respects \`on_failure\` (see [Error Handling](#error-handling-and-failmode))
-
-### 3. \`run_after\` — Asynchronous Execution
-
-Launches a command in the background and continues immediately.
-
-\`\`\`yaml
-- action: run_after
-  command: "logger.exe --opened {{filename}} --async"
-  wait: false # Always false for run_after
-\`\`\`
-
-**Behavior**:
-
-- **Non-blocking**: Workflow continues immediately
-- **Detached process**: Child process is independent
-- **Always succeeds**: Cannot fail (silent failures)
-- **Typical use**: Logging, notifications, async cleanup
-
-### 4. \`replace\` — Replace OS Launch
-
-Executes a command **instead of** the default OS launch.
-
-\`\`\`yaml
-- action: replace
-  command: "special_launcher.exe {{path}} --custom-args"
-  ask: "Use special launcher?"
-  wait: true
-\`\`\`
-
-**Behavior**:
-
-- **Replaces OS launch**: Command runs INSTEAD of OS file association
-- **Workflow ends**: After \`replace\`, workflow terminates (no OS launch)
-- **Blocking**: Waits for command completion (if \`wait: true\`)
-- **Typical use**: Custom launchers, emulators, special environments
-
-### 5. \`check\` — Condition Verification
-
-Executes a command and checks its return code.
-
-\`\`\`yaml
-- action: check
-  command: "env_check.exe --verify {{dir}}"
-  wait: true
-  on_failure: warn
-  timeout: 10 # Optional: override global timeout (seconds)
-  if: "env:DEPLOY_ENV=prod" # Optional: only run in production
-\`\`\`
-
-**Behavior**:
-
-- **Blocking**: Waits for command completion
-- **Explicit verification**: Used to validate preconditions
-- **Error handling**: Respects \`on_failure\`
-- **Typical use**: Environment checks, prerequisites, validations
-
----
-
-## Message Display Rules
-
-Every step accepts an optional \`message:\` — this is what makes command steps
-able to *talk to the user* (previously only \`notify\` steps could display text).
-
-| Action       | \`command:\`                    | \`message:\`                                                    |
-| ------------ | ----------------------------- | ------------------------------------------------------------- |
-| \`notify\`     | Ignored (debug-logged)        | **Required.** Rendered as Markdown (see below)                |
-| \`run\`        | **Required.** Executed        | Optional — see rules below                                     |
-| \`check\`      | **Required.** Executed        | Optional — same as \`run\`                                       |
-| \`replace\`    | **Required.** Executed        | Optional — same as \`run\`                                       |
-| \`run_after\`  | **Required.** Spawned         | Optional — shown as a non-blocking notice when the step starts |
-
-For \`run\` / \`check\` / \`replace\` / \`run_after\` steps carrying a \`message:\`:
-
-- **With an \`ask:\` guard** — the Yes/Skip/No dialog displays the rendered
-  Markdown \`message\` first, **then the \`ask\` question below it**. Without a
-  \`message:\`, the dialog shows the question alone (unchanged).
-- **Without an \`ask:\` guard** — the message is shown as a **non-blocking
-  notice** (web UI notification; headless: printed to stdout) and the command
-  executes. This is the feature the old \`content:\` design could not express:
-  a \`run\` step that explains itself without a separate \`notify\` step.
-
-**\`notify\` steps with an \`ask:\` guard** follow the same single-interaction
-rule: the composed ask dialog **is** the notification display. Answering
-**Yes** completes the step and the workflow advances — no second blocking
-"Continue Workflow" gate appears afterwards.
-
-\`\`\`yaml
-- action: run
-  command: "prepare_env.exe --file {{path}}"
-  message: "**Preparing** {{stem}} — this may take a few seconds."
-  # No ask: the message appears as a non-blocking notice while the command runs.
-\`\`\`
-
----
-
-## Confirmation Guards (ask)
-
-Each step can be protected by a **Yes/Skip/No** confirmation prompt.
-
-\`\`\`yaml
-- action: run
-  command: "dangerous_operation.exe {{path}}"
-  ask: "Are you sure you want to execute this dangerous operation?"
-\`\`\`
-
-### Choice Behavior
-
-| Choice   | Action                | Result                                      |
-| -------- | --------------------- | ------------------------------------------- |
-| **Yes**  | Executes current step | Continues to next step                      |
-| **Skip** | Ignores current step  | Proceeds to **next** step                   |
-| **No**   | Immediately aborts    | **Stops entire workflow** (and file launch) |
-
-### Behavior on Last Step
-
-If user chooses **Skip** on the **last** step:
-
-- Workflow terminates
-- OS launch is **skipped** (SKIP_LAUNCH)
-
-### Web UI: Launch Now (bypass)
-
-The web workflow modal's header carries a **Launch now** button next to the
-close button (active while a prompt is up):
-
-- On a pre-phase prompt it **skips every remaining pre step, performs the OS
-  launch immediately, then lets the \`post\` phase run normally**. It is the
-  explicit "I want the launch" path — including past \`replace\` steps, whose
-  intent it deliberately overrides. Skipped steps are recorded as
-  "Bypassed by user" in the step list.
-- On a post-phase prompt (the OS launch already happened) it reads
-  **Skip rest** and just ends the post-launch workflow.
-- While an ask prompt is up, the keyboard answers it directly: **Y** = Yes,
-  **S** = Skip, **N** = No; **Enter** activates the prompt's primary action
-  (Yes, or Run/Continue on notify and notice prompts).
-
-### Example with Multiple Guards
-
-\`\`\`yaml
-entries:
-  "*.mttl":
-    - action: run
-      command: "prepare.exe {{path}}"
-      ask: "Prepare the file?" # Yes/Skip/No
-
-    - action: notify
-      message: "Environment prepared."
-
-    - action: run
-      command: "validate.exe {{path}}"
-      ask: "Validate before launch?" # Yes/Skip/No
-
-    - action: replace
-      command: "special_launcher.exe {{path}}"
-      ask: "Use special launcher?" # Yes/Skip/No
-\`\`\`
-
-**Scenarios**:
-
-- **Yes → Yes → Yes**: All steps executed, special launcher used
-- **Yes → Skip → Yes**: Step 3 (validate) skipped by its guard, all other steps executed — special launcher used
-- **Skip** (first): Step 1 skipped by its guard, workflow continues to the next step
-- **No** (anywhere): Workflow aborted, file **not launched**
-
-> **Note**: **Skip** only affects the step whose guard was answered — the next step still runs (and asks its own guard, if any).
-
----
-
-## Token Substitution
-
-The engine automatically substitutes **placeholders** at runtime.
-
-### Available Tokens
-
-| Token          | Value                      | Example                   |
-| -------------- | -------------------------- | ------------------------- |
-| \`{{path}}\`     | Absolute file path         | \`C:\\\\Projects\\\\test.mttl\` |
-| \`{{dir}}\`      | Parent directory           | \`C:\\\\Projects\\\\\`          |
-| \`{{filename}}\` | Filename with extension    | \`test.mttl\`               |
-| \`{{stem}}\`     | Filename without extension | \`test\`                    |
-| \`{{ext}}\`      | Extension (with dot)       | \`.mttl\`                   |
-| \`{{command}}\`  | Step's resolved \`command\`  | Useful in \`ask\` prompts   |
-| \`{{message}}\`  | Step's resolved \`message\`  | Useful in \`ask\` prompts   |
-| \`{{output}}\`   | Captured output of the most recent completed blocking command step (empty string before any) | Probe result text |
-| \`{{username}}\` | Operator username          | \`alice\`                   |
-| \`{{hostname}}\` | Machine hostname           | \`workstation-01\`          |
-| \`{{date}}\`     | Today's date (ISO 8601)    | \`2026-08-29\`              |
-
-> **Shell safety**: values spliced into a **\`command:\`** template are
-> quoted as a single shell argument (POSIX \`sh\` / Windows \`cmd\`), so a
-> filename containing spaces or shell metacharacters can never execute
-> injected shell. Wrapping a token in quotes in the template is optional —
-> both \`tool.exe {{path}}\` and \`tool.exe "{{path}}"\` behave identically
-> (the template's own quotes are consumed). **\`message:\`** and **\`ask:\`**
-> render values verbatim: they are display text, never executed.
-
-### Usage Examples
-
-\`\`\`yaml
-entries:
-  "*.pdf":
-    - action: notify
-      message: "# Opening {{filename}}\\\\nPath: {{path}}"
-
-    - action: run
-      command: "tracker.exe --log {{filename}} --dir {{dir}}"
-
-    - action: run_after
-      command: "backup.exe {{path}} --timestamp {{date}}"
-\`\`\`
-
-### \`{{command}}\` / \`{{message}}\` Tokens — Current Step Values
-
-The \`{{command}}\` and \`{{message}}\` tokens resolve to the current step's command and message. Useful in confirmation prompts:
-
-\`\`\`yaml
-- action: run
-  command: "special_tool.exe {{path}} --mode=advanced"
-  message: |
-    # Advanced mode
-    This tool applies **special processing** to {{stem}}.
-  ask: "Execute: {{command}}"
-\`\`\`
-
-**Result**: The dialog shows the Markdown message first, then "Execute: special_tool.exe test.mttl --mode=advanced". Both the \`{{token}}\` and single-brace \`{token}\` forms are accepted.
-
----
-
-## Rich Notifications (Markdown)
-
-Workflow \`message:\` fields are rendered as **GitHub-flavored Markdown** in
-the web frontend (via [react-markdown](https://github.com/remarkjs/react-markdown);
-raw HTML is never rendered). Headless mode degrades to plain text.
-
-### Supported Syntax
-
-| Syntax          | Rendered (web)            | Example                      |
-| --------------- | ------------------------- | ---------------------------- |
-| \`# Title\`       | Heading level 1           | \`# Launching...\`             |
-| \`## Subtitle\`   | Heading level 2           | \`## Preparation...\`          |
-| \`### Section\`   | Heading level 3           | \`### Details...\`             |
-| \`**bold**\`      | Bold text                 | \`**Important** : Check data\` |
-| \`*italic*\`      | Italic text               | \`*Note* : This is optional\`  |
-| \`~~strike~~\`    | Strikethrough             | \`~~deprecated~~\`             |
-| \`\` \`code\` \`\`    | Inline monospace text     | \`\` \`command.exe --arg\` \`\`    |
-| \`- item\`        | Unordered list            | \`- First step\`               |
-| \`1. item\`       | Ordered list              | \`1. First step\`              |
-| \`> quote\`       | Blockquote                | \`> Read-only mode\`           |
-| \`[text](url)\`   | Link (opens externally)   | \`[docs](https://example.com)\` |
-| \`![alt](url)\`   | Image                     | \`![chart](https://example.com/c.png)\` |
-| \`\\| a \\| b \\|\`  | Table (GFM)               | header + \`---\` separator rows |
-| \`\\\\n\`           | New line                  | \`Line 1\\\\nLine 2\`            |
-
-A **fenced code block** (triple backticks) renders in a monospace box:
-
-\`\`\`\`
-\`\`\`
-prepare.exe --file {{path}}
-\`\`\`
-\`\`\`\`
-
-Single real newlines also break lines (like GitHub comments), so \`Line 1\\\\nLine 2\`
-and multi-line YAML block scalars behave the same.
-
-### Complete Notification Example
-
-\`\`\`yaml
-- action: notify
-  message: |
-    # Launching {{filename}}
-
-    **Status** : Preparing environment...
-
-    *Note* : This operation may take a few seconds.
-
-    Command: \`prepare_env.exe --file {{path}}\`
-\`\`\`
-
-**Web rendering** (default front-end):
-
-- Full GitHub-flavored Markdown; raw HTML is escaped, never executed
-- Links open in a new context (\`target="_blank"\`, \`rel="noopener"\`)
-
-**Headless Rendering**:
-
-- Plain text with escape sequences; inline Markdown stripped
-- Links/images reduce to \`label (url)\`; fenced blocks keep their content
-  without the \`\`\` marker lines; other block structures (lists, tables,
-  quotes) stay as literal text lines
-- See \`render_text()\` in \`src/profiles/core/environment/render.py\`
-
----
-
-## Error Handling and Failmode
-
-### Global Parameters
-
-\`\`\`yaml
-hooks:
-  failmode: warn # Default behavior for failures
-  timeout: 30 # Timeout in seconds for blocking steps
-\`\`\`
-
-### Failure Modes (\`failmode\`)
-
-| Mode    | Behavior                                    | Use Case                        |
-| ------- | ------------------------------------------- | ------------------------------- |
-| \`warn\`  | Warns user, continues to next step          | **Default** — fault-tolerant    |
-| \`abort\` | Immediately cancels workflow                | Strict — failure = total stop   |
-| \`skip\`  | Skips rest of workflow, returns SKIP_LAUNCH | Graceful stop without OS launch |
-
-### Per-Step \`on_failure\` Parameter
-
-Each step can override the global \`failmode\`:
-
-\`\`\`yaml
-- action: run
-  command: "critical_setup.exe {{path}}"
-  on_failure: abort # Overrides global failmode
-\`\`\`
-
-**Possible values**:
-
-- \`stop\`: Stops workflow (equivalent to \`abort\`)
-- \`warn\`: Warns but continues (equivalent to \`warn\`)
-- \`continue\`: Suppresses error and continues (similar to \`warn\` but no warning)
-
-### Priority Hierarchy
-
-1. **Per-step \`on_failure\`** > global \`failmode\`
-2. **\`abort\`** (pattern) > global \`failmode\`
-3. **\`requires_success: false\`** (legacy) > \`requires_success: true\`
-
-### Timeout Behavior
-
-A timeout counts as a **failure** (non-0 return code):
-
-\`\`\`yaml
-hooks:
-  timeout: 10 # Short timeout
-
-entries:
-  "*.mttl":
-    - action: run
-      command: "slow_command.exe {{path}}"
-      # If > 10s: timeout → failure → failmode applied
-\`\`\`
-
----
-
-## Command Output Capture
-
-Blocking command steps (\`run\` with \`wait: true\`, \`check\`, \`replace\`) capture
-the **combined stdout + stderr** of the command (tail-bounded to ~4 KB;
-anything longer is cut with a leading \`…\` marker). The \`output:\` key
-controls what happens with it:
-
-| Value       | During execution                                | On failure                          |
-| ----------- | ----------------------------------------------- | ----------------------------------- |
-| \`hide\` (default) | Captured and discarded (not displayed)     | Exit code included in the failure notice, no output |
-| \`show\`      | Shown to the user as a non-blocking notice after the command completes | Same notice includes the output |
-| \`fail_only\` | Captured, discarded on success                  | Failure notice includes the output  |
-
-\`\`\`yaml
-"*.mttl":
-  - action: check
-    command: "probe_env.exe --verify {{dir}}"
-    output: fail_only
-    on_failure: warn
-  - action: run
-    command: "prepare.exe --from {{dir}}"
-    message: "**Probe result:**\\\\n\`{{output}}\`" # captured output of the check
-\`\`\`
-
-### The \`{{output}}\` token
-
-Any step after a blocking command step can reference the captured output
-of the **most recent completed command step** via the \`{{output}}\` token
-(single-brace \`{output}\` also works). Before any command step has run,
-it resolves to an empty string. It works in \`message:\`, \`command:\`,
-\`ask:\` — anywhere tokens are accepted — and is substituted before the
-text is shown. Wrap it in backticks in your Markdown for monospace
-rendering. Multi-line output renders naturally; truncated output starts
-with the \`…\` marker.
-
-### Failure notices
-
-Failing command steps always record their **exit code**, regardless of
-\`output:\`. Failure descriptions read:
-
-\`\`\`
-Step failed (rc=2): env_check.exe --verify C:\\Projects
-Last output:
-  ERROR: missing PROD license
-\`\`\`
-
-The \`Last output:\` block is appended only when the failing step sets
-\`output: show\` or \`fail_only\`.
-
-### Behavior notes
-
-- \`output:\` applies **only to blocking command steps**. On \`run_after\`
-  (or \`run\` with \`wait: false\`) it is ignored and a debug message is
-  logged to the profiles log (the spawn is detached — nothing to capture).
-- Because blocking commands are now captured, their output **no longer
-  leaks into the ProFiles console**: child processes write to the capture
-  buffer instead of the console (headless mode still prints notices).
-- The captured output of every blocking command is also written to the
-  profiles log as a \`COMMAND_OUTPUT\` event (line breaks escaped, one
-  single-line entry per command), so it stays visible in the dedicated
-  logger and the **web log viewer** regardless of the \`output:\` display
-  mode. Successful commands log at INFO, failing ones at WARNING.
-- In the **web UI**, the runner modal renders the last captured output
-  below the completion banner, and each step's captured output in its
-  detail panel.
-- Output is decoded with the locale's preferred encoding; undecodable
-  bytes become the Unicode replacement character (�).
-
----
-
-## Timeout Behavior
-
-### Global Timeout
-
-Defined in \`hooks.timeout\` (default: 30 seconds).
-
-\`\`\`yaml
-hooks:
-  timeout: 60 # 60 seconds for all blocking steps
-\`\`\`
-
-### Per-Step Timeout Override
-
-Each step can override the global timeout with its own \`timeout\` field:
-
-\`\`\`yaml
-hooks:
-  timeout: 30 # Global default
-
-entries:
-  "*.mttl":
-    - action: run
-      command: "quick_check.exe {{path}}"
-      timeout: 5 # Overrides global — 5 seconds for this step only
-    - action: run
-      command: "slow_build.exe {{path}}"
-      # Uses global 30s timeout
-\`\`\`
-
-When a per-step \`timeout\` is set, it takes precedence over \`hooks.timeout\`.
-A timeout results in a failure outcome (non-0 return code) and triggers the step's \`on_failure\` resolution.
-
-**Applies to**: \`run\`, \`check\`, and \`replace\` actions.
-
-### Asynchronous Commands (\`run_after\`)
-
-\`run_after\` steps are **not subject to timeout**:
-
-- They are launched in background
-- Workflow continues immediately
-- Spawn failures are silent
-
----
-
-## Execution Phases (\`phase\`)
-
-Every step has an execution **phase** relative to the OS launch:
-
-| Value  | Semantics                                                                                          |
-| ------ | -------------------------------------------------------------------------------------------------- |
-| \`pre\`  | Default. Steps run before the launch decision — \`ask\` No / \`check\` failure / \`replace\` can all prevent the launch. |
-| \`post\` | Steps run **only after a successful OS launch** of the matched file.                                |
-
-\`\`\`yaml
-"*.pdf":
-  - action: check              # pre (default)
-    command: "env_check.exe --verify {{dir}}"
-    on_failure: stop
-  - action: notify             # post — only when the file actually launched
-    phase: post
-    message: "**{{filename}}** launched on {{hostname}} — {{date}}."
-  - action: run_after          # post, still async-capable
-    phase: post
-    command: "backup_writer.exe index={{stem}} --time {{date}}"
-\`\`\`
-
-### Rules
-
-- **\`replace\` + \`phase: post\` is a schema error** — a replace step *is* the launch, so it can only run before the OS launch.
-- The post phase is **skipped entirely** (debug-logged) when the pre phase ends with \`ask: No\`, a failed \`check\` (\`on_failure: stop\`), a \`replace\` step, or when the OS launch itself fails.
-- \`notify\`, \`run\`, \`run_after\` and \`check\` are all allowed with \`phase: post\`; \`on_failure\`, global \`failmode\`, \`if:\`, \`timeout:\`, \`ask:\` and tokens behave exactly as in the pre phase.
-- An \`ask: No\` on a post step only stops the **post phase** — the launch already happened, so it never surfaces as an aborted launch.
-- Post hooks complete **before** the app applies \`close_after_execute\` (the window closes only after the whole launch lifecycle).
-
-### \`run_after\` vs \`phase: post\`
-
-- \`run_after\` = an **async spawn** (fire-and-forget), valid in any phase.
-- \`phase: post\` = a **synchronous guarantee** that the launch succeeded first; the step then decides sync (\`run\`) or async (\`run_after\`).
-
-> ⚠️ Don't repurpose \`run_after\` for post-launch intent: a \`run_after\` in the
-> pre phase spawns *before* the launch, with no guarantee the launch ever
-> happens (a preceding \`ask: No\`, \`check\` failure or \`replace\` can stop it).
-
----
-
-## Conditional Execution (\`if\`)
-
-Each step can include an \`if\` condition that controls whether the step executes. The condition string is **token-substituted first** (same \`{{path}}\` / \`{{dir}}\` / \`{{date}}\` / … pipeline as \`command:\` and \`message:\`), then evaluated with the grammar below.
-
-### Condition Grammar
-
-| Syntax            | True when                                          |
-| ----------------- | -------------------------------------------------- |
-| \`env:VAR\`         | \`VAR\` is **set** (any value)                       |
-| \`env:VAR=value\`   | \`VAR\` is set and **equals** \`value\`                |
-| \`env:VAR!=value\`  | \`VAR\` is set and **differs** from \`value\`          |
-| \`file:PATH\`       | \`PATH\` **exists** (file or directory)              |
-| \`!COND\`           | \`COND\` evaluates to false (negates any form above) |
-
-\`\`\`yaml
-entries:
-  "*.mttl":
-    - action: check
-      command: "ping -n 1 fileserver01"
-      if: "!file:{{dir}}\\\\offline.flag" # skip the check when an offline marker exists
-      on_failure: warn
-    - action: run
-      command: "deploy_prod.exe {{path}}"
-      if: "env:DEPLOY_ENV!=dev" # never on dev stations
-      ask: "Deploy {{filename}}?"
-    - action: run
-      command: "deploy_prod.exe {{path}}"
-      if: "!file:{{dir}}\\\\.prepared-{{date}}" # skip when already prepared today
-\`\`\`
-
-### Behavior Notes
-
-- Empty or whitespace-only \`if:\` is treated as unset — the step always runs.
-- **Unknown syntax** (anything outside the grammar) skips the step and emits a **debug log** so the misconfiguration is visible in the log.
-- \`!\` is a strict prefix operator over the whole remaining condition (\`!file:X\`, \`!env:V\`, \`!env:V=x\` are all valid).
-- \`file:\` existence uses \`os.path.exists()\` — case-sensitivity follows the OS. Only the characters right after \`file:\` / \`env:\` are grammar; the rest of the value is literal.
-- If the condition is **not met**, the step is silently skipped — the workflow continues to the next step.
-
----
-
-The engine uses a **scoring algorithm** to determine the most specific pattern.
-
-### Specificity Algorithm
-
-1. **Exact match** (\`manual.pdf\`) → Highest score
-2. **\`?\` pattern** (\`test?.txt\`) → High score
-3. **\`*\` pattern** (\`report_*.pdf\`) → Medium score
-4. **Extension shorthand** (\`.pdf\`) → Lowest score
-
-### Priority Example
-
-\`\`\`yaml
-hooks:
-  entries:
-    "*.mttl": # Low score — all .mttl
-      - action: notify
-        message: "Generic .mttl processing"
-
-    "special.mttl": # High score — exact file
-      - action: notify
-        message: "SPECIAL processing for special.mttl"
-
-    "test?.mttl": # Medium score — test1.mttl, test2.mttl
-      - action: notify
-        message: "Processing for test?.mttl"
-\`\`\`
-
-**Results**:
-
-- \`special.mttl\` → Uses pattern \`special.mttl\` (exact)
-- \`test1.mttl\` → Uses pattern \`test?.mttl\` (\`?\` > \`*\`)
-- \`other.mttl\` → Uses pattern \`*.mttl\` (generic)
-
-### Implementation
-
-See \`src/profiles/core/environment/matcher.py\` for scoring algorithm.
-
----
-
-## Complete Examples
-
-### Example 1: Standard Preparation Workflow
-
-\`\`\`yaml
-hooks:
-  failmode: warn
-  timeout: 30
-  entries:
-    "*.mttl":
-      - action: notify
-        message: "# Launching {{filename}}\\\\nPreparing environment..."
-
-      - action: run
-        command: "prepare_env.exe --file {{path}} --verbose"
-        message: "**Preparing** {{stem}}..."
-        ask: "Run preparation?"
-        wait: true
-        on_failure: stop
-
-      - action: run
-        command: "validate_env.exe --check {{dir}}"
-        wait: true
-        on_failure: warn
-
-      - action: run
-        command: "notify_user.exe --done {{filename}}"
-        message: "**Environment ready**\\\\nLaunching..."
-\`\`\`
-
-### Example 2: Custom Launcher with Confirmation
-
-\`\`\`yaml
-hooks:
-  failmode: abort
-  timeout: 15
-  entries:
-    "*.exe":
-      - action: notify
-        message: "# Executing executable\\\\n**Warning** : Verify file origin."
-        wait: true
-
-      - action: run
-        command: "antivirus.exe --scan {{path}}"
-        ask: "Scan with antivirus?"
-        wait: true
-        on_failure: warn
-
-      - action: replace
-        command: "sandbox_launcher.exe {{path}}"
-        ask: "Execute in sandbox?"
-        wait: true
-        on_failure: stop
-\`\`\`
-
-### Example 3: Logging and Audit
-
-\`\`\`yaml
-hooks:
-  failmode: warn
-  timeout: 10
-  entries:
-    "*.pdf":
-      - action: run_after
-        command: "audit_logger.exe --opened {{filename}} --user {{username}} --time {{date}}"
-        wait: false
-
-      - action: run_after
-        command: "backup.exe {{path}} --destination \\\\\\\\server\\\\backup"
-        wait: false
-\`\`\`
-
-### Example 4: Conditional Workflow with Multiple Guards
-
-\`\`\`yaml
-hooks:
-  failmode: warn
-  timeout: 30
-  entries:
-    "*.mttl":
-      - action: run
-        command: "check_dependencies.exe {{dir}}"
-        ask: "Check dependencies?"
-        wait: true
-        on_failure: abort
-
-      - action: run
-        command: "verify_deps_viewer.exe {{dir}}"
-        message: "**Dependencies verified**"
-        if: "env:SHOW_DEP_STATUS"
-
-      - action: run
-        command: "prepare_data.exe {{path}}"
-        ask: "Prepare data?"
-        wait: true
-        on_failure: warn
-
-      - action: run
-        command: "special_tool.exe {{path}} --mode=advanced"
-        message: |
-          # Advanced mode
-          This tool applies **special processing** to {{stem}}.
-        ask: "Execute: {{command}}"
-        wait: true
-        on_failure: stop
-\`\`\`
-
-## Migrating from \`content:\`
-
-> ⚠️ **Breaking change** (no legacy alias, by design). Config files still
-> using \`content:\` inside a workflow step fail YAML schema validation with
-> the generic unknown-key error.
-
-| Old key                                           | New key                        |
-| ------------------------------------------------- | ------------------------------ |
-| \`content:\` on \`notify\`                            | \`message:\`                     |
-| \`content:\` on \`run\`/\`check\`/\`replace\`/\`run_after\` | \`command:\`                     |
-| \`{{content}}\` in \`ask:\`                           | \`{{command}}\` or \`{{message}}\` |
-
-### Before
-
-\`\`\`yaml
-"*.mttl":
-  - action: notify
-    content: "# Launching {{filename}}\\\\nPreparing environment..."
-  - action: run
-    content: "prepare_env.exe --file {{path}}"
-    ask: "Run preparation script for {{stem}}?"
-\`\`\`
-
-### After
-
-\`\`\`yaml
-"*.mttl":
-  - action: notify
-    message: "# Launching {{filename}}\\\\nPreparing environment..."
-  - action: run
-    command: "prepare_env.exe --file {{path}}"
-    message: "**Preparing** {{stem}}..."
-    ask: "Run preparation script for {{stem}}?"
-\`\`\`
-
-Note the second benefit: a \`run\` step can now carry its own \`message:\` — the
-separate \`notify\` step previously required to show text alongside a command
-is often no longer needed (see [Message Display Rules](#message-display-rules)).
-
-### Validation errors you may see
-
-- \`content:\` inside a step → \`Extra inputs are not permitted\` (unknown key).
-- \`notify\` without \`message:\` → \`a 'notify' step requires 'message'\`
-  (the error names the hooks entry pattern, e.g. \`hooks entry '*.mttl'\`).
-- \`run\` / \`check\` / \`replace\` / \`run_after\` without \`command:\` →
-  \`a 'run' step requires 'command'\` (same pattern-aware error).
-- \`command:\` on a \`notify\` step → **valid**, the key is ignored and a
-  debug-level line is logged.
-
----
-
-## Programming API
-
-For advanced users wanting to integrate the engine into their own code.
-
-### Main Module
-
-\`\`\`python
-from profiles.core.environment.workflow import (
-    run_workflow,
-    WorkflowOutcome,
-)
-from profiles.core.config.models import WorkflowStep
-\`\`\`
-
-### Programmatic Usage Example
-
-\`\`\`python
-from pathlib import Path
-from profiles.core.environment.workflow import run_workflow, WorkflowOutcome
-from profiles.core.config.models import WorkflowStep
-
-# Define steps
-steps = [
-    WorkflowStep(
-        action="notify",
-        message="# Custom launch\\\\nFile: {{filename}}",
-    ),
-    WorkflowStep(
-        action="run",
-        command="prepare.exe {{path}}",
-        message="**Preparing** the file...",
-        wait=True,
-        on_failure="stop",
-    ),
-    WorkflowStep(
-        action="replace",
-        command="custom_launcher.exe {{path}}",
-        wait=True,
-    ),
-]
-
-# Execute workflow
-file_path = Path("C:\\\\test.mttl")
-outcome = run_workflow(
-    steps=steps,
-    file_path=file_path,
-    headless=False,
-    # ask_callback=custom_ask_handler,  # Optional
-    # notify_callback=custom_notify_handler,  # Optional
-)
-
-# Handle result
-if outcome == WorkflowOutcome.CONTINUE:
-    # Launch with default OS association
-    launch_file(file_path)
-elif outcome == WorkflowOutcome.SKIP_LAUNCH:
-    # Workflow completed, no OS launch
-    print("Workflow completed, no OS launch")
-elif outcome == WorkflowOutcome.ABORT:
-    # Workflow aborted (by user or error)
-    print("Workflow aborted")
-\`\`\`
-
-### Custom Callbacks
-
-\`\`\`python
-def custom_ask_handler(message: str, pre_message: str | None) -> Literal["yes", "skip", "no"]:
-    """Custom confirmation prompt.
-
-    \`\`pre_message\`\` carries the step's rendered Markdown \`\`message\`\` (None
-    when the step has none); display it above the question when present.
-    """
-    if pre_message:
-        print(pre_message)
-    print(f"Question: {message}")
-    response = input("[y/s/N]: ").strip().lower()
-    if response in ("y", "yes"):
-        return "yes"
-    if response in ("s", "skip"):
-        return "skip"
-    return "no"
-
-
-def custom_notify_handler(message: str, blocking: bool) -> None:
-    """Custom notification."""
-    print(f"[NOTICE] {message}")
-
-
-# Use callbacks
-outcome = run_workflow(
-    steps=steps,
-    file_path=file_path,
-    ask_callback=custom_ask_handler,
-    notify_callback=custom_notify_handler,
-)
-\`\`\`
-
----
-
-## Troubleshooting
-
-### Problem: Hook Never Runs
-
-**Cause**: Pattern specificity or matching mismatch.
-
-**Solutions**:
-
-1. Verify pattern matches file (e.g., \`.mttl\` vs \`*.mttl\`)
-2. Use more specific pattern (e.g., \`special.mttl\` instead of \`*.mttl\`)
-3. Check file extension (case-sensitive?)
-
-**Debug**: Enable logging \`verbose: DEBUG\` in \`.profiles\`
-
-### Problem: Variables Remain Literal
-
-**Cause**: Incorrect token spelling.
-
-**Solutions**:
-
-1. Verify syntax: \`{{path}}\`, \`{{filename}}\`, \`{{dir}}\`, \`{{ext}}\`, \`{{stem}}\`
-2. Ensure **double braces** on each side
-3. Verify file exists (tokens require valid \`file_path\`)
-
-### Problem: Notification Dialog Doesn't Appear
-
-**Cause**: Headless mode, or the notification is waiting in the web UI.
-
-**Expected behavior**:
-
-- In web mode: The notification opens as a workflow modal in the frontend (check the desktop window / browser tab)
-- In headless mode: Message printed to standard output
-
-**Solutions**:
-
-1. In web mode, look at the workflow modal in the frontend (it may be awaiting your confirmation)
-2. In headless mode, check console for messages
-
-### Problem: Frequent Timeout
-
-**Cause**: Commands too slow for configured timeout.
-
-**Solutions**:
-
-1. Increase \`hooks.timeout\` in \`.profiles\`
-2. Set a per-step \`timeout\` to override the global value for slow commands
-3. Use \`action: run_after\` for long-running background commands
-4. Optimize command to be faster
-
-### Problem: Workflow Doesn't Stop on Failure
-
-**Cause**: \`failmode\` or \`on_failure\` misconfigured.
-
-**Solutions**:
-
-1. Verify \`failmode: abort\` for strict behavior
-2. Add \`on_failure: stop\` to critical steps
-3. Use \`action: check\` for explicit validations
-
-### Problem: \`if\` Condition Step Not Running
-
-**Cause**: Environment variable check not met.
-
-**Solutions**:
-
-1. Verify the variable is set in the environment before launching
-2. Use \`env:VAR\` for existence checks or \`env:VAR=value\` for equality
-3. Remember: skipped steps are **silent** — no warning is logged
-
----
-
-## Technical References
-
-### Source Files
-
-- **Workflow engine**: \`src/profiles/core/environment/workflow.py\`
-- **Legacy hooks management**: \`src/profiles/core/environment/execution.py\`
-- **Data models**: \`src/profiles/core/config/models.py\`
-- **Confirmation dialog**: \`src/profiles/core/environment/interactions.py\`
-- **Notification dialog**: \`src/profiles/core/environment/message_dialog.py\`
-- **Markdown rendering**: \`src/profiles/core/environment/render.py\`
-- **Pattern matching**: \`src/profiles/core/environment/matcher.py\`
-
-### Key Classes and Functions
-
-- \`WorkflowStep\`: Data model for a step
-- \`run_workflow()\`: Main execution function
-- \`WorkflowOutcome\`: Result enumeration (CONTINUE, SKIP_LAUNCH, ABORT)
-- \`confirm_dialog_3way()\`: Yes/Skip/No dialog
-- \`show_notify_dialog()\`: Notification dialog
-- \`render_text()\`: Markdown rendering to GUI/Headless
-
----
-
-_Document generated on 2026-08-07._
-
----
-
-_End of reference._
-`},{path:"hooks-guide.fr.md",group:"guides",pairId:"hooks-guide",lang:"fr",title:"Workflows de Lancement — Référence Complète",content:`# Workflows de Lancement — Référence Complète
-
-> 🏠 **[Accueil Documentation](./README.md)** |
-> 📦 **[Installation](./installation-guide.fr.md)** |
-> ⚙️ **[Configuration](./configuration-profile.fr.md)** |
-> 🔧 **Workflows** |
-> 📊 **[Colonnes Dynamiques](./columns-guide.en.md)** |
-> 🚀 **[Guide Avancé](./advanced/guide-avance.fr.md)**
-
----
-
-Les workflows de lancement constituent un moteur puissant permettant d'exécuter une séquence d'actions autour de chaque lancement de fichier. Ce système offre une flexibilité accrue grâce à une syntaxe YAML structurée et des fonctionnalités avancées.
-
-**Moteur principal** : \`src/profiles/core/environment/workflow.py\`  
-**Orchestration** : \`src/profiles/core/actions.py\` (\`launch_selected_file\`)  
-**Configuration** : Section \`hooks\` dans votre fichier \`.profiles\`
-
-## Table des Matières
-
-1. [Syntaxe YAML et Structure](#syntaxe-yaml-et-structure)
-2. [Actions Disponibles](#actions-disponibles)
-3. [Règles d'Affichage des Messages](#règles-daffichage-des-messages)
-4. [Confirmation Guards (ask)](#confirmation-guards-ask)
-5. [Substitution de Jetons](#substitution-de-jetons)
-6. [Notifications Riches (Markdown)](#notifications-riches-markdown)
-7. [Gestion des Erreurs et Failmode](#gestion-des-erreurs-et-failmode)
-8. [Comportement des Timeout](#comportement-des-timeout)
-9. [Phases d'Exécution (\`phase\`)](#phases-dexécution-phase)
-10. [Exécution Conditionnelle (\`if\`)](#exécution-conditionnelle-if)
-11. [Spécificité des Motifs (Pattern Matching)](#spécificité-des-motifs-pattern-matching)
-12. [Exemples Complets](#exemples-complets)
-13. [Migration depuis \`content:\`](#migration-depuis-content)
-14. [API de Programmation](#api-de-programmation)
-15. [Dépannage](#dépannage)
-
----
-
-## Syntaxe YAML et Structure
-
-Les workflows utilisent une structure YAML par étapes. Chaque entrée dans \`hooks.entries\` est un **motif glob** qui correspond à des noms de fichiers.
-
-Chaque étape porte deux clés à rôle dédié : **\`command:\`** — le modèle de commande shell — et **\`message:\`** — un message Markdown affiché à l'utilisateur. Les deux clés sont acceptées sur chaque action ; celle qui est requise dépend de l'action. Une étape peut aussi porter une clé optionnelle **\`phase:\`** (\`pre\` par défaut, \`post\` pour s'exécuter après le lancement OS — voir [Phases d'Exécution](#phases-dexécution-phase)).
-
-\`\`\`yaml
-hooks:
-  failmode: warn # Mode d'échec global : "warn" | "abort" | "skip"
-  timeout: 30 # Timeout par défaut en secondes pour les étapes bloquantes
-  entries:
-    "*.mttl": # Motif glob (tous les fichiers .mttl)
-      - action: notify
-        message: "# Lancement de {{filename}}\\\\nPréparation de l'environnement..."
-      - action: run
-        command: "prepare_env.exe --file {{path}}"
-        message: "**Préparation** de {{stem}}..."
-        ask: "Exécuter le script de préparation ?"
-        wait: true
-        on_failure: stop
-      - action: replace
-        command: "special_launcher.exe {{path}}"
-        ask: "Utiliser le lanceur spécial ?"
-        wait: true
-        on_failure: warn
-
-    "special.mttl": # Motif plus spécifique (fichier exact)
-      - action: notify
-        message: "**Traitement spécial** pour ce fichier."
-      - action: run_after
-        command: "logger.exe --special {{filename}}"
-        wait: false
-\`\`\`
-
-> ⚠️ **Changement cassant** : l'ancienne clé surchargée \`content:\` n'est plus
-> reconnue — une configuration qui l'utilise encore échoue à la validation de
-> schéma. Voir [Migration depuis \`content:\`](#migration-depuis-content).
-
-### Syntaxe des Motifs Glob
-
-| Motif          | Description                  | Exemple                    |
-| -------------- | ---------------------------- | -------------------------- |
-| \`*\`            | Zéro ou plusieurs caractères | \`*.pdf\`, \`report_*.txt\`    |
-| \`?\`            | Un seul caractère            | \`test?.txt\`, \`data?.csv\`   |
-| \`.ext\`         | Raccourci pour \`*.ext\`       | \`.mttl\`, \`.pdf\`            |
-| \`filename.ext\` | Correspondance exacte        | \`manual.pdf\`, \`readme.txt\` |
-
-**Règle de priorité** : Lorsqu'un fichier correspond à plusieurs motifs, le moteur sélectionne le **plus spécifique** :
-
-1. Correspondance exacte (\`manual.pdf\`) > \`?\` > \`*\` > \`.ext\`
-2. Les motifs plus spécifiques **écrasent** les motifs génériques
-
----
-
-## Actions Disponibles
-
-Le moteur supporte **cinq types d'actions**, chacune avec un comportement spécifique :
-
-### 1. \`notify\` — Notification Utilisateur
-
-Affiche un message à l'utilisateur avec support du Markdown.
-
-\`\`\`yaml
-- action: notify
-  message: "# Titre\\\\n**Message important**\\\\n*Note: Ceci est une italique*"
-  wait: true # Bloque jusqu'à ce que l'utilisateur ferme le dialogue
-\`\`\`
-
-**Comportement** :
-
-- **Mode web (par défaut)** : La notification s'affiche dans une modale de workflow du frontend web (la fenêtre de bureau / le navigateur attend la confirmation utilisateur pour les étapes bloquantes)
-- **Mode headless** : Imprime le message formaté sur la sortie standard
-- **Toujours réussi** : Ne peut pas échouer, donc \`on_failure\` est ignoré
-- **Support Markdown** : Markdown GitHub-flavored (voir [Notifications Riches](#notifications-riches-markdown))
-
-### 2. \`run\` — Exécution Synchronisée
-
-Exécute une commande shell et attend la fin de l'exécution.
-
-\`\`\`yaml
-- action: run
-  command: "prepare_env.exe --file {{path}} --verbose"
-  wait: true # Attend la fin (défaut)
-  on_failure: stop # stop | warn | continue
-  timeout: 15 # Optionnel : surcharge du timeout global (secondes)
-  if: "env:DEBUG" # Optionnel : n'exécute que si DEBUG est défini
-\`\`\`
-
-**Comportement** :
-
-- **Bloquant** : Le workflow attend la fin de la commande
-- **Capture la sortie** : stdout/stderr capturés (non affichés par défaut)
-- **Code de retour** : 0 = succès, non-0 = échec
-- **Gestion d'échec** : Respecte \`on_failure\` (voir section [Gestion des Erreurs](#gestion-des-erreurs-et-failmode))
-
-### 3. \`run_after\` — Exécution Asynchrone
-
-Lance une commande en arrière-plan et continue immédiatement.
-
-\`\`\`yaml
-- action: run_after
-  command: "logger.exe --opened {{filename}} --async"
-  wait: false # Toujours false pour run_after
-\`\`\`
-
-**Comportement** :
-
-- **Non-bloquant** : Le workflow continue immédiatement
-- **Processus détaché** : Le processus enfant est indépendant
-- **Toujours réussi** : Ne peut pas échouer (échecs silencieux)
-- **Usage typique** : Logging, notifications, nettoyage asynchrone
-
-### 4. \`replace\` — Remplacement du Lancement OS
-
-Exécute une commande **à la place** du lancement OS par défaut.
-
-\`\`\`yaml
-- action: replace
-  command: "special_launcher.exe {{path}} --custom-args"
-  ask: "Utiliser le lanceur spécial ?"
-  wait: true
-\`\`\`
-
-**Comportement** :
-
-- **Remplace le lancement OS** : La commande est exécutée INSTEAD de l'association OS
-- **Workflow terminé** : Après \`replace\`, le workflow se termine (pas de lancement OS)
-- **Blocage** : Attend la fin de la commande (si \`wait: true\`)
-- **Usage typique** : Lanceurs personnalisés, émulateurs, environnements spéciaux
-
-### 5. \`check\` — Vérification de Condition
-
-Exécute une commande et vérifie son code de retour.
-
-\`\`\`yaml
-- action: check
-  command: "env_check.exe --verify {{dir}}"
-  wait: true
-  on_failure: warn
-\`\`\`
-
-**Comportement** :
-
-- **Bloquant** : Attend la fin de la commande
-- **Vérification explicite** : Utilisé pour valider des préconditions
-- **Gestion d'échec** : Respecte \`on_failure\`
-- **Usage typique** : Vérification d'environnement, pré-requis, validations
-
----
-
-## Règles d'Affichage des Messages
-
-Chaque étape accepte une clé \`message:\` optionnelle — c'est ce qui permet aux
-étapes de commande de *parler à l'utilisateur* (auparavant seules les étapes
-\`notify\` pouvaient afficher du texte).
-
-| Action       | \`command:\`                    | \`message:\`                                                        |
-| ------------ | ----------------------------- | ----------------------------------------------------------------- |
-| \`notify\`     | Ignorée (journalisée en debug)| **Requise.** Rendue en Markdown (voir ci-dessous)                 |
-| \`run\`        | **Requise.** Exécutée         | Optionnelle — voir règles ci-dessous                              |
-| \`check\`      | **Requise.** Exécutée         | Optionnelle — comme \`run\`                                         |
-| \`replace\`    | **Requise.** Exécutée         | Optionnelle — comme \`run\`                                         |
-| \`run_after\`  | **Requise.** Lancée en fond   | Optionnelle — affichée en notice non-bloquante au démarrage       |
-
-Pour les étapes \`run\` / \`check\` / \`replace\` / \`run_after\` portant un \`message:\` :
-
-- **Avec un garde \`ask:\`** — le dialogue Oui/Passer/Non affiche d'abord le
-  \`message\` Markdown rendu, **puis la question \`ask\` en dessous**. Sans
-  \`message:\`, le dialogue affiche la question seule (comportement inchangé).
-- **Sans garde \`ask:\`** — le message est affiché comme une **notice
-  non-bloquante** (notification de l'UI web ; headless : imprimée sur stdout)
-  et la commande s'exécute. C'est la fonctionnalité que l'ancienne clé
-  \`content:\` ne pouvait pas exprimer : une étape \`run\` qui s'explique sans
-  étape \`notify\` séparée.
-
-**Les étapes \`notify\` avec une garde \`ask:\`** suivent la même règle
-d'interaction unique : le dialogue ask composé **est** l'affichage de la
-notification. Répondre **Oui** complète l'étape et le workflow avance —
-aucune seconde porte bloquante « Continue Workflow » n'apparaît ensuite.
-
-\`\`\`yaml
-- action: run
-  command: "prepare_env.exe --file {{path}}"
-  message: "**Préparation** de {{stem}} — cela peut prendre quelques secondes."
-  # Pas de ask : le message apparaît en notice non-bloquante pendant la commande.
-\`\`\`
-
----
-
-## Confirmation Guards (ask)
-
-Chaque étape peut être protégée par une invite de confirmation **Oui/Passer/Non**.
-
-\`\`\`yaml
-- action: run
-  command: "dangerous_operation.exe {{path}}"
-  ask: "Êtes-vous sûr de vouloir exécuter cette opération dangereuse ?"
-\`\`\`
-
-### Comportement des Choix
-
-| Choix             | Action                   | Résultat                                                 |
-| ----------------- | ------------------------ | -------------------------------------------------------- |
-| **Oui**           | Exécute l'étape actuelle | Continue au prochain étape                               |
-| **Passer** (Skip) | Ignore l'étape actuelle  | Passe au **prochain** étape                              |
-| **Non**           | Aborte immédiatement     | **Arrête tout le workflow** (et le lancement du fichier) |
-
-### Comportement sur Dernier Étape
-
-Si l'utilisateur choisit **Passer** sur le **dernier** étape :
-
-- Le workflow se termine
-- Le lancement OS est **sauté** (SKIP_LAUNCH)
-
-### Web UI : « Launch now » (contournement)
-
-La modale de workflow web porte un bouton **Launch now** à côté du bouton de
-fermeture (actif tant qu'un prompt est affiché) :
-
-- Sur un prompt de phase pré, il **passe toutes les étapes pré restantes,
-  effectue immédiatement le lancement OS, puis laisse la phase \`post\`
-  s'exécuter normalement**. C'est le chemin explicite « je veux le
-  lancement » — y compris au-delà des étapes \`replace\`, dont l'intention est
-  volontairement ignorée. Les étapes sautées sont enregistrées
-  « Bypassed by user » dans la liste des étapes.
-- Sur un prompt de phase post (lancement OS déjà effectué), il devient
-  **Skip rest** et termine simplement le workflow post-lancement.
-- Pendant un prompt ask, le clavier répond directement : **Y** = Oui,
-  **S** = Passer, **N** = Non ; **Enter** active l'action principale du
-  prompt (Oui, ou Exécuter/Continuer sur les prompts notify et notice).
-
-### Exemple avec Multiple Guards
-
-\`\`\`yaml
-entries:
-  "*.mttl":
-    - action: run
-      command: "prepare.exe {{path}}"
-      ask: "Préparer le fichier ?" # Oui/Passer/Non
-
-    - action: notify
-      message: "Environnement préparé."
-
-    - action: run
-      command: "validate.exe {{path}}"
-      ask: "Valider avant lancement ?" # Oui/Passer/Non
-
-    - action: replace
-      command: "special_launcher.exe {{path}}"
-      ask: "Utiliser lanceur spécial ?" # Oui/Passer/Non
-\`\`\`
-
-**Scénarios** :
-
-- **Oui → Oui → Oui** : Tous les étapes exécutés, lanceur spécial utilisé
-- **Oui → Passer → Oui** : Étape 3 (validate) sautée par son garde, tous les autres étapes exécutés — lanceur spécial utilisé
-- **Passer** (premier) : Étape 1 sautée par son garde, le workflow continue à l'étape suivante
-- **Non** (n'importe où) : Workflow aborté, fichier **non lancé**
-
-> **Remarque** : **Passer** n'affecte que l'étape dont le garde a été répondu — l'étape suivante s'exécute quand même (et pose son propre garde, le cas échéant).
-
----
-
-## Substitution de Jetons
-
-Le moteur substitue automatiquement des **placeholders** au moment de l'exécution.
-
-### Jetons Disponibles
-
-| Jeton          | Valeur                        | Exemple                      |
-| -------------- | ----------------------------- | ---------------------------- |
-| \`{{path}}\`     | Chemin absolu du fichier      | \`C:\\\\Projects\\\\test.mttl\`    |
-| \`{{dir}}\`      | Dossier parent du fichier     | \`C:\\\\Projects\\\\\`             |
-| \`{{filename}}\` | Nom du fichier avec extension | \`test.mttl\`                  |
-| \`{{stem}}\`     | Nom du fichier sans extension | \`test\`                       |
-| \`{{ext}}\`      | Extension (avec point)        | \`.mttl\`                      |
-| \`{{command}}\`  | \`command\` résolue de l'étape  | Utile dans les invites \`ask\` |
-| \`{{message}}\`  | \`message\` résolu de l'étape   | Utile dans les invites \`ask\` |
-| \`{{username}}\` | Nom d'utilisateur             | \`alice\`                      |
-| \`{{hostname}}\` | Nom de machine                | \`workstation-01\`             |
-| \`{{date}}\`     | Date du jour (ISO 8601)       | \`2026-08-29\`                 |
-
-> **Sécurité shell** : les valeurs insérées dans un template
-> **\`command:\`** sont quotées comme un argument shell unique (POSIX \`sh\` /
-> Windows \`cmd\`), donc un nom de fichier contenant des espaces ou des
-> métacaractères shell ne peut jamais exécuter du shell injecté. Entourer
-> un jeton de guillemets dans le template est optionnel — \`tool.exe
-> {{path}}\` et \`tool.exe "{{path}}"\` se comportent identiquement (les
-> guillemets du template sont consommés). **\`message:\`** et **\`ask:\`**
-> affichent les valeurs telles quelles : ce sont des textes d'affichage,
-> jamais exécutés.
-
-### Exemples d'Utilisation
-
-\`\`\`yaml
-entries:
-  "*.pdf":
-    - action: notify
-      message: "# Ouverture de {{filename}}\\\\nChemin : {{path}}"
-
-    - action: run
-      command: "tracker.exe --log {{filename}} --dir {{dir}}"
-
-    - action: run_after
-      command: "backup.exe {{path}} --timestamp {{date}}"
-\`\`\`
-
-### Jetons \`{{command}}\` / \`{{message}}\` — Valeurs de l'Étape Courante
-
-Les jetons \`{{command}}\` et \`{{message}}\` sont substitués avec la commande et le message de l'étape courante. Utile pour les invites de confirmation :
-
-\`\`\`yaml
-- action: run
-  command: "special_tool.exe {{path}} --mode=advanced"
-  message: |
-    # Mode avancé
-    Cet outil applique un **traitement spécial** à {{stem}}.
-  ask: "Exécuter : {{command}}"
-\`\`\`
-
-**Résultat** : Le dialogue affiche d'abord le message Markdown, puis "Exécuter : special_tool.exe test.mttl --mode=advanced". Les deux formes \`{{jeton}}\` et \`{jeton}\` (accolades simples) sont acceptées.
-
----
-
-## Notifications Riches (Markdown)
-
-Les champs \`message:\` du workflow sont rendus en **Markdown GitHub-flavored**
-dans le frontend web (via [react-markdown](https://github.com/remarkjs/react-markdown) ;
-le HTML brut n'est jamais rendu). Le mode headless dégrade en texte plat.
-
-### Syntaxe Supportée
-
-| Syntaxe         | Rendu (web)               | Exemple                                |
-| --------------- | ------------------------- | -------------------------------------- |
-| \`# Titre\`       | Heading niveau 1          | \`# Lancement en cours\`                 |
-| \`## Sous-titre\` | Heading niveau 2          | \`## Préparation...\`                    |
-| \`### Section\`   | Heading niveau 3          | \`### Détails...\`                       |
-| \`**gras**\`      | Texte en gras             | \`**Important** : Vérifiez les données\` |
-| \`*italique*\`    | Texte en italique         | \`*Note* : Ceci est optionnel\`          |
-| \`~~barré~~\`     | Texte barré               | \`~~obsolète~~\`                         |
-| \`\` \`code\` \`\`    | Texte en police fixe      | \`\` \`commande.exe --arg\` \`\`             |
-| \`- item\`        | Liste non ordonnée        | \`- Première étape\`                     |
-| \`1. item\`       | Liste ordonnée            | \`1. Première étape\`                    |
-| \`> citation\`    | Bloc de citation          | \`> Mode lecture seule\`                 |
-| \`[texte](url)\`  | Lien (ouvre l'externe)    | \`[docs](https://example.com)\`          |
-| \`![alt](url)\`   | Image                     | \`![graphique](https://example.com/c.png)\` |
-| \`\\| a \\| b \\|\`  | Tableau (GFM)             | en-tête + lignes séparées par \`---\`    |
-| \`\\\\n\`           | Nouvelle ligne            | \`Ligne 1\\\\nLigne 2\`                    |
-
-Un **bloc de code clôturé** (trois accents graves) s'affiche dans une boîte
-monospace :
-
-\`\`\`\`
-\`\`\`
-prepare.exe --file {{path}}
-\`\`\`
-\`\`\`\`
-
-Les vraies nouvelles lignes simples coupent aussi la ligne (comme les
-commentaires GitHub) : \`Ligne 1\\\\nLigne 2\` et les scalaires YAML multi-lignes
-se comportent identiquement.
-
-### Exemple Complet de Notification
-
-\`\`\`yaml
-- action: notify
-  message: |
-    # Lancement de {{filename}}
-
-    **Statut** : Préparation de l'environnement...
-
-    *Note* : Cette opération peut prendre quelques secondes.
-
-    Commande : \`prepare_env.exe --file {{path}}\`
-\`\`\`
-
-**Rendu Web** (frontend par défaut) :
-
-- Markdown GitHub-flavored complet ; le HTML brut est échappé, jamais exécuté
-- Les liens s'ouvrent dans un nouveau contexte (\`target="_blank"\`, \`rel="noopener"\`)
-
-**Rendu Headless** :
-
-- Texte plat avec escape sequences ; Markdown en ligne stripé
-- Liens/images réduits à \`label (url)\` ; blocs de code clôturés conservent
-  leur contenu sans les lignes de marqueurs \`\`\` ; les autres structures de
-  bloc (listes, tableaux, citations) restent en lignes littérales
-- Voir \`render_text()\` dans \`src/profiles/core/environment/render.py\`
-
----
-
-## Gestion des Erreurs et Failmode
-
-### Paramètres Globaux
-
-\`\`\`yaml
-hooks:
-  failmode: warn # Comportement par défaut pour les échecs
-  timeout: 30 # Timeout en secondes pour les étapes bloquantes
-\`\`\`
-
-### Modes d'Échec (\`failmode\`)
-
-| Mode    | Comportement                                      | Usage                                |
-| ------- | ------------------------------------------------- | ------------------------------------ |
-| \`warn\`  | Avertit l'utilisateur, continue au prochain étape | **Défaut** — tolérant aux erreurs    |
-| \`abort\` | Annule immédiatement le workflow                  | Strict — échec = arrêt total         |
-| \`skip\`  | Sauté le reste du workflow, retourne SKIP_LAUNCH  | Arrêter proprement sans lancement OS |
-
-### Paramètre \`on_failure\` par Étape
-
-Chaque étape peut surcharger le \`failmode\` global :
-
-\`\`\`yaml
-- action: run
-  command: "critical_setup.exe {{path}}"
-  on_failure: abort # Surcharge le failmode global
-\`\`\`
-
-**Valeurs possibles** :
-
-- \`stop\` : Arrête le workflow (équivalent à \`abort\`)
-- \`warn\` : Avertit mais continue (équivalent à \`warn\`)
-- \`continue\` : Supprime l'erreur et continue (similaire à \`warn\` mais sans avertissement)
-
-### Hiérarchie de Priorité
-
-1. **\`on_failure\` par étape** > \`failmode\` global
-2. **\`abort\`** (motif) > \`failmode\` global
-3. **\`requires_success: false\`** (legacy) > \`requires_success: true\`
-
-### Comportement sur Timeout
-
-Un timeout compte comme un **échec** (code de retour non-0) :
-
-\`\`\`yaml
-hooks:
-  timeout: 10 # Timeout court
-
-entries:
-  "*.mttl":
-    - action: run
-      command: "slow_command.exe {{path}}"
-      # Si > 10s : timeout → échec → failmode appliqué
-\`\`\`
-
----
-
-## Comportement des Timeout
-
-### Timeout Global
-
-Défini dans \`hooks.timeout\` (défaut : 30 secondes).
-
-\`\`\`yaml
-hooks:
-  timeout: 60 # 60 secondes pour tous les étapes bloquants
-\`\`\`
-
-### Timeout par Étape (override)
-
-Chaque étape peut surcharger le timeout global avec son propre champ \`timeout\` :
-
-\`\`\`yaml
-hooks:
-  timeout: 30 # Timeout global par défaut
-
-entries:
-  "*.mttl":
-    - action: run
-      command: "quick_check.exe {{path}}"
-      timeout: 5 # Surcharge — 5 secondes pour cette étape seulement
-    - action: run
-      command: "slow_build.exe {{path}}"
-      # Utilise le timeout global de 30s
-\`\`\`
-
-Lorsqu'un \`timeout\` par étape est défini, il prend le pas sur \`hooks.timeout\`.
-Un timeout entraîne un résultat d'échec (code de retour non-0) et déclenche la résolution \`on_failure\` de l'étape.
-
-**S'applique à** : les actions \`run\`, \`check\`, et \`replace\`.
-
-### Commandes Asynchrones (\`run_after\`)
-
-Les étapes \`run_after\` **ne sont pas sujettes au timeout** :
-
-- Elles sont lancées en arrière-plan
-- Le workflow continue immédiatement
-- Les échecs de spawn sont silencieux
-
----
-
-## Phases d'Exécution (\`phase\`)
-
-Chaque étape possède une **phase** d'exécution par rapport au lancement OS :
-
-| Valeur | Sémantique                                                                                                  |
-| ------ | ------------------------------------------------------------------------------------------------------------ |
-| \`pre\`  | Par défaut. Les étapes s'exécutent avant la décision de lancement — \`ask: No\`, échec de \`check\` ou \`replace\` peuvent empêcher le lancement. |
-| \`post\` | Les étapes s'exécutent **uniquement après un lancement OS réussi** du fichier correspondant.                  |
-
-\`\`\`yaml
-"*.pdf":
-  - action: check              # pre (défaut)
-    command: "env_check.exe --verify {{dir}}"
-    on_failure: stop
-  - action: notify             # post — seulement si le fichier a réellement été lancé
-    phase: post
-    message: "**{{filename}}** lancé sur {{hostname}} — {{date}}."
-  - action: run_after          # post, toujours asynchrone
-    phase: post
-    command: "backup_writer.exe index={{stem}} --time {{date}}"
-\`\`\`
-
-### Règles
-
-- **\`replace\` + \`phase: post\` est une erreur de schéma** — une étape replace *est* le lancement, elle ne peut donc s'exécuter qu'avant le lancement OS.
-- La phase post est **entièrement ignorée** (journalisée en debug) lorsque la phase pre se termine par \`ask: No\`, un \`check\` échoué (\`on_failure: stop\`), une étape \`replace\`, ou lorsque le lancement OS lui-même échoue.
-- \`notify\`, \`run\`, \`run_after\` et \`check\` sont tous autorisés avec \`phase: post\` ; \`on_failure\`, \`failmode\`, \`if:\`, \`timeout:\`, \`ask:\` et les jetons se comportent exactement comme en phase pre.
-- Un \`ask: No\` sur une étape post n'arrête que la **phase post** — le lancement a déjà eu lieu, il n'apparaît donc jamais comme un lancement annulé.
-- Les hooks post se terminent **avant** que l'application n'applique \`close_after_execute\` (la fenêtre se ferme uniquement après tout le cycle de lancement).
-
-### \`run_after\` vs \`phase: post\`
-
-- \`run_after\` = un **spawn asynchrone** (fire-and-forget), valide dans toute phase.
-- \`phase: post\` = une **garantie synchrone** que le lancement a réussi d'abord ; l'étape décide ensuite de manière synchrone (\`run\`) ou asynchrone (\`run_after\`).
-
-> ⚠️ Ne détournez pas \`run_after\` pour un usage post-lancement : un \`run_after\`
-> en phase pre s'exécute *avant* le lancement, sans garantie que celui-ci ait
-> jamais lieu (un \`ask: No\`, un échec de \`check\` ou un \`replace\` peuvent
-> l'empêcher).
-
----
-
-## Exécution Conditionnelle (\`if\`)
-
-Chaque étape peut inclure une condition \`if\` qui contrôle si l'étape s'exécute. La chaîne de condition est **d'abord substituée par les jetons** (même pipeline \`{{path}}\` / \`{{dir}}\` / \`{{date}}\` / … que \`command:\` et \`message:\`), puis évaluée avec la grammaire ci-dessous.
-
-### Grammaire des Conditions
-
-| Syntaxe           | Vrai lorsque                                        |
-| ----------------- | --------------------------------------------------- |
-| \`env:VAR\`         | \`VAR\` est **défini** (n'importe quelle valeur)      |
-| \`env:VAR=value\`   | \`VAR\` est défini et **vaut** \`value\`                |
-| \`env:VAR!=value\`  | \`VAR\` est défini et **diffère** de \`value\`          |
-| \`file:PATH\`       | \`PATH\` **existe** (fichier ou répertoire)           |
-| \`!COND\`           | \`COND\` s'évalue à faux (négation de toute forme ci-dessus) |
-
-\`\`\`yaml
-entries:
-  "*.mttl":
-    - action: check
-      command: "ping -n 1 fileserver01"
-      if: "!file:{{dir}}\\\\offline.flag" # ignore le check si un marqueur offline existe
-      on_failure: warn
-    - action: run
-      command: "deploy_prod.exe {{path}}"
-      if: "env:DEPLOY_ENV!=dev" # jamais sur les postes de dev
-      ask: "Déployer {{filename}} ?"
-    - action: run
-      command: "deploy_prod.exe {{path}}"
-      if: "!file:{{dir}}\\\\.prepared-{{date}}" # ignore si déjà préparé aujourd'hui
-\`\`\`
-
-### Notes de Comportement
-
-- Un \`if:\` vide ou ne contenant que des espaces est traité comme absent — l'étape s'exécute toujours.
-- **Syntaxe inconnue** (tout ce qui est hors grammaire) ignore l'étape et émet un **log de debug** afin que la mauvaise configuration soit visible dans les journaux.
-- \`!\` est un opérateur de préfixe strict sur le reste de la condition (\`!file:X\`, \`!env:V\`, \`!env:V=x\` sont tous valides).
-- L'existence \`file:\` utilise \`os.path.exists()\` — la sensibilité à la casse suit l'OS. Seuls les caractères juste après \`file:\` / \`env:\` sont de la grammaire ; le reste de la valeur est littéral.
-- Si la condition **n'est pas remplie**, l'étape est silencieusement ignorée — le workflow continue à l'étape suivante.
-
----
-
-Le moteur utilise un **algorithme de scoring** pour déterminer le motif le plus spécifique.
-
-### Algorithme de Spécificité
-
-1. **Correspondance exacte** (\`manual.pdf\`) → Score le plus élevé
-2. **Motif \`?\`** (\`test?.txt\`) → Score élevé
-3. **Motif \`*\`** (\`report_*.pdf\`) → Score moyen
-4. **Raccourci extension** (\`.pdf\`) → Score le plus bas
-
-### Exemple de Priorité
-
-\`\`\`yaml
-hooks:
-  entries:
-    "*.mttl": # Score bas — tous les .mttl
-      - action: notify
-        message: "Traitement générique .mttl"
-
-    "special.mttl": # Score élevé — fichier exact
-      - action: notify
-        message: "Traitement SPECIAL pour special.mttl"
-
-    "test?.mttl": # Score moyen — test1.mttl, test2.mttl
-      - action: notify
-        message: "Traitement pour test?.mttl"
-\`\`\`
-
-**Résultats** :
-
-- \`special.mttl\` → Utilise le motif \`special.mttl\` (exact)
-- \`test1.mttl\` → Utilise le motif \`test?.mttl\` (\`?\` > \`*\`)
-- \`other.mttl\` → Utilise le motif \`*.mttl\` (générique)
-
-### Implémentation
-
-Voir \`src/profiles/core/environment/matcher.py\` pour l'algorithme de scoring.
-
----
-
-## Exemples Complets
-
-### Exemple 1 : Workflow de Préparation Standard
-
-\`\`\`yaml
-hooks:
-  failmode: warn
-  timeout: 30
-  entries:
-    "*.mttl":
-      - action: notify
-        message: "# Lancement de {{filename}}\\\\nPréparation de l'environnement..."
-
-      - action: run
-        command: "prepare_env.exe --file {{path}} --verbose"
-        message: "**Préparation** de {{stem}}..."
-        ask: "Exécuter la préparation ?"
-        wait: true
-        on_failure: stop
-
-      - action: run
-        command: "validate_env.exe --check {{dir}}"
-        wait: true
-        on_failure: warn
-
-      - action: run
-        command: "notify_user.exe --done {{filename}}"
-        message: "**Environnement prêt**\\\\nLancement en cours..."
-\`\`\`
-
-### Exemple 2 : Lanceur Personnalisé avec Confirmation
-
-\`\`\`yaml
-hooks:
-  failmode: abort
-  timeout: 15
-  entries:
-    "*.exe":
-      - action: notify
-        message: "# Exécution d'un exécutable\\\\n**Attention** : Vérifiez l'origine du fichier."
-        wait: true
-
-      - action: run
-        command: "antivirus.exe --scan {{path}}"
-        ask: "Scanner avec antivirus ?"
-        wait: true
-        on_failure: warn
-
-      - action: replace
-        command: "sandbox_launcher.exe {{path}}"
-        ask: "Exécuter en sandbox ?"
-        wait: true
-        on_failure: stop
-\`\`\`
-
-### Exemple 3 : Logging et Audit
-
-\`\`\`yaml
-hooks:
-  failmode: warn
-  timeout: 10
-  entries:
-    "*.pdf":
-      - action: run_after
-        command: "audit_logger.exe --opened {{filename}} --user {{username}} --time {{date}}"
-        wait: false
-
-      - action: run_after
-        command: "backup.exe {{path}} --destination \\\\\\\\server\\\\backup"
-        wait: false
-\`\`\`
-
-### Exemple 4 : Workflow Conditionnel avec Multiple Guards
-
-\`\`\`yaml
-hooks:
-  failmode: warn
-  timeout: 30
-  entries:
-    "*.mttl":
-      - action: run
-        command: "check_dependencies.exe {{dir}}"
-        ask: "Vérifier les dépendances ?"
-        wait: true
-        on_failure: abort
-
-      - action: run
-        command: "verify_deps_viewer.exe {{dir}}"
-        message: "**Dépendances vérifiées**"
-        if: "env:SHOW_DEP_STATUS"
-
-      - action: run
-        command: "prepare_data.exe {{path}}"
-        ask: "Préparer les données ?"
-        wait: true
-        on_failure: warn
-
-      - action: run
-        command: "special_tool.exe {{path}} --mode=advanced"
-        message: |
-          # Mode avancé
-          Cet outil applique un **traitement spécial** à {{stem}}.
-        ask: "Exécuter : {{command}}"
-        wait: true
-        on_failure: stop
-\`\`\`
-
----
-
-## Migration depuis \`content:\`
-
-> ⚠️ **Changement cassant** (aucun alias de compatibilité, voulu). Les
-> fichiers de configuration utilisant encore \`content:\` dans une étape de
-> workflow échouent à la validation de schéma avec l'erreur générique de clé
-> inconnue.
-
-| Ancienne clé                                      | Nouvelle clé                   |
-| ------------------------------------------------- | ------------------------------ |
-| \`content:\` sur \`notify\`                           | \`message:\`                     |
-| \`content:\` sur \`run\`/\`check\`/\`replace\`/\`run_after\`| \`command:\`                     |
-| \`{{content}}\` dans \`ask:\`                         | \`{{command}}\` ou \`{{message}}\` |
-
-### Avant
-
-\`\`\`yaml
-"*.mttl":
-  - action: notify
-    content: "# Lancement de {{filename}}\\\\nPréparation de l'environnement..."
-  - action: run
-    content: "prepare_env.exe --file {{path}}"
-    ask: "Exécuter le script de préparation pour {{stem}} ?"
-\`\`\`
-
-### Après
-
-\`\`\`yaml
-"*.mttl":
-  - action: notify
-    message: "# Lancement de {{filename}}\\\\nPréparation de l'environnement..."
-  - action: run
-    command: "prepare_env.exe --file {{path}}"
-    message: "**Préparation** de {{stem}}..."
-    ask: "Exécuter le script de préparation pour {{stem}} ?"
-\`\`\`
-
-Notez le second bénéfice : une étape \`run\` peut désormais porter son propre
-\`message:\` — l'étape \`notify\` séparée, autrefois nécessaire pour afficher du
-texte à côté d'une commande, n'est plus souvent utile (voir
-[Règles d'Affichage des Messages](#règles-daffichage-des-messages)).
-
-### Erreurs de validation possibles
-
-- \`content:\` dans une étape → \`Extra inputs are not permitted\` (clé inconnue).
-- \`notify\` sans \`message:\` → \`a 'notify' step requires 'message'\`
-  (l'erreur nomme le motif d'entrée hooks, ex. \`hooks entry '*.mttl'\`).
-- \`run\` / \`check\` / \`replace\` / \`run_after\` sans \`command:\` →
-  \`a 'run' step requires 'command'\` (même erreur avec le motif).
-- \`command:\` sur une étape \`notify\` → **valide**, la clé est ignorée et une
-  ligne de log niveau debug est émise.
-
----
-
-## API de Programmation
-
-Pour les utilisateurs avancés souhaitant intégrer le moteur dans leur propre code.
-
-### Module Principal
-
-\`\`\`python
-from profiles.core.environment.workflow import (
-    run_workflow,
-    WorkflowOutcome,
-)
-from profiles.core.config.models import WorkflowStep
-\`\`\`
-
-### Exemple d'Utilisation Programmée
-
-\`\`\`python
-from pathlib import Path
-from profiles.core.environment.workflow import run_workflow, WorkflowOutcome
-from profiles.core.config.models import WorkflowStep
-
-# Définir les étapes
-steps = [
-    WorkflowStep(
-        action="notify",
-        message="# Lancement personnalisé\\\\nFichier : {{filename}}",
-    ),
-    WorkflowStep(
-        action="run",
-        command="prepare.exe {{path}}",
-        message="**Préparation** du fichier...",
-        wait=True,
-        on_failure="stop",
-    ),
-    WorkflowStep(
-        action="replace",
-        command="custom_launcher.exe {{path}}",
-        wait=True,
-    ),
-]
-
-# Exécuter le workflow
-file_path = Path("C:\\\\test.mttl")
-outcome = run_workflow(
-    steps=steps,
-    file_path=file_path,
-    headless=False,
-    # ask_callback=custom_ask_handler,  # Optionnel
-    # notify_callback=custom_notify_handler,  # Optionnel
-)
-
-# Traiter le résultat
-if outcome == WorkflowOutcome.CONTINUE:
-    # Lancer avec l'association OS par défaut
-    launch_file(file_path)
-elif outcome == WorkflowOutcome.SKIP_LAUNCH:
-    # Workflow terminé, pas de lancement OS
-    print("Workflow terminé, pas de lancement OS")
-elif outcome == WorkflowOutcome.ABORT:
-    # Workflow aborté (par utilisateur ou erreur)
-    print("Workflow aborté")
-\`\`\`
-
-### Callbacks Personnalisés
-
-\`\`\`python
-def custom_ask_handler(message: str, pre_message: str | None) -> Literal["yes", "skip", "no"]:
-    """Invite de confirmation personnalisée.
-
-    \`\`pre_message\`\` porte le \`\`message\`\` Markdown résolu de l'étape (None
-    si absent) ; affichez-le au-dessus de la question lorsqu'il est présent.
-    """
-    if pre_message:
-        print(pre_message)
-    print(f"Question : {message}")
-    response = input("[y/s/N]: ").strip().lower()
-    if response in ("y", "yes"):
-        return "yes"
-    if response in ("s", "skip"):
-        return "skip"
-    return "no"
-
-
-def custom_notify_handler(message: str, blocking: bool) -> None:
-    """Notification personnalisée."""
-    print(f"[NOTICE] {message}")
-
-
-# Utiliser les callbacks
-outcome = run_workflow(
-    steps=steps,
-    file_path=file_path,
-    ask_callback=custom_ask_handler,
-    notify_callback=custom_notify_handler,
-)
-\`\`\`
-
----
-
-## Dépannage
-
-### Problème : Le Hook ne s'exécute jamais
-
-**Cause** : Spécificité du motif ou incohérence de correspondance.
-
-**Solutions** :
-
-1. Vérifier que le motif correspond au fichier (ex: \`.mttl\` vs \`*.mttl\`)
-2. Utiliser un motif plus spécifique (ex: \`special.mttl\` au lieu de \`*.mttl\`)
-3. Vérifier l'extension du fichier (case-sensitive ?)
-
-**Debug** : Activer le logging \`verbose: DEBUG\` dans \`.profiles\`
-
-### Problème : Les Variables Restent Littérales
-
-**Cause** : Orthographe incorrecte des jetons.
-
-**Solutions** :
-
-1. Vérifier la syntaxe : \`{{path}}\`, \`{{filename}}\`, \`{{dir}}\`, \`{{ext}}\`, \`{{stem}}\`
-2. S'assurer d'utiliser **deux accolades** de chaque côté
-3. Vérifier que le fichier existe (les jetons nécessitent un \`file_path\` valide)
-
-### Problème : Le Dialogue de Notification ne s'Affiche Pas
-
-**Cause** : Mode headless, ou notification en attente côté interface web.
-
-**Comportement attendu** :
-
-- En mode web : La notification s'ouvre dans une modale de workflow du frontend (vérifiez la fenêtre de bureau / l'onglet navigateur)
-- En mode headless : Le message est imprimé sur la sortie standard
-
-**Solutions** :
-
-1. En mode web, regardez la modale de workflow dans le frontend (elle attend peut-être votre confirmation)
-2. En mode headless, vérifiez la console pour les messages
-
-### Problème : Timeout Fréquent
-
-**Cause** : Commandes trop lentes pour le timeout configuré.
-
-**Solutions** :
-
-1. Augmenter \`hooks.timeout\` dans \`.profiles\`
-2. Définir un \`timeout\` par étape pour surcharger la valeur globale pour les commandes lentes
-3. Utiliser \`action: run_after\` pour les commandes longues en arrière-plan
-4. Optimiser la commande pour qu'elle soit plus rapide
-
-### Problème : Étape \`if\` ne s'exécute Pas
-
-**Cause** : Vérification de variable d'environnement non remplie.
-
-**Solutions** :
-
-1. Vérifier que la variable est définie dans l'environnement avant le lancement
-2. Utiliser \`env:VAR\` pour les vérifications d'existence ou \`env:VAR=value\` pour l'égalité
-3. Se rappeler : les étapes ignorées sont **silencieuses** — aucun avertissement n'est journalisé
-
-### Problème : Workflow ne S'arrête Pas sur Échec
-
-**Cause** : \`failmode\` ou \`on_failure\` mal configuré.
-
-**Solutions** :
-
-1. Vérifier \`failmode: abort\` pour un comportement strict
-2. Ajouter \`on_failure: stop\` aux étapes critiques
-3. Utiliser \`action: check\` pour les validations explicites
-
----
-
-## Références Techniques
-
-### Fichiers Source
-
-- **Moteur de workflow** : \`src/profiles/core/environment/workflow.py\`
-- **Gestion des hooks legacy** : \`src/profiles/core/environment/execution.py\`
-- **Modèles de données** : \`src/profiles/core/config/models.py\`
-- **Dialogue de confirmation** : \`src/profiles/core/environment/interactions.py\`
-- **Dialogue de notification** : \`src/profiles/core/environment/message_dialog.py\`
-- **Rendu Markdown** : \`src/profiles/core/environment/render.py\`
-- **Matching de motifs** : \`src/profiles/core/environment/matcher.py\`
-
-### Classes et Fonctions Clés
-
-- \`WorkflowStep\` : Modèle de données pour une étape
-- \`run_workflow()\` : Fonction principale d'exécution
-- \`WorkflowOutcome\` : Énumération des résultats (CONTINUE, SKIP_LAUNCH, ABORT)
-- \`confirm_dialog_3way()\` : Dialogue Oui/Passer/Non
-- \`show_notify_dialog()\` : Dialogue de notification
-- \`render_text()\` : Rendu Markdown vers GUI/Headless
-
----
-
-_Document généré le 2026-08-07._
-
----
-
-_Fin de référence._
+`},{path:"hooks-guide.en.md",group:"guides",pairId:"hooks-guide",lang:"en",title:"Launch Workflows — Complete Reference",content:`# Launch Workflows — Complete Reference\r
+\r
+> 🏠 **[Documentation Home](./README.md)** |\r
+> 📦 **[Installation](./installation-guide.en.md)** |\r
+> ⚙️ **[Configuration](./configuration-profile.en.md)** |\r
+> 🔧 **Workflows** |\r
+> 📊 **[Dynamic Columns](./columns-guide.en.md)** |\r
+> 🚀 **[Advanced Guide](./advanced/advanced-guide.en.md)**\r
+\r
+---\r
+\r
+Launch workflows constitute a powerful engine that executes a sequence of actions around every file launch. This system offers increased flexibility through structured YAML syntax and advanced features.\r
+\r
+**Main engine**: \`src/profiles/core/environment/workflow.py\`  \r
+**Orchestration**: \`src/profiles/core/actions.py\` (\`launch_selected_file\`)  \r
+**Configuration**: \`hooks\` section in your \`.profiles\` file\r
+\r
+## Table of Contents\r
+\r
+1. [YAML Syntax and Structure](#yaml-syntax-and-structure)\r
+2. [Available Actions](#available-actions)\r
+3. [Message Display Rules](#message-display-rules)\r
+4. [Confirmation Guards (ask)](#confirmation-guards-ask)\r
+5. [Token Substitution](#token-substitution)\r
+6. [Rich Notifications (Markdown)](#rich-notifications-markdown)\r
+7. [Error Handling and Failmode](#error-handling-and-failmode)\r
+8. [Command Output Capture](#command-output-capture)\r
+9. [Timeout Behavior](#timeout-behavior)\r
+10. [Execution Phases (\`phase\`)](#execution-phases-phase)\r
+11. [Conditional Execution (\`if\`)](#conditional-execution-if)\r
+12. [Pattern Specificity (Pattern Matching)](#pattern-specificity-pattern-matching)\r
+13. [Complete Examples](#complete-examples)\r
+14. [Migrating from \`content:\`](#migrating-from-content)\r
+15. [Programming API](#programming-api)\r
+16. [Troubleshooting](#troubleshooting)\r
+\r
+---\r
+\r
+## YAML Syntax and Structure\r
+\r
+Workflows use a step-based YAML structure. Each entry in \`hooks.entries\` is a **glob pattern** that matches filenames.\r
+\r
+Every step carries two purpose-specific keys: **\`command:\`** — the shell command template — and **\`message:\`** — a Markdown message shown to the user. Both keys are accepted on every action; which one is required depends on the action. Steps may also carry an optional **\`phase:\`** key (\`pre\` by default, \`post\` to run after the OS launch — see [Execution Phases](#execution-phases-phase)).\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: warn # Global failure mode: "warn" | "abort" | "skip"\r
+  timeout: 30 # Default timeout in seconds for blocking steps\r
+  entries:\r
+    "*.mttl": # Glob pattern (all .mttl files)\r
+      - action: notify\r
+        message: "# Launching {{filename}}\\\\nPreparing environment..."\r
+      - action: run\r
+        command: "prepare_env.exe --file {{path}}"\r
+        message: "**Preparing** {{stem}}..."\r
+        ask: "Run preparation script?"\r
+        wait: true\r
+        on_failure: stop\r
+      - action: replace\r
+        command: "special_launcher.exe {{path}}"\r
+        ask: "Use special launcher?"\r
+        wait: true\r
+        on_failure: warn\r
+\r
+    "special.mttl": # More specific pattern (exact file)\r
+      - action: notify\r
+        message: "**Special processing** for this file."\r
+      - action: run_after\r
+        command: "logger.exe --special {{filename}}"\r
+        wait: false\r
+\`\`\`\r
+\r
+> ⚠️ **Breaking change**: the old overloaded \`content:\` key is no longer\r
+> recognized — a config still using it fails schema validation. See\r
+> [Migrating from \`content:\`](#migrating-from-content).\r
+\r
+### Glob Pattern Syntax\r
+\r
+| Pattern        | Description             | Example                    |\r
+| -------------- | ----------------------- | -------------------------- |\r
+| \`*\`            | Zero or more characters | \`*.pdf\`, \`report_*.txt\`    |\r
+| \`?\`            | Single character        | \`test?.txt\`, \`data?.csv\`   |\r
+| \`.ext\`         | Shorthand for \`*.ext\`   | \`.mttl\`, \`.pdf\`            |\r
+| \`filename.ext\` | Exact match             | \`manual.pdf\`, \`readme.txt\` |\r
+\r
+**Priority rule**: When a file matches multiple patterns, the engine selects the **most specific** one:\r
+\r
+1. Exact match (\`manual.pdf\`) > \`?\` > \`*\` > \`.ext\`\r
+2. More specific patterns **override** generic patterns\r
+\r
+---\r
+\r
+## Available Actions\r
+\r
+The engine supports **five action types**, each with specific behavior:\r
+\r
+### 1. \`notify\` — User Notification\r
+\r
+Displays a message to the user with Markdown support.\r
+\r
+\`\`\`yaml\r
+- action: notify\r
+  message: "# Title\\\\n**Important message**\\\\n*Note: This is italic*"\r
+  wait: true # Blocks until user closes the dialog\r
+\`\`\`\r
+\r
+**Behavior**:\r
+\r
+- **Web mode (default)**: The notification appears as a workflow modal in the web frontend (the dialog opens in the desktop shell / browser; blocking steps wait for user confirmation in the UI)\r
+- **Headless mode**: Prints formatted message to standard output\r
+- **Always succeeds**: Cannot fail, so \`on_failure\` is ignored\r
+- **Markdown support**: GitHub-flavored Markdown (see [Rich Notifications](#rich-notifications-markdown))\r
+\r
+### 2. \`run\` — Synchronous Execution\r
+\r
+Executes a shell command and waits for completion.\r
+\r
+\`\`\`yaml\r
+- action: run\r
+  command: "prepare_env.exe --file {{path}} --verbose"\r
+  wait: true # Wait for completion (default)\r
+  on_failure: stop # stop | warn | continue\r
+  timeout: 15 # Optional: override global timeout (seconds)\r
+  if: "env:DEBUG" # Optional: only run if DEBUG env var is set\r
+\`\`\`\r
+\r
+**Behavior**:\r
+\r
+- **Blocking**: Workflow waits for command completion\r
+- **Output captured**: stdout/stderr captured (not displayed by default)\r
+- **Return code**: 0 = success, non-0 = failure\r
+- **Error handling**: Respects \`on_failure\` (see [Error Handling](#error-handling-and-failmode))\r
+\r
+### 3. \`run_after\` — Asynchronous Execution\r
+\r
+Launches a command in the background and continues immediately.\r
+\r
+\`\`\`yaml\r
+- action: run_after\r
+  command: "logger.exe --opened {{filename}} --async"\r
+  wait: false # Always false for run_after\r
+\`\`\`\r
+\r
+**Behavior**:\r
+\r
+- **Non-blocking**: Workflow continues immediately\r
+- **Detached process**: Child process is independent\r
+- **Always succeeds**: Cannot fail (silent failures)\r
+- **Typical use**: Logging, notifications, async cleanup\r
+\r
+### 4. \`replace\` — Replace OS Launch\r
+\r
+Executes a command **instead of** the default OS launch.\r
+\r
+\`\`\`yaml\r
+- action: replace\r
+  command: "special_launcher.exe {{path}} --custom-args"\r
+  ask: "Use special launcher?"\r
+  wait: true\r
+\`\`\`\r
+\r
+**Behavior**:\r
+\r
+- **Replaces OS launch**: Command runs INSTEAD of OS file association\r
+- **Workflow ends**: After \`replace\`, workflow terminates (no OS launch)\r
+- **Blocking**: Waits for command completion (if \`wait: true\`)\r
+- **Typical use**: Custom launchers, emulators, special environments\r
+\r
+### 5. \`check\` — Condition Verification\r
+\r
+Executes a command and checks its return code.\r
+\r
+\`\`\`yaml\r
+- action: check\r
+  command: "env_check.exe --verify {{dir}}"\r
+  wait: true\r
+  on_failure: warn\r
+  timeout: 10 # Optional: override global timeout (seconds)\r
+  if: "env:DEPLOY_ENV=prod" # Optional: only run in production\r
+\`\`\`\r
+\r
+**Behavior**:\r
+\r
+- **Blocking**: Waits for command completion\r
+- **Explicit verification**: Used to validate preconditions\r
+- **Error handling**: Respects \`on_failure\`\r
+- **Typical use**: Environment checks, prerequisites, validations\r
+\r
+---\r
+\r
+## Message Display Rules\r
+\r
+Every step accepts an optional \`message:\` — this is what makes command steps\r
+able to *talk to the user* (previously only \`notify\` steps could display text).\r
+\r
+| Action       | \`command:\`                    | \`message:\`                                                    |\r
+| ------------ | ----------------------------- | ------------------------------------------------------------- |\r
+| \`notify\`     | Ignored (debug-logged)        | **Required.** Rendered as Markdown (see below)                |\r
+| \`run\`        | **Required.** Executed        | Optional — see rules below                                     |\r
+| \`check\`      | **Required.** Executed        | Optional — same as \`run\`                                       |\r
+| \`replace\`    | **Required.** Executed        | Optional — same as \`run\`                                       |\r
+| \`run_after\`  | **Required.** Spawned         | Optional — shown as a non-blocking notice when the step starts |\r
+\r
+For \`run\` / \`check\` / \`replace\` / \`run_after\` steps carrying a \`message:\`:\r
+\r
+- **With an \`ask:\` guard** — the Yes/Skip/No dialog displays the rendered\r
+  Markdown \`message\` first, **then the \`ask\` question below it**. Without a\r
+  \`message:\`, the dialog shows the question alone (unchanged).\r
+- **Without an \`ask:\` guard** — the message is shown as a **non-blocking\r
+  notice** (web UI notification; headless: printed to stdout) and the command\r
+  executes. This is the feature the old \`content:\` design could not express:\r
+  a \`run\` step that explains itself without a separate \`notify\` step.\r
+\r
+**\`notify\` steps with an \`ask:\` guard** follow the same single-interaction\r
+rule: the composed ask dialog **is** the notification display. Answering\r
+**Yes** completes the step and the workflow advances — no second blocking\r
+"Continue Workflow" gate appears afterwards.\r
+\r
+\`\`\`yaml\r
+- action: run\r
+  command: "prepare_env.exe --file {{path}}"\r
+  message: "**Preparing** {{stem}} — this may take a few seconds."\r
+  # No ask: the message appears as a non-blocking notice while the command runs.\r
+\`\`\`\r
+\r
+---\r
+\r
+## Confirmation Guards (ask)\r
+\r
+Each step can be protected by a **Yes/Skip/No** confirmation prompt.\r
+\r
+\`\`\`yaml\r
+- action: run\r
+  command: "dangerous_operation.exe {{path}}"\r
+  ask: "Are you sure you want to execute this dangerous operation?"\r
+\`\`\`\r
+\r
+### Choice Behavior\r
+\r
+| Choice   | Action                | Result                                      |\r
+| -------- | --------------------- | ------------------------------------------- |\r
+| **Yes**  | Executes current step | Continues to next step                      |\r
+| **Skip** | Ignores current step  | Proceeds to **next** step                   |\r
+| **No**   | Immediately aborts    | **Stops entire workflow** (and file launch) |\r
+\r
+### Behavior on Last Step\r
+\r
+If user chooses **Skip** on the **last** step:\r
+\r
+- Workflow terminates\r
+- OS launch is **skipped** (SKIP_LAUNCH)\r
+\r
+### Web UI: Launch Now (bypass)\r
+\r
+The web workflow modal's header carries a **Launch now** button next to the\r
+close button (active while a prompt is up):\r
+\r
+- On a pre-phase prompt it **skips every remaining pre step, performs the OS\r
+  launch immediately, then lets the \`post\` phase run normally**. It is the\r
+  explicit "I want the launch" path — including past \`replace\` steps, whose\r
+  intent it deliberately overrides. Skipped steps are recorded as\r
+  "Bypassed by user" in the step list.\r
+- On a post-phase prompt (the OS launch already happened) it reads\r
+  **Skip rest** and just ends the post-launch workflow.\r
+- While an ask prompt is up, the keyboard answers it directly: **Y** = Yes,\r
+  **S** = Skip, **N** = No; **Enter** activates the prompt's primary action\r
+  (Yes, or Run/Continue on notify and notice prompts).\r
+\r
+### Example with Multiple Guards\r
+\r
+\`\`\`yaml\r
+entries:\r
+  "*.mttl":\r
+    - action: run\r
+      command: "prepare.exe {{path}}"\r
+      ask: "Prepare the file?" # Yes/Skip/No\r
+\r
+    - action: notify\r
+      message: "Environment prepared."\r
+\r
+    - action: run\r
+      command: "validate.exe {{path}}"\r
+      ask: "Validate before launch?" # Yes/Skip/No\r
+\r
+    - action: replace\r
+      command: "special_launcher.exe {{path}}"\r
+      ask: "Use special launcher?" # Yes/Skip/No\r
+\`\`\`\r
+\r
+**Scenarios**:\r
+\r
+- **Yes → Yes → Yes**: All steps executed, special launcher used\r
+- **Yes → Skip → Yes**: Step 3 (validate) skipped by its guard, all other steps executed — special launcher used\r
+- **Skip** (first): Step 1 skipped by its guard, workflow continues to the next step\r
+- **No** (anywhere): Workflow aborted, file **not launched**\r
+\r
+> **Note**: **Skip** only affects the step whose guard was answered — the next step still runs (and asks its own guard, if any).\r
+\r
+---\r
+\r
+## Token Substitution\r
+\r
+The engine automatically substitutes **placeholders** at runtime.\r
+\r
+### Available Tokens\r
+\r
+| Token          | Value                      | Example                   |\r
+| -------------- | -------------------------- | ------------------------- |\r
+| \`{{path}}\`     | Absolute file path         | \`C:\\\\Projects\\\\test.mttl\` |\r
+| \`{{dir}}\`      | Parent directory           | \`C:\\\\Projects\\\\\`          |\r
+| \`{{filename}}\` | Filename with extension    | \`test.mttl\`               |\r
+| \`{{stem}}\`     | Filename without extension | \`test\`                    |\r
+| \`{{ext}}\`      | Extension (with dot)       | \`.mttl\`                   |\r
+| \`{{command}}\`  | Step's resolved \`command\`  | Useful in \`ask\` prompts   |\r
+| \`{{message}}\`  | Step's resolved \`message\`  | Useful in \`ask\` prompts   |\r
+| \`{{output}}\`   | Captured output of the most recent completed blocking command step (empty string before any) | Probe result text |\r
+| \`{{username}}\` | Operator username          | \`alice\`                   |\r
+| \`{{hostname}}\` | Machine hostname           | \`workstation-01\`          |\r
+| \`{{date}}\`     | Today's date (ISO 8601)    | \`2026-08-29\`              |\r
+\r
+> **Shell safety**: values spliced into a **\`command:\`** template are\r
+> quoted as a single shell argument (POSIX \`sh\` / Windows \`cmd\`), so a\r
+> filename containing spaces or shell metacharacters can never execute\r
+> injected shell. Wrapping a token in quotes in the template is optional —\r
+> both \`tool.exe {{path}}\` and \`tool.exe "{{path}}"\` behave identically\r
+> (the template's own quotes are consumed). **\`message:\`** and **\`ask:\`**\r
+> render values verbatim: they are display text, never executed.\r
+\r
+### Usage Examples\r
+\r
+\`\`\`yaml\r
+entries:\r
+  "*.pdf":\r
+    - action: notify\r
+      message: "# Opening {{filename}}\\\\nPath: {{path}}"\r
+\r
+    - action: run\r
+      command: "tracker.exe --log {{filename}} --dir {{dir}}"\r
+\r
+    - action: run_after\r
+      command: "backup.exe {{path}} --timestamp {{date}}"\r
+\`\`\`\r
+\r
+### \`{{command}}\` / \`{{message}}\` Tokens — Current Step Values\r
+\r
+The \`{{command}}\` and \`{{message}}\` tokens resolve to the current step's command and message. Useful in confirmation prompts:\r
+\r
+\`\`\`yaml\r
+- action: run\r
+  command: "special_tool.exe {{path}} --mode=advanced"\r
+  message: |\r
+    # Advanced mode\r
+    This tool applies **special processing** to {{stem}}.\r
+  ask: "Execute: {{command}}"\r
+\`\`\`\r
+\r
+**Result**: The dialog shows the Markdown message first, then "Execute: special_tool.exe test.mttl --mode=advanced". Both the \`{{token}}\` and single-brace \`{token}\` forms are accepted.\r
+\r
+---\r
+\r
+## Rich Notifications (Markdown)\r
+\r
+Workflow \`message:\` fields are rendered as **GitHub-flavored Markdown** in\r
+the web frontend (via [react-markdown](https://github.com/remarkjs/react-markdown);\r
+raw HTML is never rendered). Headless mode degrades to plain text.\r
+\r
+### Supported Syntax\r
+\r
+| Syntax          | Rendered (web)            | Example                      |\r
+| --------------- | ------------------------- | ---------------------------- |\r
+| \`# Title\`       | Heading level 1           | \`# Launching...\`             |\r
+| \`## Subtitle\`   | Heading level 2           | \`## Preparation...\`          |\r
+| \`### Section\`   | Heading level 3           | \`### Details...\`             |\r
+| \`**bold**\`      | Bold text                 | \`**Important** : Check data\` |\r
+| \`*italic*\`      | Italic text               | \`*Note* : This is optional\`  |\r
+| \`~~strike~~\`    | Strikethrough             | \`~~deprecated~~\`             |\r
+| \`\` \`code\` \`\`    | Inline monospace text     | \`\` \`command.exe --arg\` \`\`    |\r
+| \`- item\`        | Unordered list            | \`- First step\`               |\r
+| \`1. item\`       | Ordered list              | \`1. First step\`              |\r
+| \`> quote\`       | Blockquote                | \`> Read-only mode\`           |\r
+| \`[text](url)\`   | Link (opens externally)   | \`[docs](https://example.com)\` |\r
+| \`![alt](url)\`   | Image                     | \`![chart](https://example.com/c.png)\` |\r
+| \`\\| a \\| b \\|\`  | Table (GFM)               | header + \`---\` separator rows |\r
+| \`\\\\n\`           | New line                  | \`Line 1\\\\nLine 2\`            |\r
+\r
+A **fenced code block** (triple backticks) renders in a monospace box:\r
+\r
+\`\`\`\`\r
+\`\`\`\r
+prepare.exe --file {{path}}\r
+\`\`\`\r
+\`\`\`\`\r
+\r
+Single real newlines also break lines (like GitHub comments), so \`Line 1\\\\nLine 2\`\r
+and multi-line YAML block scalars behave the same.\r
+\r
+### Complete Notification Example\r
+\r
+\`\`\`yaml\r
+- action: notify\r
+  message: |\r
+    # Launching {{filename}}\r
+\r
+    **Status** : Preparing environment...\r
+\r
+    *Note* : This operation may take a few seconds.\r
+\r
+    Command: \`prepare_env.exe --file {{path}}\`\r
+\`\`\`\r
+\r
+**Web rendering** (default front-end):\r
+\r
+- Full GitHub-flavored Markdown; raw HTML is escaped, never executed\r
+- Links open in a new context (\`target="_blank"\`, \`rel="noopener"\`)\r
+\r
+**Headless Rendering**:\r
+\r
+- Plain text with escape sequences; inline Markdown stripped\r
+- Links/images reduce to \`label (url)\`; fenced blocks keep their content\r
+  without the \`\`\` marker lines; other block structures (lists, tables,\r
+  quotes) stay as literal text lines\r
+- See \`render_text()\` in \`src/profiles/core/environment/render.py\`\r
+\r
+---\r
+\r
+## Error Handling and Failmode\r
+\r
+### Global Parameters\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: warn # Default behavior for failures\r
+  timeout: 30 # Timeout in seconds for blocking steps\r
+\`\`\`\r
+\r
+### Failure Modes (\`failmode\`)\r
+\r
+| Mode    | Behavior                                    | Use Case                        |\r
+| ------- | ------------------------------------------- | ------------------------------- |\r
+| \`warn\`  | Warns user, continues to next step          | **Default** — fault-tolerant    |\r
+| \`abort\` | Immediately cancels workflow                | Strict — failure = total stop   |\r
+| \`skip\`  | Skips rest of workflow, returns SKIP_LAUNCH | Graceful stop without OS launch |\r
+\r
+### Per-Step \`on_failure\` Parameter\r
+\r
+Each step can override the global \`failmode\`:\r
+\r
+\`\`\`yaml\r
+- action: run\r
+  command: "critical_setup.exe {{path}}"\r
+  on_failure: abort # Overrides global failmode\r
+\`\`\`\r
+\r
+**Possible values**:\r
+\r
+- \`stop\`: Stops workflow (equivalent to \`abort\`)\r
+- \`warn\`: Warns but continues (equivalent to \`warn\`)\r
+- \`continue\`: Suppresses error and continues (similar to \`warn\` but no warning)\r
+\r
+### Priority Hierarchy\r
+\r
+1. **Per-step \`on_failure\`** > global \`failmode\`\r
+2. **\`abort\`** (pattern) > global \`failmode\`\r
+3. **\`requires_success: false\`** (legacy) > \`requires_success: true\`\r
+\r
+### Timeout Behavior\r
+\r
+A timeout counts as a **failure** (non-0 return code):\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  timeout: 10 # Short timeout\r
+\r
+entries:\r
+  "*.mttl":\r
+    - action: run\r
+      command: "slow_command.exe {{path}}"\r
+      # If > 10s: timeout → failure → failmode applied\r
+\`\`\`\r
+\r
+---\r
+\r
+## Command Output Capture\r
+\r
+Blocking command steps (\`run\` with \`wait: true\`, \`check\`, \`replace\`) capture\r
+the **combined stdout + stderr** of the command (tail-bounded to ~4 KB;\r
+anything longer is cut with a leading \`…\` marker). The \`output:\` key\r
+controls what happens with it:\r
+\r
+| Value       | During execution                                | On failure                          |\r
+| ----------- | ----------------------------------------------- | ----------------------------------- |\r
+| \`hide\` (default) | Captured and discarded (not displayed)     | Exit code included in the failure notice, no output |\r
+| \`show\`      | Shown to the user as a non-blocking notice after the command completes | Same notice includes the output |\r
+| \`fail_only\` | Captured, discarded on success                  | Failure notice includes the output  |\r
+\r
+\`\`\`yaml\r
+"*.mttl":\r
+  - action: check\r
+    command: "probe_env.exe --verify {{dir}}"\r
+    output: fail_only\r
+    on_failure: warn\r
+  - action: run\r
+    command: "prepare.exe --from {{dir}}"\r
+    message: "**Probe result:**\\\\n\`{{output}}\`" # captured output of the check\r
+\`\`\`\r
+\r
+### The \`{{output}}\` token\r
+\r
+Any step after a blocking command step can reference the captured output\r
+of the **most recent completed command step** via the \`{{output}}\` token\r
+(single-brace \`{output}\` also works). Before any command step has run,\r
+it resolves to an empty string. It works in \`message:\`, \`command:\`,\r
+\`ask:\` — anywhere tokens are accepted — and is substituted before the\r
+text is shown. Wrap it in backticks in your Markdown for monospace\r
+rendering. Multi-line output renders naturally; truncated output starts\r
+with the \`…\` marker.\r
+\r
+### Failure notices\r
+\r
+Failing command steps always record their **exit code**, regardless of\r
+\`output:\`. Failure descriptions read:\r
+\r
+\`\`\`\r
+Step failed (rc=2): env_check.exe --verify C:\\Projects\r
+Last output:\r
+  ERROR: missing PROD license\r
+\`\`\`\r
+\r
+The \`Last output:\` block is appended only when the failing step sets\r
+\`output: show\` or \`fail_only\`.\r
+\r
+### Behavior notes\r
+\r
+- \`output:\` applies **only to blocking command steps**. On \`run_after\`\r
+  (or \`run\` with \`wait: false\`) it is ignored and a debug message is\r
+  logged to the profiles log (the spawn is detached — nothing to capture).\r
+- Because blocking commands are now captured, their output **no longer\r
+  leaks into the ProFiles console**: child processes write to the capture\r
+  buffer instead of the console (headless mode still prints notices).\r
+- The captured output of every blocking command is also written to the\r
+  profiles log as a \`COMMAND_OUTPUT\` event (line breaks escaped, one\r
+  single-line entry per command), so it stays visible in the dedicated\r
+  logger and the **web log viewer** regardless of the \`output:\` display\r
+  mode. Successful commands log at INFO, failing ones at WARNING.\r
+- In the **web UI**, the runner modal renders the last captured output\r
+  below the completion banner, and each step's captured output in its\r
+  detail panel.\r
+- Output is decoded with the locale's preferred encoding; undecodable\r
+  bytes become the Unicode replacement character (�).\r
+\r
+---\r
+\r
+## Timeout Behavior\r
+\r
+### Global Timeout\r
+\r
+Defined in \`hooks.timeout\` (default: 30 seconds).\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  timeout: 60 # 60 seconds for all blocking steps\r
+\`\`\`\r
+\r
+### Per-Step Timeout Override\r
+\r
+Each step can override the global timeout with its own \`timeout\` field:\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  timeout: 30 # Global default\r
+\r
+entries:\r
+  "*.mttl":\r
+    - action: run\r
+      command: "quick_check.exe {{path}}"\r
+      timeout: 5 # Overrides global — 5 seconds for this step only\r
+    - action: run\r
+      command: "slow_build.exe {{path}}"\r
+      # Uses global 30s timeout\r
+\`\`\`\r
+\r
+When a per-step \`timeout\` is set, it takes precedence over \`hooks.timeout\`.\r
+A timeout results in a failure outcome (non-0 return code) and triggers the step's \`on_failure\` resolution.\r
+\r
+**Applies to**: \`run\`, \`check\`, and \`replace\` actions.\r
+\r
+### Asynchronous Commands (\`run_after\`)\r
+\r
+\`run_after\` steps are **not subject to timeout**:\r
+\r
+- They are launched in background\r
+- Workflow continues immediately\r
+- Spawn failures are silent\r
+\r
+---\r
+\r
+## Execution Phases (\`phase\`)\r
+\r
+Every step has an execution **phase** relative to the OS launch:\r
+\r
+| Value  | Semantics                                                                                          |\r
+| ------ | -------------------------------------------------------------------------------------------------- |\r
+| \`pre\`  | Default. Steps run before the launch decision — \`ask\` No / \`check\` failure / \`replace\` can all prevent the launch. |\r
+| \`post\` | Steps run **only after a successful OS launch** of the matched file.                                |\r
+\r
+\`\`\`yaml\r
+"*.pdf":\r
+  - action: check              # pre (default)\r
+    command: "env_check.exe --verify {{dir}}"\r
+    on_failure: stop\r
+  - action: notify             # post — only when the file actually launched\r
+    phase: post\r
+    message: "**{{filename}}** launched on {{hostname}} — {{date}}."\r
+  - action: run_after          # post, still async-capable\r
+    phase: post\r
+    command: "backup_writer.exe index={{stem}} --time {{date}}"\r
+\`\`\`\r
+\r
+### Rules\r
+\r
+- **\`replace\` + \`phase: post\` is a schema error** — a replace step *is* the launch, so it can only run before the OS launch.\r
+- The post phase is **skipped entirely** (debug-logged) when the pre phase ends with \`ask: No\`, a failed \`check\` (\`on_failure: stop\`), a \`replace\` step, or when the OS launch itself fails.\r
+- \`notify\`, \`run\`, \`run_after\` and \`check\` are all allowed with \`phase: post\`; \`on_failure\`, global \`failmode\`, \`if:\`, \`timeout:\`, \`ask:\` and tokens behave exactly as in the pre phase.\r
+- An \`ask: No\` on a post step only stops the **post phase** — the launch already happened, so it never surfaces as an aborted launch.\r
+- Post hooks complete **before** the app applies \`close_after_execute\` (the window closes only after the whole launch lifecycle).\r
+\r
+### \`run_after\` vs \`phase: post\`\r
+\r
+- \`run_after\` = an **async spawn** (fire-and-forget), valid in any phase.\r
+- \`phase: post\` = a **synchronous guarantee** that the launch succeeded first; the step then decides sync (\`run\`) or async (\`run_after\`).\r
+\r
+> ⚠️ Don't repurpose \`run_after\` for post-launch intent: a \`run_after\` in the\r
+> pre phase spawns *before* the launch, with no guarantee the launch ever\r
+> happens (a preceding \`ask: No\`, \`check\` failure or \`replace\` can stop it).\r
+\r
+---\r
+\r
+## Conditional Execution (\`if\`)\r
+\r
+Each step can include an \`if\` condition that controls whether the step executes. The condition string is **token-substituted first** (same \`{{path}}\` / \`{{dir}}\` / \`{{date}}\` / … pipeline as \`command:\` and \`message:\`), then evaluated with the grammar below.\r
+\r
+### Condition Grammar\r
+\r
+| Syntax            | True when                                          |\r
+| ----------------- | -------------------------------------------------- |\r
+| \`env:VAR\`         | \`VAR\` is **set** (any value)                       |\r
+| \`env:VAR=value\`   | \`VAR\` is set and **equals** \`value\`                |\r
+| \`env:VAR!=value\`  | \`VAR\` is set and **differs** from \`value\`          |\r
+| \`file:PATH\`       | \`PATH\` **exists** (file or directory)              |\r
+| \`!COND\`           | \`COND\` evaluates to false (negates any form above) |\r
+\r
+\`\`\`yaml\r
+entries:\r
+  "*.mttl":\r
+    - action: check\r
+      command: "ping -n 1 fileserver01"\r
+      if: "!file:{{dir}}\\\\offline.flag" # skip the check when an offline marker exists\r
+      on_failure: warn\r
+    - action: run\r
+      command: "deploy_prod.exe {{path}}"\r
+      if: "env:DEPLOY_ENV!=dev" # never on dev stations\r
+      ask: "Deploy {{filename}}?"\r
+    - action: run\r
+      command: "deploy_prod.exe {{path}}"\r
+      if: "!file:{{dir}}\\\\.prepared-{{date}}" # skip when already prepared today\r
+\`\`\`\r
+\r
+### Behavior Notes\r
+\r
+- Empty or whitespace-only \`if:\` is treated as unset — the step always runs.\r
+- **Unknown syntax** (anything outside the grammar) skips the step and emits a **debug log** so the misconfiguration is visible in the log.\r
+- \`!\` is a strict prefix operator over the whole remaining condition (\`!file:X\`, \`!env:V\`, \`!env:V=x\` are all valid).\r
+- \`file:\` existence uses \`os.path.exists()\` — case-sensitivity follows the OS. Only the characters right after \`file:\` / \`env:\` are grammar; the rest of the value is literal.\r
+- If the condition is **not met**, the step is silently skipped — the workflow continues to the next step.\r
+\r
+---\r
+\r
+The engine uses a **scoring algorithm** to determine the most specific pattern.\r
+\r
+### Specificity Algorithm\r
+\r
+1. **Exact match** (\`manual.pdf\`) → Highest score\r
+2. **\`?\` pattern** (\`test?.txt\`) → High score\r
+3. **\`*\` pattern** (\`report_*.pdf\`) → Medium score\r
+4. **Extension shorthand** (\`.pdf\`) → Lowest score\r
+\r
+### Priority Example\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  entries:\r
+    "*.mttl": # Low score — all .mttl\r
+      - action: notify\r
+        message: "Generic .mttl processing"\r
+\r
+    "special.mttl": # High score — exact file\r
+      - action: notify\r
+        message: "SPECIAL processing for special.mttl"\r
+\r
+    "test?.mttl": # Medium score — test1.mttl, test2.mttl\r
+      - action: notify\r
+        message: "Processing for test?.mttl"\r
+\`\`\`\r
+\r
+**Results**:\r
+\r
+- \`special.mttl\` → Uses pattern \`special.mttl\` (exact)\r
+- \`test1.mttl\` → Uses pattern \`test?.mttl\` (\`?\` > \`*\`)\r
+- \`other.mttl\` → Uses pattern \`*.mttl\` (generic)\r
+\r
+### Implementation\r
+\r
+See \`src/profiles/core/environment/matcher.py\` for scoring algorithm.\r
+\r
+---\r
+\r
+## Complete Examples\r
+\r
+### Example 1: Standard Preparation Workflow\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: warn\r
+  timeout: 30\r
+  entries:\r
+    "*.mttl":\r
+      - action: notify\r
+        message: "# Launching {{filename}}\\\\nPreparing environment..."\r
+\r
+      - action: run\r
+        command: "prepare_env.exe --file {{path}} --verbose"\r
+        message: "**Preparing** {{stem}}..."\r
+        ask: "Run preparation?"\r
+        wait: true\r
+        on_failure: stop\r
+\r
+      - action: run\r
+        command: "validate_env.exe --check {{dir}}"\r
+        wait: true\r
+        on_failure: warn\r
+\r
+      - action: run\r
+        command: "notify_user.exe --done {{filename}}"\r
+        message: "**Environment ready**\\\\nLaunching..."\r
+\`\`\`\r
+\r
+### Example 2: Custom Launcher with Confirmation\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: abort\r
+  timeout: 15\r
+  entries:\r
+    "*.exe":\r
+      - action: notify\r
+        message: "# Executing executable\\\\n**Warning** : Verify file origin."\r
+        wait: true\r
+\r
+      - action: run\r
+        command: "antivirus.exe --scan {{path}}"\r
+        ask: "Scan with antivirus?"\r
+        wait: true\r
+        on_failure: warn\r
+\r
+      - action: replace\r
+        command: "sandbox_launcher.exe {{path}}"\r
+        ask: "Execute in sandbox?"\r
+        wait: true\r
+        on_failure: stop\r
+\`\`\`\r
+\r
+### Example 3: Logging and Audit\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: warn\r
+  timeout: 10\r
+  entries:\r
+    "*.pdf":\r
+      - action: run_after\r
+        command: "audit_logger.exe --opened {{filename}} --user {{username}} --time {{date}}"\r
+        wait: false\r
+\r
+      - action: run_after\r
+        command: "backup.exe {{path}} --destination \\\\\\\\server\\\\backup"\r
+        wait: false\r
+\`\`\`\r
+\r
+### Example 4: Conditional Workflow with Multiple Guards\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: warn\r
+  timeout: 30\r
+  entries:\r
+    "*.mttl":\r
+      - action: run\r
+        command: "check_dependencies.exe {{dir}}"\r
+        ask: "Check dependencies?"\r
+        wait: true\r
+        on_failure: abort\r
+\r
+      - action: run\r
+        command: "verify_deps_viewer.exe {{dir}}"\r
+        message: "**Dependencies verified**"\r
+        if: "env:SHOW_DEP_STATUS"\r
+\r
+      - action: run\r
+        command: "prepare_data.exe {{path}}"\r
+        ask: "Prepare data?"\r
+        wait: true\r
+        on_failure: warn\r
+\r
+      - action: run\r
+        command: "special_tool.exe {{path}} --mode=advanced"\r
+        message: |\r
+          # Advanced mode\r
+          This tool applies **special processing** to {{stem}}.\r
+        ask: "Execute: {{command}}"\r
+        wait: true\r
+        on_failure: stop\r
+\`\`\`\r
+\r
+## Migrating from \`content:\`\r
+\r
+> ⚠️ **Breaking change** (no legacy alias, by design). Config files still\r
+> using \`content:\` inside a workflow step fail YAML schema validation with\r
+> the generic unknown-key error.\r
+\r
+| Old key                                           | New key                        |\r
+| ------------------------------------------------- | ------------------------------ |\r
+| \`content:\` on \`notify\`                            | \`message:\`                     |\r
+| \`content:\` on \`run\`/\`check\`/\`replace\`/\`run_after\` | \`command:\`                     |\r
+| \`{{content}}\` in \`ask:\`                           | \`{{command}}\` or \`{{message}}\` |\r
+\r
+### Before\r
+\r
+\`\`\`yaml\r
+"*.mttl":\r
+  - action: notify\r
+    content: "# Launching {{filename}}\\\\nPreparing environment..."\r
+  - action: run\r
+    content: "prepare_env.exe --file {{path}}"\r
+    ask: "Run preparation script for {{stem}}?"\r
+\`\`\`\r
+\r
+### After\r
+\r
+\`\`\`yaml\r
+"*.mttl":\r
+  - action: notify\r
+    message: "# Launching {{filename}}\\\\nPreparing environment..."\r
+  - action: run\r
+    command: "prepare_env.exe --file {{path}}"\r
+    message: "**Preparing** {{stem}}..."\r
+    ask: "Run preparation script for {{stem}}?"\r
+\`\`\`\r
+\r
+Note the second benefit: a \`run\` step can now carry its own \`message:\` — the\r
+separate \`notify\` step previously required to show text alongside a command\r
+is often no longer needed (see [Message Display Rules](#message-display-rules)).\r
+\r
+### Validation errors you may see\r
+\r
+- \`content:\` inside a step → \`Extra inputs are not permitted\` (unknown key).\r
+- \`notify\` without \`message:\` → \`a 'notify' step requires 'message'\`\r
+  (the error names the hooks entry pattern, e.g. \`hooks entry '*.mttl'\`).\r
+- \`run\` / \`check\` / \`replace\` / \`run_after\` without \`command:\` →\r
+  \`a 'run' step requires 'command'\` (same pattern-aware error).\r
+- \`command:\` on a \`notify\` step → **valid**, the key is ignored and a\r
+  debug-level line is logged.\r
+\r
+---\r
+\r
+## Programming API\r
+\r
+For advanced users wanting to integrate the engine into their own code.\r
+\r
+### Main Module\r
+\r
+\`\`\`python\r
+from profiles.core.environment.workflow import (\r
+    run_workflow,\r
+    WorkflowOutcome,\r
+)\r
+from profiles.core.config.models import WorkflowStep\r
+\`\`\`\r
+\r
+### Programmatic Usage Example\r
+\r
+\`\`\`python\r
+from pathlib import Path\r
+from profiles.core.environment.workflow import run_workflow, WorkflowOutcome\r
+from profiles.core.config.models import WorkflowStep\r
+\r
+# Define steps\r
+steps = [\r
+    WorkflowStep(\r
+        action="notify",\r
+        message="# Custom launch\\\\nFile: {{filename}}",\r
+    ),\r
+    WorkflowStep(\r
+        action="run",\r
+        command="prepare.exe {{path}}",\r
+        message="**Preparing** the file...",\r
+        wait=True,\r
+        on_failure="stop",\r
+    ),\r
+    WorkflowStep(\r
+        action="replace",\r
+        command="custom_launcher.exe {{path}}",\r
+        wait=True,\r
+    ),\r
+]\r
+\r
+# Execute workflow\r
+file_path = Path("C:\\\\test.mttl")\r
+outcome = run_workflow(\r
+    steps=steps,\r
+    file_path=file_path,\r
+    headless=False,\r
+    # ask_callback=custom_ask_handler,  # Optional\r
+    # notify_callback=custom_notify_handler,  # Optional\r
+)\r
+\r
+# Handle result\r
+if outcome == WorkflowOutcome.CONTINUE:\r
+    # Launch with default OS association\r
+    launch_file(file_path)\r
+elif outcome == WorkflowOutcome.SKIP_LAUNCH:\r
+    # Workflow completed, no OS launch\r
+    print("Workflow completed, no OS launch")\r
+elif outcome == WorkflowOutcome.ABORT:\r
+    # Workflow aborted (by user or error)\r
+    print("Workflow aborted")\r
+\`\`\`\r
+\r
+### Custom Callbacks\r
+\r
+\`\`\`python\r
+def custom_ask_handler(message: str, pre_message: str | None) -> Literal["yes", "skip", "no"]:\r
+    """Custom confirmation prompt.\r
+\r
+    \`\`pre_message\`\` carries the step's rendered Markdown \`\`message\`\` (None\r
+    when the step has none); display it above the question when present.\r
+    """\r
+    if pre_message:\r
+        print(pre_message)\r
+    print(f"Question: {message}")\r
+    response = input("[y/s/N]: ").strip().lower()\r
+    if response in ("y", "yes"):\r
+        return "yes"\r
+    if response in ("s", "skip"):\r
+        return "skip"\r
+    return "no"\r
+\r
+\r
+def custom_notify_handler(message: str, blocking: bool) -> None:\r
+    """Custom notification."""\r
+    print(f"[NOTICE] {message}")\r
+\r
+\r
+# Use callbacks\r
+outcome = run_workflow(\r
+    steps=steps,\r
+    file_path=file_path,\r
+    ask_callback=custom_ask_handler,\r
+    notify_callback=custom_notify_handler,\r
+)\r
+\`\`\`\r
+\r
+---\r
+\r
+## Troubleshooting\r
+\r
+### Problem: Hook Never Runs\r
+\r
+**Cause**: Pattern specificity or matching mismatch.\r
+\r
+**Solutions**:\r
+\r
+1. Verify pattern matches file (e.g., \`.mttl\` vs \`*.mttl\`)\r
+2. Use more specific pattern (e.g., \`special.mttl\` instead of \`*.mttl\`)\r
+3. Check file extension (case-sensitive?)\r
+\r
+**Debug**: Enable logging \`verbose: DEBUG\` in \`.profiles\`\r
+\r
+### Problem: Variables Remain Literal\r
+\r
+**Cause**: Incorrect token spelling.\r
+\r
+**Solutions**:\r
+\r
+1. Verify syntax: \`{{path}}\`, \`{{filename}}\`, \`{{dir}}\`, \`{{ext}}\`, \`{{stem}}\`\r
+2. Ensure **double braces** on each side\r
+3. Verify file exists (tokens require valid \`file_path\`)\r
+\r
+### Problem: Notification Dialog Doesn't Appear\r
+\r
+**Cause**: Headless mode, or the notification is waiting in the web UI.\r
+\r
+**Expected behavior**:\r
+\r
+- In web mode: The notification opens as a workflow modal in the frontend (check the desktop window / browser tab)\r
+- In headless mode: Message printed to standard output\r
+\r
+**Solutions**:\r
+\r
+1. In web mode, look at the workflow modal in the frontend (it may be awaiting your confirmation)\r
+2. In headless mode, check console for messages\r
+\r
+### Problem: Frequent Timeout\r
+\r
+**Cause**: Commands too slow for configured timeout.\r
+\r
+**Solutions**:\r
+\r
+1. Increase \`hooks.timeout\` in \`.profiles\`\r
+2. Set a per-step \`timeout\` to override the global value for slow commands\r
+3. Use \`action: run_after\` for long-running background commands\r
+4. Optimize command to be faster\r
+\r
+### Problem: Workflow Doesn't Stop on Failure\r
+\r
+**Cause**: \`failmode\` or \`on_failure\` misconfigured.\r
+\r
+**Solutions**:\r
+\r
+1. Verify \`failmode: abort\` for strict behavior\r
+2. Add \`on_failure: stop\` to critical steps\r
+3. Use \`action: check\` for explicit validations\r
+\r
+### Problem: \`if\` Condition Step Not Running\r
+\r
+**Cause**: Environment variable check not met.\r
+\r
+**Solutions**:\r
+\r
+1. Verify the variable is set in the environment before launching\r
+2. Use \`env:VAR\` for existence checks or \`env:VAR=value\` for equality\r
+3. Remember: skipped steps are **silent** — no warning is logged\r
+\r
+---\r
+\r
+## Technical References\r
+\r
+### Source Files\r
+\r
+- **Workflow engine**: \`src/profiles/core/environment/workflow.py\`\r
+- **Legacy hooks management**: \`src/profiles/core/environment/execution.py\`\r
+- **Data models**: \`src/profiles/core/config/models.py\`\r
+- **Confirmation dialog**: \`src/profiles/core/environment/interactions.py\`\r
+- **Notification dialog**: \`src/profiles/core/environment/message_dialog.py\`\r
+- **Markdown rendering**: \`src/profiles/core/environment/render.py\`\r
+- **Pattern matching**: \`src/profiles/core/environment/matcher.py\`\r
+\r
+### Key Classes and Functions\r
+\r
+- \`WorkflowStep\`: Data model for a step\r
+- \`run_workflow()\`: Main execution function\r
+- \`WorkflowOutcome\`: Result enumeration (CONTINUE, SKIP_LAUNCH, ABORT)\r
+- \`confirm_dialog_3way()\`: Yes/Skip/No dialog\r
+- \`show_notify_dialog()\`: Notification dialog\r
+- \`render_text()\`: Markdown rendering to GUI/Headless\r
+\r
+---\r
+\r
+_Document generated on 2026-08-07._\r
+\r
+---\r
+\r
+_End of reference._\r
+`},{path:"hooks-guide.fr.md",group:"guides",pairId:"hooks-guide",lang:"fr",title:"Workflows de Lancement — Référence Complète",content:`# Workflows de Lancement — Référence Complète\r
+\r
+> 🏠 **[Accueil Documentation](./README.md)** |\r
+> 📦 **[Installation](./installation-guide.fr.md)** |\r
+> ⚙️ **[Configuration](./configuration-profile.fr.md)** |\r
+> 🔧 **Workflows** |\r
+> 📊 **[Colonnes Dynamiques](./columns-guide.en.md)** |\r
+> 🚀 **[Guide Avancé](./advanced/guide-avance.fr.md)**\r
+\r
+---\r
+\r
+Les workflows de lancement constituent un moteur puissant permettant d'exécuter une séquence d'actions autour de chaque lancement de fichier. Ce système offre une flexibilité accrue grâce à une syntaxe YAML structurée et des fonctionnalités avancées.\r
+\r
+**Moteur principal** : \`src/profiles/core/environment/workflow.py\`  \r
+**Orchestration** : \`src/profiles/core/actions.py\` (\`launch_selected_file\`)  \r
+**Configuration** : Section \`hooks\` dans votre fichier \`.profiles\`\r
+\r
+## Table des Matières\r
+\r
+1. [Syntaxe YAML et Structure](#syntaxe-yaml-et-structure)\r
+2. [Actions Disponibles](#actions-disponibles)\r
+3. [Règles d'Affichage des Messages](#règles-daffichage-des-messages)\r
+4. [Confirmation Guards (ask)](#confirmation-guards-ask)\r
+5. [Substitution de Jetons](#substitution-de-jetons)\r
+6. [Notifications Riches (Markdown)](#notifications-riches-markdown)\r
+7. [Gestion des Erreurs et Failmode](#gestion-des-erreurs-et-failmode)\r
+8. [Comportement des Timeout](#comportement-des-timeout)\r
+9. [Phases d'Exécution (\`phase\`)](#phases-dexécution-phase)\r
+10. [Exécution Conditionnelle (\`if\`)](#exécution-conditionnelle-if)\r
+11. [Spécificité des Motifs (Pattern Matching)](#spécificité-des-motifs-pattern-matching)\r
+12. [Exemples Complets](#exemples-complets)\r
+13. [Migration depuis \`content:\`](#migration-depuis-content)\r
+14. [API de Programmation](#api-de-programmation)\r
+15. [Dépannage](#dépannage)\r
+\r
+---\r
+\r
+## Syntaxe YAML et Structure\r
+\r
+Les workflows utilisent une structure YAML par étapes. Chaque entrée dans \`hooks.entries\` est un **motif glob** qui correspond à des noms de fichiers.\r
+\r
+Chaque étape porte deux clés à rôle dédié : **\`command:\`** — le modèle de commande shell — et **\`message:\`** — un message Markdown affiché à l'utilisateur. Les deux clés sont acceptées sur chaque action ; celle qui est requise dépend de l'action. Une étape peut aussi porter une clé optionnelle **\`phase:\`** (\`pre\` par défaut, \`post\` pour s'exécuter après le lancement OS — voir [Phases d'Exécution](#phases-dexécution-phase)).\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: warn # Mode d'échec global : "warn" | "abort" | "skip"\r
+  timeout: 30 # Timeout par défaut en secondes pour les étapes bloquantes\r
+  entries:\r
+    "*.mttl": # Motif glob (tous les fichiers .mttl)\r
+      - action: notify\r
+        message: "# Lancement de {{filename}}\\\\nPréparation de l'environnement..."\r
+      - action: run\r
+        command: "prepare_env.exe --file {{path}}"\r
+        message: "**Préparation** de {{stem}}..."\r
+        ask: "Exécuter le script de préparation ?"\r
+        wait: true\r
+        on_failure: stop\r
+      - action: replace\r
+        command: "special_launcher.exe {{path}}"\r
+        ask: "Utiliser le lanceur spécial ?"\r
+        wait: true\r
+        on_failure: warn\r
+\r
+    "special.mttl": # Motif plus spécifique (fichier exact)\r
+      - action: notify\r
+        message: "**Traitement spécial** pour ce fichier."\r
+      - action: run_after\r
+        command: "logger.exe --special {{filename}}"\r
+        wait: false\r
+\`\`\`\r
+\r
+> ⚠️ **Changement cassant** : l'ancienne clé surchargée \`content:\` n'est plus\r
+> reconnue — une configuration qui l'utilise encore échoue à la validation de\r
+> schéma. Voir [Migration depuis \`content:\`](#migration-depuis-content).\r
+\r
+### Syntaxe des Motifs Glob\r
+\r
+| Motif          | Description                  | Exemple                    |\r
+| -------------- | ---------------------------- | -------------------------- |\r
+| \`*\`            | Zéro ou plusieurs caractères | \`*.pdf\`, \`report_*.txt\`    |\r
+| \`?\`            | Un seul caractère            | \`test?.txt\`, \`data?.csv\`   |\r
+| \`.ext\`         | Raccourci pour \`*.ext\`       | \`.mttl\`, \`.pdf\`            |\r
+| \`filename.ext\` | Correspondance exacte        | \`manual.pdf\`, \`readme.txt\` |\r
+\r
+**Règle de priorité** : Lorsqu'un fichier correspond à plusieurs motifs, le moteur sélectionne le **plus spécifique** :\r
+\r
+1. Correspondance exacte (\`manual.pdf\`) > \`?\` > \`*\` > \`.ext\`\r
+2. Les motifs plus spécifiques **écrasent** les motifs génériques\r
+\r
+---\r
+\r
+## Actions Disponibles\r
+\r
+Le moteur supporte **cinq types d'actions**, chacune avec un comportement spécifique :\r
+\r
+### 1. \`notify\` — Notification Utilisateur\r
+\r
+Affiche un message à l'utilisateur avec support du Markdown.\r
+\r
+\`\`\`yaml\r
+- action: notify\r
+  message: "# Titre\\\\n**Message important**\\\\n*Note: Ceci est une italique*"\r
+  wait: true # Bloque jusqu'à ce que l'utilisateur ferme le dialogue\r
+\`\`\`\r
+\r
+**Comportement** :\r
+\r
+- **Mode web (par défaut)** : La notification s'affiche dans une modale de workflow du frontend web (la fenêtre de bureau / le navigateur attend la confirmation utilisateur pour les étapes bloquantes)\r
+- **Mode headless** : Imprime le message formaté sur la sortie standard\r
+- **Toujours réussi** : Ne peut pas échouer, donc \`on_failure\` est ignoré\r
+- **Support Markdown** : Markdown GitHub-flavored (voir [Notifications Riches](#notifications-riches-markdown))\r
+\r
+### 2. \`run\` — Exécution Synchronisée\r
+\r
+Exécute une commande shell et attend la fin de l'exécution.\r
+\r
+\`\`\`yaml\r
+- action: run\r
+  command: "prepare_env.exe --file {{path}} --verbose"\r
+  wait: true # Attend la fin (défaut)\r
+  on_failure: stop # stop | warn | continue\r
+  timeout: 15 # Optionnel : surcharge du timeout global (secondes)\r
+  if: "env:DEBUG" # Optionnel : n'exécute que si DEBUG est défini\r
+\`\`\`\r
+\r
+**Comportement** :\r
+\r
+- **Bloquant** : Le workflow attend la fin de la commande\r
+- **Capture la sortie** : stdout/stderr capturés (non affichés par défaut)\r
+- **Code de retour** : 0 = succès, non-0 = échec\r
+- **Gestion d'échec** : Respecte \`on_failure\` (voir section [Gestion des Erreurs](#gestion-des-erreurs-et-failmode))\r
+\r
+### 3. \`run_after\` — Exécution Asynchrone\r
+\r
+Lance une commande en arrière-plan et continue immédiatement.\r
+\r
+\`\`\`yaml\r
+- action: run_after\r
+  command: "logger.exe --opened {{filename}} --async"\r
+  wait: false # Toujours false pour run_after\r
+\`\`\`\r
+\r
+**Comportement** :\r
+\r
+- **Non-bloquant** : Le workflow continue immédiatement\r
+- **Processus détaché** : Le processus enfant est indépendant\r
+- **Toujours réussi** : Ne peut pas échouer (échecs silencieux)\r
+- **Usage typique** : Logging, notifications, nettoyage asynchrone\r
+\r
+### 4. \`replace\` — Remplacement du Lancement OS\r
+\r
+Exécute une commande **à la place** du lancement OS par défaut.\r
+\r
+\`\`\`yaml\r
+- action: replace\r
+  command: "special_launcher.exe {{path}} --custom-args"\r
+  ask: "Utiliser le lanceur spécial ?"\r
+  wait: true\r
+\`\`\`\r
+\r
+**Comportement** :\r
+\r
+- **Remplace le lancement OS** : La commande est exécutée INSTEAD de l'association OS\r
+- **Workflow terminé** : Après \`replace\`, le workflow se termine (pas de lancement OS)\r
+- **Blocage** : Attend la fin de la commande (si \`wait: true\`)\r
+- **Usage typique** : Lanceurs personnalisés, émulateurs, environnements spéciaux\r
+\r
+### 5. \`check\` — Vérification de Condition\r
+\r
+Exécute une commande et vérifie son code de retour.\r
+\r
+\`\`\`yaml\r
+- action: check\r
+  command: "env_check.exe --verify {{dir}}"\r
+  wait: true\r
+  on_failure: warn\r
+\`\`\`\r
+\r
+**Comportement** :\r
+\r
+- **Bloquant** : Attend la fin de la commande\r
+- **Vérification explicite** : Utilisé pour valider des préconditions\r
+- **Gestion d'échec** : Respecte \`on_failure\`\r
+- **Usage typique** : Vérification d'environnement, pré-requis, validations\r
+\r
+---\r
+\r
+## Règles d'Affichage des Messages\r
+\r
+Chaque étape accepte une clé \`message:\` optionnelle — c'est ce qui permet aux\r
+étapes de commande de *parler à l'utilisateur* (auparavant seules les étapes\r
+\`notify\` pouvaient afficher du texte).\r
+\r
+| Action       | \`command:\`                    | \`message:\`                                                        |\r
+| ------------ | ----------------------------- | ----------------------------------------------------------------- |\r
+| \`notify\`     | Ignorée (journalisée en debug)| **Requise.** Rendue en Markdown (voir ci-dessous)                 |\r
+| \`run\`        | **Requise.** Exécutée         | Optionnelle — voir règles ci-dessous                              |\r
+| \`check\`      | **Requise.** Exécutée         | Optionnelle — comme \`run\`                                         |\r
+| \`replace\`    | **Requise.** Exécutée         | Optionnelle — comme \`run\`                                         |\r
+| \`run_after\`  | **Requise.** Lancée en fond   | Optionnelle — affichée en notice non-bloquante au démarrage       |\r
+\r
+Pour les étapes \`run\` / \`check\` / \`replace\` / \`run_after\` portant un \`message:\` :\r
+\r
+- **Avec un garde \`ask:\`** — le dialogue Oui/Passer/Non affiche d'abord le\r
+  \`message\` Markdown rendu, **puis la question \`ask\` en dessous**. Sans\r
+  \`message:\`, le dialogue affiche la question seule (comportement inchangé).\r
+- **Sans garde \`ask:\`** — le message est affiché comme une **notice\r
+  non-bloquante** (notification de l'UI web ; headless : imprimée sur stdout)\r
+  et la commande s'exécute. C'est la fonctionnalité que l'ancienne clé\r
+  \`content:\` ne pouvait pas exprimer : une étape \`run\` qui s'explique sans\r
+  étape \`notify\` séparée.\r
+\r
+**Les étapes \`notify\` avec une garde \`ask:\`** suivent la même règle\r
+d'interaction unique : le dialogue ask composé **est** l'affichage de la\r
+notification. Répondre **Oui** complète l'étape et le workflow avance —\r
+aucune seconde porte bloquante « Continue Workflow » n'apparaît ensuite.\r
+\r
+\`\`\`yaml\r
+- action: run\r
+  command: "prepare_env.exe --file {{path}}"\r
+  message: "**Préparation** de {{stem}} — cela peut prendre quelques secondes."\r
+  # Pas de ask : le message apparaît en notice non-bloquante pendant la commande.\r
+\`\`\`\r
+\r
+---\r
+\r
+## Confirmation Guards (ask)\r
+\r
+Chaque étape peut être protégée par une invite de confirmation **Oui/Passer/Non**.\r
+\r
+\`\`\`yaml\r
+- action: run\r
+  command: "dangerous_operation.exe {{path}}"\r
+  ask: "Êtes-vous sûr de vouloir exécuter cette opération dangereuse ?"\r
+\`\`\`\r
+\r
+### Comportement des Choix\r
+\r
+| Choix             | Action                   | Résultat                                                 |\r
+| ----------------- | ------------------------ | -------------------------------------------------------- |\r
+| **Oui**           | Exécute l'étape actuelle | Continue au prochain étape                               |\r
+| **Passer** (Skip) | Ignore l'étape actuelle  | Passe au **prochain** étape                              |\r
+| **Non**           | Aborte immédiatement     | **Arrête tout le workflow** (et le lancement du fichier) |\r
+\r
+### Comportement sur Dernier Étape\r
+\r
+Si l'utilisateur choisit **Passer** sur le **dernier** étape :\r
+\r
+- Le workflow se termine\r
+- Le lancement OS est **sauté** (SKIP_LAUNCH)\r
+\r
+### Web UI : « Launch now » (contournement)\r
+\r
+La modale de workflow web porte un bouton **Launch now** à côté du bouton de\r
+fermeture (actif tant qu'un prompt est affiché) :\r
+\r
+- Sur un prompt de phase pré, il **passe toutes les étapes pré restantes,\r
+  effectue immédiatement le lancement OS, puis laisse la phase \`post\`\r
+  s'exécuter normalement**. C'est le chemin explicite « je veux le\r
+  lancement » — y compris au-delà des étapes \`replace\`, dont l'intention est\r
+  volontairement ignorée. Les étapes sautées sont enregistrées\r
+  « Bypassed by user » dans la liste des étapes.\r
+- Sur un prompt de phase post (lancement OS déjà effectué), il devient\r
+  **Skip rest** et termine simplement le workflow post-lancement.\r
+- Pendant un prompt ask, le clavier répond directement : **Y** = Oui,\r
+  **S** = Passer, **N** = Non ; **Enter** active l'action principale du\r
+  prompt (Oui, ou Exécuter/Continuer sur les prompts notify et notice).\r
+\r
+### Exemple avec Multiple Guards\r
+\r
+\`\`\`yaml\r
+entries:\r
+  "*.mttl":\r
+    - action: run\r
+      command: "prepare.exe {{path}}"\r
+      ask: "Préparer le fichier ?" # Oui/Passer/Non\r
+\r
+    - action: notify\r
+      message: "Environnement préparé."\r
+\r
+    - action: run\r
+      command: "validate.exe {{path}}"\r
+      ask: "Valider avant lancement ?" # Oui/Passer/Non\r
+\r
+    - action: replace\r
+      command: "special_launcher.exe {{path}}"\r
+      ask: "Utiliser lanceur spécial ?" # Oui/Passer/Non\r
+\`\`\`\r
+\r
+**Scénarios** :\r
+\r
+- **Oui → Oui → Oui** : Tous les étapes exécutés, lanceur spécial utilisé\r
+- **Oui → Passer → Oui** : Étape 3 (validate) sautée par son garde, tous les autres étapes exécutés — lanceur spécial utilisé\r
+- **Passer** (premier) : Étape 1 sautée par son garde, le workflow continue à l'étape suivante\r
+- **Non** (n'importe où) : Workflow aborté, fichier **non lancé**\r
+\r
+> **Remarque** : **Passer** n'affecte que l'étape dont le garde a été répondu — l'étape suivante s'exécute quand même (et pose son propre garde, le cas échéant).\r
+\r
+---\r
+\r
+## Substitution de Jetons\r
+\r
+Le moteur substitue automatiquement des **placeholders** au moment de l'exécution.\r
+\r
+### Jetons Disponibles\r
+\r
+| Jeton          | Valeur                        | Exemple                      |\r
+| -------------- | ----------------------------- | ---------------------------- |\r
+| \`{{path}}\`     | Chemin absolu du fichier      | \`C:\\\\Projects\\\\test.mttl\`    |\r
+| \`{{dir}}\`      | Dossier parent du fichier     | \`C:\\\\Projects\\\\\`             |\r
+| \`{{filename}}\` | Nom du fichier avec extension | \`test.mttl\`                  |\r
+| \`{{stem}}\`     | Nom du fichier sans extension | \`test\`                       |\r
+| \`{{ext}}\`      | Extension (avec point)        | \`.mttl\`                      |\r
+| \`{{command}}\`  | \`command\` résolue de l'étape  | Utile dans les invites \`ask\` |\r
+| \`{{message}}\`  | \`message\` résolu de l'étape   | Utile dans les invites \`ask\` |\r
+| \`{{username}}\` | Nom d'utilisateur             | \`alice\`                      |\r
+| \`{{hostname}}\` | Nom de machine                | \`workstation-01\`             |\r
+| \`{{date}}\`     | Date du jour (ISO 8601)       | \`2026-08-29\`                 |\r
+\r
+> **Sécurité shell** : les valeurs insérées dans un template\r
+> **\`command:\`** sont quotées comme un argument shell unique (POSIX \`sh\` /\r
+> Windows \`cmd\`), donc un nom de fichier contenant des espaces ou des\r
+> métacaractères shell ne peut jamais exécuter du shell injecté. Entourer\r
+> un jeton de guillemets dans le template est optionnel — \`tool.exe\r
+> {{path}}\` et \`tool.exe "{{path}}"\` se comportent identiquement (les\r
+> guillemets du template sont consommés). **\`message:\`** et **\`ask:\`**\r
+> affichent les valeurs telles quelles : ce sont des textes d'affichage,\r
+> jamais exécutés.\r
+\r
+### Exemples d'Utilisation\r
+\r
+\`\`\`yaml\r
+entries:\r
+  "*.pdf":\r
+    - action: notify\r
+      message: "# Ouverture de {{filename}}\\\\nChemin : {{path}}"\r
+\r
+    - action: run\r
+      command: "tracker.exe --log {{filename}} --dir {{dir}}"\r
+\r
+    - action: run_after\r
+      command: "backup.exe {{path}} --timestamp {{date}}"\r
+\`\`\`\r
+\r
+### Jetons \`{{command}}\` / \`{{message}}\` — Valeurs de l'Étape Courante\r
+\r
+Les jetons \`{{command}}\` et \`{{message}}\` sont substitués avec la commande et le message de l'étape courante. Utile pour les invites de confirmation :\r
+\r
+\`\`\`yaml\r
+- action: run\r
+  command: "special_tool.exe {{path}} --mode=advanced"\r
+  message: |\r
+    # Mode avancé\r
+    Cet outil applique un **traitement spécial** à {{stem}}.\r
+  ask: "Exécuter : {{command}}"\r
+\`\`\`\r
+\r
+**Résultat** : Le dialogue affiche d'abord le message Markdown, puis "Exécuter : special_tool.exe test.mttl --mode=advanced". Les deux formes \`{{jeton}}\` et \`{jeton}\` (accolades simples) sont acceptées.\r
+\r
+---\r
+\r
+## Notifications Riches (Markdown)\r
+\r
+Les champs \`message:\` du workflow sont rendus en **Markdown GitHub-flavored**\r
+dans le frontend web (via [react-markdown](https://github.com/remarkjs/react-markdown) ;\r
+le HTML brut n'est jamais rendu). Le mode headless dégrade en texte plat.\r
+\r
+### Syntaxe Supportée\r
+\r
+| Syntaxe         | Rendu (web)               | Exemple                                |\r
+| --------------- | ------------------------- | -------------------------------------- |\r
+| \`# Titre\`       | Heading niveau 1          | \`# Lancement en cours\`                 |\r
+| \`## Sous-titre\` | Heading niveau 2          | \`## Préparation...\`                    |\r
+| \`### Section\`   | Heading niveau 3          | \`### Détails...\`                       |\r
+| \`**gras**\`      | Texte en gras             | \`**Important** : Vérifiez les données\` |\r
+| \`*italique*\`    | Texte en italique         | \`*Note* : Ceci est optionnel\`          |\r
+| \`~~barré~~\`     | Texte barré               | \`~~obsolète~~\`                         |\r
+| \`\` \`code\` \`\`    | Texte en police fixe      | \`\` \`commande.exe --arg\` \`\`             |\r
+| \`- item\`        | Liste non ordonnée        | \`- Première étape\`                     |\r
+| \`1. item\`       | Liste ordonnée            | \`1. Première étape\`                    |\r
+| \`> citation\`    | Bloc de citation          | \`> Mode lecture seule\`                 |\r
+| \`[texte](url)\`  | Lien (ouvre l'externe)    | \`[docs](https://example.com)\`          |\r
+| \`![alt](url)\`   | Image                     | \`![graphique](https://example.com/c.png)\` |\r
+| \`\\| a \\| b \\|\`  | Tableau (GFM)             | en-tête + lignes séparées par \`---\`    |\r
+| \`\\\\n\`           | Nouvelle ligne            | \`Ligne 1\\\\nLigne 2\`                    |\r
+\r
+Un **bloc de code clôturé** (trois accents graves) s'affiche dans une boîte\r
+monospace :\r
+\r
+\`\`\`\`\r
+\`\`\`\r
+prepare.exe --file {{path}}\r
+\`\`\`\r
+\`\`\`\`\r
+\r
+Les vraies nouvelles lignes simples coupent aussi la ligne (comme les\r
+commentaires GitHub) : \`Ligne 1\\\\nLigne 2\` et les scalaires YAML multi-lignes\r
+se comportent identiquement.\r
+\r
+### Exemple Complet de Notification\r
+\r
+\`\`\`yaml\r
+- action: notify\r
+  message: |\r
+    # Lancement de {{filename}}\r
+\r
+    **Statut** : Préparation de l'environnement...\r
+\r
+    *Note* : Cette opération peut prendre quelques secondes.\r
+\r
+    Commande : \`prepare_env.exe --file {{path}}\`\r
+\`\`\`\r
+\r
+**Rendu Web** (frontend par défaut) :\r
+\r
+- Markdown GitHub-flavored complet ; le HTML brut est échappé, jamais exécuté\r
+- Les liens s'ouvrent dans un nouveau contexte (\`target="_blank"\`, \`rel="noopener"\`)\r
+\r
+**Rendu Headless** :\r
+\r
+- Texte plat avec escape sequences ; Markdown en ligne stripé\r
+- Liens/images réduits à \`label (url)\` ; blocs de code clôturés conservent\r
+  leur contenu sans les lignes de marqueurs \`\`\` ; les autres structures de\r
+  bloc (listes, tableaux, citations) restent en lignes littérales\r
+- Voir \`render_text()\` dans \`src/profiles/core/environment/render.py\`\r
+\r
+---\r
+\r
+## Gestion des Erreurs et Failmode\r
+\r
+### Paramètres Globaux\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: warn # Comportement par défaut pour les échecs\r
+  timeout: 30 # Timeout en secondes pour les étapes bloquantes\r
+\`\`\`\r
+\r
+### Modes d'Échec (\`failmode\`)\r
+\r
+| Mode    | Comportement                                      | Usage                                |\r
+| ------- | ------------------------------------------------- | ------------------------------------ |\r
+| \`warn\`  | Avertit l'utilisateur, continue au prochain étape | **Défaut** — tolérant aux erreurs    |\r
+| \`abort\` | Annule immédiatement le workflow                  | Strict — échec = arrêt total         |\r
+| \`skip\`  | Sauté le reste du workflow, retourne SKIP_LAUNCH  | Arrêter proprement sans lancement OS |\r
+\r
+### Paramètre \`on_failure\` par Étape\r
+\r
+Chaque étape peut surcharger le \`failmode\` global :\r
+\r
+\`\`\`yaml\r
+- action: run\r
+  command: "critical_setup.exe {{path}}"\r
+  on_failure: abort # Surcharge le failmode global\r
+\`\`\`\r
+\r
+**Valeurs possibles** :\r
+\r
+- \`stop\` : Arrête le workflow (équivalent à \`abort\`)\r
+- \`warn\` : Avertit mais continue (équivalent à \`warn\`)\r
+- \`continue\` : Supprime l'erreur et continue (similaire à \`warn\` mais sans avertissement)\r
+\r
+### Hiérarchie de Priorité\r
+\r
+1. **\`on_failure\` par étape** > \`failmode\` global\r
+2. **\`abort\`** (motif) > \`failmode\` global\r
+3. **\`requires_success: false\`** (legacy) > \`requires_success: true\`\r
+\r
+### Comportement sur Timeout\r
+\r
+Un timeout compte comme un **échec** (code de retour non-0) :\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  timeout: 10 # Timeout court\r
+\r
+entries:\r
+  "*.mttl":\r
+    - action: run\r
+      command: "slow_command.exe {{path}}"\r
+      # Si > 10s : timeout → échec → failmode appliqué\r
+\`\`\`\r
+\r
+---\r
+\r
+## Comportement des Timeout\r
+\r
+### Timeout Global\r
+\r
+Défini dans \`hooks.timeout\` (défaut : 30 secondes).\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  timeout: 60 # 60 secondes pour tous les étapes bloquants\r
+\`\`\`\r
+\r
+### Timeout par Étape (override)\r
+\r
+Chaque étape peut surcharger le timeout global avec son propre champ \`timeout\` :\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  timeout: 30 # Timeout global par défaut\r
+\r
+entries:\r
+  "*.mttl":\r
+    - action: run\r
+      command: "quick_check.exe {{path}}"\r
+      timeout: 5 # Surcharge — 5 secondes pour cette étape seulement\r
+    - action: run\r
+      command: "slow_build.exe {{path}}"\r
+      # Utilise le timeout global de 30s\r
+\`\`\`\r
+\r
+Lorsqu'un \`timeout\` par étape est défini, il prend le pas sur \`hooks.timeout\`.\r
+Un timeout entraîne un résultat d'échec (code de retour non-0) et déclenche la résolution \`on_failure\` de l'étape.\r
+\r
+**S'applique à** : les actions \`run\`, \`check\`, et \`replace\`.\r
+\r
+### Commandes Asynchrones (\`run_after\`)\r
+\r
+Les étapes \`run_after\` **ne sont pas sujettes au timeout** :\r
+\r
+- Elles sont lancées en arrière-plan\r
+- Le workflow continue immédiatement\r
+- Les échecs de spawn sont silencieux\r
+\r
+---\r
+\r
+## Phases d'Exécution (\`phase\`)\r
+\r
+Chaque étape possède une **phase** d'exécution par rapport au lancement OS :\r
+\r
+| Valeur | Sémantique                                                                                                  |\r
+| ------ | ------------------------------------------------------------------------------------------------------------ |\r
+| \`pre\`  | Par défaut. Les étapes s'exécutent avant la décision de lancement — \`ask: No\`, échec de \`check\` ou \`replace\` peuvent empêcher le lancement. |\r
+| \`post\` | Les étapes s'exécutent **uniquement après un lancement OS réussi** du fichier correspondant.                  |\r
+\r
+\`\`\`yaml\r
+"*.pdf":\r
+  - action: check              # pre (défaut)\r
+    command: "env_check.exe --verify {{dir}}"\r
+    on_failure: stop\r
+  - action: notify             # post — seulement si le fichier a réellement été lancé\r
+    phase: post\r
+    message: "**{{filename}}** lancé sur {{hostname}} — {{date}}."\r
+  - action: run_after          # post, toujours asynchrone\r
+    phase: post\r
+    command: "backup_writer.exe index={{stem}} --time {{date}}"\r
+\`\`\`\r
+\r
+### Règles\r
+\r
+- **\`replace\` + \`phase: post\` est une erreur de schéma** — une étape replace *est* le lancement, elle ne peut donc s'exécuter qu'avant le lancement OS.\r
+- La phase post est **entièrement ignorée** (journalisée en debug) lorsque la phase pre se termine par \`ask: No\`, un \`check\` échoué (\`on_failure: stop\`), une étape \`replace\`, ou lorsque le lancement OS lui-même échoue.\r
+- \`notify\`, \`run\`, \`run_after\` et \`check\` sont tous autorisés avec \`phase: post\` ; \`on_failure\`, \`failmode\`, \`if:\`, \`timeout:\`, \`ask:\` et les jetons se comportent exactement comme en phase pre.\r
+- Un \`ask: No\` sur une étape post n'arrête que la **phase post** — le lancement a déjà eu lieu, il n'apparaît donc jamais comme un lancement annulé.\r
+- Les hooks post se terminent **avant** que l'application n'applique \`close_after_execute\` (la fenêtre se ferme uniquement après tout le cycle de lancement).\r
+\r
+### \`run_after\` vs \`phase: post\`\r
+\r
+- \`run_after\` = un **spawn asynchrone** (fire-and-forget), valide dans toute phase.\r
+- \`phase: post\` = une **garantie synchrone** que le lancement a réussi d'abord ; l'étape décide ensuite de manière synchrone (\`run\`) ou asynchrone (\`run_after\`).\r
+\r
+> ⚠️ Ne détournez pas \`run_after\` pour un usage post-lancement : un \`run_after\`\r
+> en phase pre s'exécute *avant* le lancement, sans garantie que celui-ci ait\r
+> jamais lieu (un \`ask: No\`, un échec de \`check\` ou un \`replace\` peuvent\r
+> l'empêcher).\r
+\r
+---\r
+\r
+## Exécution Conditionnelle (\`if\`)\r
+\r
+Chaque étape peut inclure une condition \`if\` qui contrôle si l'étape s'exécute. La chaîne de condition est **d'abord substituée par les jetons** (même pipeline \`{{path}}\` / \`{{dir}}\` / \`{{date}}\` / … que \`command:\` et \`message:\`), puis évaluée avec la grammaire ci-dessous.\r
+\r
+### Grammaire des Conditions\r
+\r
+| Syntaxe           | Vrai lorsque                                        |\r
+| ----------------- | --------------------------------------------------- |\r
+| \`env:VAR\`         | \`VAR\` est **défini** (n'importe quelle valeur)      |\r
+| \`env:VAR=value\`   | \`VAR\` est défini et **vaut** \`value\`                |\r
+| \`env:VAR!=value\`  | \`VAR\` est défini et **diffère** de \`value\`          |\r
+| \`file:PATH\`       | \`PATH\` **existe** (fichier ou répertoire)           |\r
+| \`!COND\`           | \`COND\` s'évalue à faux (négation de toute forme ci-dessus) |\r
+\r
+\`\`\`yaml\r
+entries:\r
+  "*.mttl":\r
+    - action: check\r
+      command: "ping -n 1 fileserver01"\r
+      if: "!file:{{dir}}\\\\offline.flag" # ignore le check si un marqueur offline existe\r
+      on_failure: warn\r
+    - action: run\r
+      command: "deploy_prod.exe {{path}}"\r
+      if: "env:DEPLOY_ENV!=dev" # jamais sur les postes de dev\r
+      ask: "Déployer {{filename}} ?"\r
+    - action: run\r
+      command: "deploy_prod.exe {{path}}"\r
+      if: "!file:{{dir}}\\\\.prepared-{{date}}" # ignore si déjà préparé aujourd'hui\r
+\`\`\`\r
+\r
+### Notes de Comportement\r
+\r
+- Un \`if:\` vide ou ne contenant que des espaces est traité comme absent — l'étape s'exécute toujours.\r
+- **Syntaxe inconnue** (tout ce qui est hors grammaire) ignore l'étape et émet un **log de debug** afin que la mauvaise configuration soit visible dans les journaux.\r
+- \`!\` est un opérateur de préfixe strict sur le reste de la condition (\`!file:X\`, \`!env:V\`, \`!env:V=x\` sont tous valides).\r
+- L'existence \`file:\` utilise \`os.path.exists()\` — la sensibilité à la casse suit l'OS. Seuls les caractères juste après \`file:\` / \`env:\` sont de la grammaire ; le reste de la valeur est littéral.\r
+- Si la condition **n'est pas remplie**, l'étape est silencieusement ignorée — le workflow continue à l'étape suivante.\r
+\r
+---\r
+\r
+Le moteur utilise un **algorithme de scoring** pour déterminer le motif le plus spécifique.\r
+\r
+### Algorithme de Spécificité\r
+\r
+1. **Correspondance exacte** (\`manual.pdf\`) → Score le plus élevé\r
+2. **Motif \`?\`** (\`test?.txt\`) → Score élevé\r
+3. **Motif \`*\`** (\`report_*.pdf\`) → Score moyen\r
+4. **Raccourci extension** (\`.pdf\`) → Score le plus bas\r
+\r
+### Exemple de Priorité\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  entries:\r
+    "*.mttl": # Score bas — tous les .mttl\r
+      - action: notify\r
+        message: "Traitement générique .mttl"\r
+\r
+    "special.mttl": # Score élevé — fichier exact\r
+      - action: notify\r
+        message: "Traitement SPECIAL pour special.mttl"\r
+\r
+    "test?.mttl": # Score moyen — test1.mttl, test2.mttl\r
+      - action: notify\r
+        message: "Traitement pour test?.mttl"\r
+\`\`\`\r
+\r
+**Résultats** :\r
+\r
+- \`special.mttl\` → Utilise le motif \`special.mttl\` (exact)\r
+- \`test1.mttl\` → Utilise le motif \`test?.mttl\` (\`?\` > \`*\`)\r
+- \`other.mttl\` → Utilise le motif \`*.mttl\` (générique)\r
+\r
+### Implémentation\r
+\r
+Voir \`src/profiles/core/environment/matcher.py\` pour l'algorithme de scoring.\r
+\r
+---\r
+\r
+## Exemples Complets\r
+\r
+### Exemple 1 : Workflow de Préparation Standard\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: warn\r
+  timeout: 30\r
+  entries:\r
+    "*.mttl":\r
+      - action: notify\r
+        message: "# Lancement de {{filename}}\\\\nPréparation de l'environnement..."\r
+\r
+      - action: run\r
+        command: "prepare_env.exe --file {{path}} --verbose"\r
+        message: "**Préparation** de {{stem}}..."\r
+        ask: "Exécuter la préparation ?"\r
+        wait: true\r
+        on_failure: stop\r
+\r
+      - action: run\r
+        command: "validate_env.exe --check {{dir}}"\r
+        wait: true\r
+        on_failure: warn\r
+\r
+      - action: run\r
+        command: "notify_user.exe --done {{filename}}"\r
+        message: "**Environnement prêt**\\\\nLancement en cours..."\r
+\`\`\`\r
+\r
+### Exemple 2 : Lanceur Personnalisé avec Confirmation\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: abort\r
+  timeout: 15\r
+  entries:\r
+    "*.exe":\r
+      - action: notify\r
+        message: "# Exécution d'un exécutable\\\\n**Attention** : Vérifiez l'origine du fichier."\r
+        wait: true\r
+\r
+      - action: run\r
+        command: "antivirus.exe --scan {{path}}"\r
+        ask: "Scanner avec antivirus ?"\r
+        wait: true\r
+        on_failure: warn\r
+\r
+      - action: replace\r
+        command: "sandbox_launcher.exe {{path}}"\r
+        ask: "Exécuter en sandbox ?"\r
+        wait: true\r
+        on_failure: stop\r
+\`\`\`\r
+\r
+### Exemple 3 : Logging et Audit\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: warn\r
+  timeout: 10\r
+  entries:\r
+    "*.pdf":\r
+      - action: run_after\r
+        command: "audit_logger.exe --opened {{filename}} --user {{username}} --time {{date}}"\r
+        wait: false\r
+\r
+      - action: run_after\r
+        command: "backup.exe {{path}} --destination \\\\\\\\server\\\\backup"\r
+        wait: false\r
+\`\`\`\r
+\r
+### Exemple 4 : Workflow Conditionnel avec Multiple Guards\r
+\r
+\`\`\`yaml\r
+hooks:\r
+  failmode: warn\r
+  timeout: 30\r
+  entries:\r
+    "*.mttl":\r
+      - action: run\r
+        command: "check_dependencies.exe {{dir}}"\r
+        ask: "Vérifier les dépendances ?"\r
+        wait: true\r
+        on_failure: abort\r
+\r
+      - action: run\r
+        command: "verify_deps_viewer.exe {{dir}}"\r
+        message: "**Dépendances vérifiées**"\r
+        if: "env:SHOW_DEP_STATUS"\r
+\r
+      - action: run\r
+        command: "prepare_data.exe {{path}}"\r
+        ask: "Préparer les données ?"\r
+        wait: true\r
+        on_failure: warn\r
+\r
+      - action: run\r
+        command: "special_tool.exe {{path}} --mode=advanced"\r
+        message: |\r
+          # Mode avancé\r
+          Cet outil applique un **traitement spécial** à {{stem}}.\r
+        ask: "Exécuter : {{command}}"\r
+        wait: true\r
+        on_failure: stop\r
+\`\`\`\r
+\r
+---\r
+\r
+## Migration depuis \`content:\`\r
+\r
+> ⚠️ **Changement cassant** (aucun alias de compatibilité, voulu). Les\r
+> fichiers de configuration utilisant encore \`content:\` dans une étape de\r
+> workflow échouent à la validation de schéma avec l'erreur générique de clé\r
+> inconnue.\r
+\r
+| Ancienne clé                                      | Nouvelle clé                   |\r
+| ------------------------------------------------- | ------------------------------ |\r
+| \`content:\` sur \`notify\`                           | \`message:\`                     |\r
+| \`content:\` sur \`run\`/\`check\`/\`replace\`/\`run_after\`| \`command:\`                     |\r
+| \`{{content}}\` dans \`ask:\`                         | \`{{command}}\` ou \`{{message}}\` |\r
+\r
+### Avant\r
+\r
+\`\`\`yaml\r
+"*.mttl":\r
+  - action: notify\r
+    content: "# Lancement de {{filename}}\\\\nPréparation de l'environnement..."\r
+  - action: run\r
+    content: "prepare_env.exe --file {{path}}"\r
+    ask: "Exécuter le script de préparation pour {{stem}} ?"\r
+\`\`\`\r
+\r
+### Après\r
+\r
+\`\`\`yaml\r
+"*.mttl":\r
+  - action: notify\r
+    message: "# Lancement de {{filename}}\\\\nPréparation de l'environnement..."\r
+  - action: run\r
+    command: "prepare_env.exe --file {{path}}"\r
+    message: "**Préparation** de {{stem}}..."\r
+    ask: "Exécuter le script de préparation pour {{stem}} ?"\r
+\`\`\`\r
+\r
+Notez le second bénéfice : une étape \`run\` peut désormais porter son propre\r
+\`message:\` — l'étape \`notify\` séparée, autrefois nécessaire pour afficher du\r
+texte à côté d'une commande, n'est plus souvent utile (voir\r
+[Règles d'Affichage des Messages](#règles-daffichage-des-messages)).\r
+\r
+### Erreurs de validation possibles\r
+\r
+- \`content:\` dans une étape → \`Extra inputs are not permitted\` (clé inconnue).\r
+- \`notify\` sans \`message:\` → \`a 'notify' step requires 'message'\`\r
+  (l'erreur nomme le motif d'entrée hooks, ex. \`hooks entry '*.mttl'\`).\r
+- \`run\` / \`check\` / \`replace\` / \`run_after\` sans \`command:\` →\r
+  \`a 'run' step requires 'command'\` (même erreur avec le motif).\r
+- \`command:\` sur une étape \`notify\` → **valide**, la clé est ignorée et une\r
+  ligne de log niveau debug est émise.\r
+\r
+---\r
+\r
+## API de Programmation\r
+\r
+Pour les utilisateurs avancés souhaitant intégrer le moteur dans leur propre code.\r
+\r
+### Module Principal\r
+\r
+\`\`\`python\r
+from profiles.core.environment.workflow import (\r
+    run_workflow,\r
+    WorkflowOutcome,\r
+)\r
+from profiles.core.config.models import WorkflowStep\r
+\`\`\`\r
+\r
+### Exemple d'Utilisation Programmée\r
+\r
+\`\`\`python\r
+from pathlib import Path\r
+from profiles.core.environment.workflow import run_workflow, WorkflowOutcome\r
+from profiles.core.config.models import WorkflowStep\r
+\r
+# Définir les étapes\r
+steps = [\r
+    WorkflowStep(\r
+        action="notify",\r
+        message="# Lancement personnalisé\\\\nFichier : {{filename}}",\r
+    ),\r
+    WorkflowStep(\r
+        action="run",\r
+        command="prepare.exe {{path}}",\r
+        message="**Préparation** du fichier...",\r
+        wait=True,\r
+        on_failure="stop",\r
+    ),\r
+    WorkflowStep(\r
+        action="replace",\r
+        command="custom_launcher.exe {{path}}",\r
+        wait=True,\r
+    ),\r
+]\r
+\r
+# Exécuter le workflow\r
+file_path = Path("C:\\\\test.mttl")\r
+outcome = run_workflow(\r
+    steps=steps,\r
+    file_path=file_path,\r
+    headless=False,\r
+    # ask_callback=custom_ask_handler,  # Optionnel\r
+    # notify_callback=custom_notify_handler,  # Optionnel\r
+)\r
+\r
+# Traiter le résultat\r
+if outcome == WorkflowOutcome.CONTINUE:\r
+    # Lancer avec l'association OS par défaut\r
+    launch_file(file_path)\r
+elif outcome == WorkflowOutcome.SKIP_LAUNCH:\r
+    # Workflow terminé, pas de lancement OS\r
+    print("Workflow terminé, pas de lancement OS")\r
+elif outcome == WorkflowOutcome.ABORT:\r
+    # Workflow aborté (par utilisateur ou erreur)\r
+    print("Workflow aborté")\r
+\`\`\`\r
+\r
+### Callbacks Personnalisés\r
+\r
+\`\`\`python\r
+def custom_ask_handler(message: str, pre_message: str | None) -> Literal["yes", "skip", "no"]:\r
+    """Invite de confirmation personnalisée.\r
+\r
+    \`\`pre_message\`\` porte le \`\`message\`\` Markdown résolu de l'étape (None\r
+    si absent) ; affichez-le au-dessus de la question lorsqu'il est présent.\r
+    """\r
+    if pre_message:\r
+        print(pre_message)\r
+    print(f"Question : {message}")\r
+    response = input("[y/s/N]: ").strip().lower()\r
+    if response in ("y", "yes"):\r
+        return "yes"\r
+    if response in ("s", "skip"):\r
+        return "skip"\r
+    return "no"\r
+\r
+\r
+def custom_notify_handler(message: str, blocking: bool) -> None:\r
+    """Notification personnalisée."""\r
+    print(f"[NOTICE] {message}")\r
+\r
+\r
+# Utiliser les callbacks\r
+outcome = run_workflow(\r
+    steps=steps,\r
+    file_path=file_path,\r
+    ask_callback=custom_ask_handler,\r
+    notify_callback=custom_notify_handler,\r
+)\r
+\`\`\`\r
+\r
+---\r
+\r
+## Dépannage\r
+\r
+### Problème : Le Hook ne s'exécute jamais\r
+\r
+**Cause** : Spécificité du motif ou incohérence de correspondance.\r
+\r
+**Solutions** :\r
+\r
+1. Vérifier que le motif correspond au fichier (ex: \`.mttl\` vs \`*.mttl\`)\r
+2. Utiliser un motif plus spécifique (ex: \`special.mttl\` au lieu de \`*.mttl\`)\r
+3. Vérifier l'extension du fichier (case-sensitive ?)\r
+\r
+**Debug** : Activer le logging \`verbose: DEBUG\` dans \`.profiles\`\r
+\r
+### Problème : Les Variables Restent Littérales\r
+\r
+**Cause** : Orthographe incorrecte des jetons.\r
+\r
+**Solutions** :\r
+\r
+1. Vérifier la syntaxe : \`{{path}}\`, \`{{filename}}\`, \`{{dir}}\`, \`{{ext}}\`, \`{{stem}}\`\r
+2. S'assurer d'utiliser **deux accolades** de chaque côté\r
+3. Vérifier que le fichier existe (les jetons nécessitent un \`file_path\` valide)\r
+\r
+### Problème : Le Dialogue de Notification ne s'Affiche Pas\r
+\r
+**Cause** : Mode headless, ou notification en attente côté interface web.\r
+\r
+**Comportement attendu** :\r
+\r
+- En mode web : La notification s'ouvre dans une modale de workflow du frontend (vérifiez la fenêtre de bureau / l'onglet navigateur)\r
+- En mode headless : Le message est imprimé sur la sortie standard\r
+\r
+**Solutions** :\r
+\r
+1. En mode web, regardez la modale de workflow dans le frontend (elle attend peut-être votre confirmation)\r
+2. En mode headless, vérifiez la console pour les messages\r
+\r
+### Problème : Timeout Fréquent\r
+\r
+**Cause** : Commandes trop lentes pour le timeout configuré.\r
+\r
+**Solutions** :\r
+\r
+1. Augmenter \`hooks.timeout\` dans \`.profiles\`\r
+2. Définir un \`timeout\` par étape pour surcharger la valeur globale pour les commandes lentes\r
+3. Utiliser \`action: run_after\` pour les commandes longues en arrière-plan\r
+4. Optimiser la commande pour qu'elle soit plus rapide\r
+\r
+### Problème : Étape \`if\` ne s'exécute Pas\r
+\r
+**Cause** : Vérification de variable d'environnement non remplie.\r
+\r
+**Solutions** :\r
+\r
+1. Vérifier que la variable est définie dans l'environnement avant le lancement\r
+2. Utiliser \`env:VAR\` pour les vérifications d'existence ou \`env:VAR=value\` pour l'égalité\r
+3. Se rappeler : les étapes ignorées sont **silencieuses** — aucun avertissement n'est journalisé\r
+\r
+### Problème : Workflow ne S'arrête Pas sur Échec\r
+\r
+**Cause** : \`failmode\` ou \`on_failure\` mal configuré.\r
+\r
+**Solutions** :\r
+\r
+1. Vérifier \`failmode: abort\` pour un comportement strict\r
+2. Ajouter \`on_failure: stop\` aux étapes critiques\r
+3. Utiliser \`action: check\` pour les validations explicites\r
+\r
+---\r
+\r
+## Références Techniques\r
+\r
+### Fichiers Source\r
+\r
+- **Moteur de workflow** : \`src/profiles/core/environment/workflow.py\`\r
+- **Gestion des hooks legacy** : \`src/profiles/core/environment/execution.py\`\r
+- **Modèles de données** : \`src/profiles/core/config/models.py\`\r
+- **Dialogue de confirmation** : \`src/profiles/core/environment/interactions.py\`\r
+- **Dialogue de notification** : \`src/profiles/core/environment/message_dialog.py\`\r
+- **Rendu Markdown** : \`src/profiles/core/environment/render.py\`\r
+- **Matching de motifs** : \`src/profiles/core/environment/matcher.py\`\r
+\r
+### Classes et Fonctions Clés\r
+\r
+- \`WorkflowStep\` : Modèle de données pour une étape\r
+- \`run_workflow()\` : Fonction principale d'exécution\r
+- \`WorkflowOutcome\` : Énumération des résultats (CONTINUE, SKIP_LAUNCH, ABORT)\r
+- \`confirm_dialog_3way()\` : Dialogue Oui/Passer/Non\r
+- \`show_notify_dialog()\` : Dialogue de notification\r
+- \`render_text()\` : Rendu Markdown vers GUI/Headless\r
+\r
+---\r
+\r
+_Document généré le 2026-08-07._\r
+\r
+---\r
+\r
+_Fin de référence._\r
 `},{path:"columns-guide.en.md",group:"guides",pairId:"columns-guide",lang:"en",title:"Dynamic Column Configuration",content:'# Dynamic Column Configuration\n\n> 🏠 **[Documentation Home](./README.md)** |\n> 📦 **[Installation](./installation-guide.en.md)** |\n> ⚙️ **[Configuration](./configuration-profile.en.md)** |\n> 🔧 **[Hooks](./hooks-guide.en.md)** | \n> 📊 **Dynamic Columns** |\n> 🚀 **[Advanced Guide](./advanced/advanced-guide.en.md)**\n\n---\n\n## Overview\n\nProFiles supports **dynamic column extraction** via the `columns:` mapping in your YAML configuration file (`.profiles`). This allows you to automatically extract custom metadata from your filenames and display them in dedicated columns in the GUI.\n\n---\n\n## Configuration Reference\n\nEach column is defined under the `columns:` block with the following parameters:\n\n| Parameter    | Type    | Default                   | Description                                                                            |\n| ------------ | ------- | ------------------------- | -------------------------------------------------------------------------------------- |\n| `name`       | String  | *(falls back to key)*     | Friendly header label displayed in the GUI column heading.                             |\n| `width`      | Integer | `150` (or `600` for File) | Width of the column in pixels (used when `stretch` is `false`).                        |\n| `stretch`    | Boolean | `false`                   | Whether the column stretches to fill available space in the Treeview.                    |\n| `match`      | String  | **Required**              | Built-in keyword (`version`, `date`, `git_commit`, `type`, `filename`, `extension`, `path`, `size`, `size_bytes`, `modified`, `created`) or a raw regex pattern. |\n| `transform`  | String  | `None`                    | Replacement pattern with group backreferences. Supports `{group:N}` (e.g. `v{group:1}`) or standard `\\g<N>` / `\\N` syntax. Falls back to the whole match if omitted. For `modified`/`created`, `transform` is a strftime pattern (default `%Y-%m-%d %H:%M:%S`, local time); it is ignored for `path`. |\n| `priority`   | Integer | `0`                       | Order of extraction evaluation (higher numbers are evaluated first).                   |\n| `default`    | String  | `""`                      | Fallback value displayed if the pattern does not match.                                |\n\n### Transform Backreference Syntax\n\nThe `transform` field supports two equivalent backreference syntaxes:\n\n| Syntax       | Example              | Description                          |\n| ------------ | -------------------- | ------------------------------------ |\n| `{group:N}`  | `v{group:1}`         | User-friendly syntax (recommended).    |\n| `\\g<N>`      | `v\\g<1>`             | Standard Python regex syntax.        |\n| `\\N`         | `v\\1`                | Shorthand for `\\g<N>`.               |\n\nThe `{group:N}` syntax is translated to `\\g<N>` internally before calling\n`re.Pattern.expand()`, so all three forms are equivalent.\n\n---\n\n## Built-in Pattern Macros\n\nInstead of writing a custom regex, you can use a **built-in keyword** as the\n`match` value. Keywords are matched case-insensitively. If the `match` value\ndoesn\'t match a keyword, it\'s treated as a raw regex pattern.\n\n| Keyword       | Regex Pattern                                           | Extracts                          |\n| ------------- | ------------------------------------------------------- | --------------------------------- |\n| `version`     | `[-_]V(\\d+(?:\\.\\d+)*)(?=[^\\\\/]*\\.[a-zA-Z0-9]+$)`       | Version number after `_V` or `-V` |\n| `date`        | `(\\d{4}[-_]\\d{2}[-_]\\d{2}\\|\\d{8})`                      | ISO date or YYYYMMDD              |\n| `git_commit`  | `_g([a-f0-9]{7})`                                       | Short git commit hash             |\n| `type`        | `(PRO\\|ENG\\|DEV\\|TMP\\|DEBUG)(?!.*(?:PRO\\|ENG\\|DEV\\|TMP\\|DEBUG))` | Last environment type tag       |\n| `filename`    | `([^/\\\\]+)$`                                            | Filename without directory path   |\n| `extension`   | `\\.([^./\\\\]+)$`                                         | File extension (without dot)      |\n\n### File Attribute and Path Keywords\n\nFive keywords are not regexes: four resolve from a per-file `stat` snapshot and one\nfrom the display path itself. Like the macros above, they are matched\ncase-insensitively in the `match` field.\n\n| Keyword       | Extracts                                                                 | Example               |\n| ------------- | ------------------------------------------------------------------------ | --------------------- |\n| `size`        | Human-readable size, binary base (1 KB = 1024 B); exact bytes below 1 KB | `12.4 MB`, `512 B`    |\n| `size_bytes`  | Raw byte count (integer)                                                 | `13002394`            |\n| `modified`    | Last-modified time; `transform` is a strftime pattern (default `%Y-%m-%d %H:%M:%S`, local time) | `2026-11-25 14:03:07` |\n| `created`     | Creation time (on Linux, falls back to the inode-change time)            | `2026-11-25 09:41:22` |\n| `path`        | Containing directory of the display path (`transform` is ignored)        | `subdir` (`.` at the scan root) |\n\n> **Performance note** — the four attribute keywords cost one `stat` per file,\n> executed in the parallel worker pool, and only when such a column is configured\n> (or the filter query carries attribute operators). `path` is string-derived and\n> never triggers a stat. A configuration with no attribute column and no attribute\n> operator in the filter performs zero stats.\n\n```yaml\ncolumns:\n  Size:\n    name: Size\n    width: 110\n    stretch: false\n    match: size              # attribute keyword — human-readable size\n    priority: 20\n\n  Modified:\n    name: Modified\n    width: 150\n    stretch: false\n    match: modified          # transform = strftime pattern (local time)\n    transform: "%Y-%m-%d %H:%M"\n    priority: 10\n```\n\n### Using Built-in Macros\n\n```yaml\ncolumns:\n  Version:\n    name: Version\n    width: 100\n    stretch: false\n    match: version           # built-in keyword\n    transform: "{group:1}"\n    priority: 10\n\n  Date:\n    name: Date\n    width: 120\n    stretch: false\n    match: date              # built-in keyword\n    transform: "{group:1}"\n    priority: 15\n\n  Commit:\n    name: Commit\n    width: 100\n    stretch: false\n    match: git_commit        # built-in keyword\n    transform: "{group:1}"\n    priority: 20\n```\n\n---\n\n## Filtering with Attribute Operators\n\nThe **Filter** field (and the web UI filter bar) accepts attribute operators built\non the same keys as the keyword table above: `size`, `size_bytes` (aliases — same\nbytes), `modified` and `created`. Keys and units are **case-insensitive**\n(`SIZE:>10MB`). A token shaped `key:value` with a parseable value is evaluated\nagainst the file\'s attributes; everything else — quoted phrases and malformed\noperators included — falls back to the plain substring grammar documented in the\n[configuration reference](./configuration-profile.en.md#search-operators). There is\ndeliberately no `path` key: plain terms already substring-match the display path.\n\n### Comparison Forms\n\n| Expression               | Meaning                                                                        |\n| ------------------------ | ------------------------------------------------------------------------------ |\n| `size:>10mb`             | Size strictly greater than 10 MB (binary units)                                |\n| `size:<500kb`            | Size strictly less than 500 KB                                                 |\n| `size:1048576`           | Size equal to the operand (bare magnitude = equality)                          |\n| `size:1kb..1mb`          | Size range — inclusive on both ends                                            |\n| `modified:>2026-11-01`   | Modified on or after the local midnight of that date (Nov 1 files match)       |\n| `modified:<2026-11-01`   | Modified strictly before that local midnight (the whole day is excluded)       |\n| `modified:2026-11-01`    | Modified during that local day (bare date)                                     |\n| `modified:today`         | Modified during the local day of evaluation                                    |\n| `modified:<7d`           | Modified **within the last 7 days** (recent files)                             |\n| `modified:>7d`           | Modified **more than 7 days ago** (older files)                                |\n| `modified:1d..7d`        | File age between 1 and 7 days — inclusive                                      |\n| `created:…`              | Same grammar as `modified`, applied to the creation time                       |\n| `-size:>10mb`            | Negation — flips the operator\'s outcome                                        |\n| `"size:>10mb"`           | Quoted — literal substring, never an operator                                  |\n\n> **⚠️ Duration reading (GNU-find style)** — a duration bounds the file\'s **age**,\n> not its timestamp. The comparison direction is inverted compared to a naive\n> reading of the timestamp:\n>\n> - `modified:<7d` = age **less** than 7 days = modified **within the last 7 days** (recent files)\n> - `modified:>7d` = age **greater** than 7 days = modified **more than 7 days ago** (old files)\n\n### Operands\n\n| Kind     | Syntax                | Notes                                                                                                                                             |\n| -------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |\n| Size     | `10`, `10mb`, `1.5kb` | Binary units `b` `kb` `mb` `gb` `tb` (1 KB = 1024 B); a plain number is bytes; decimals allowed and floored to whole bytes                         |\n| Duration | `7d`, `12h`, `0.5w`   | Units `s` `m` `h` `d` `w` (seconds, minutes, hours, days, weeks); decimals floored (`<0.5d` = 12 hours)                                            |\n| Date     | `2026-11-01`, `today` | `YYYY-MM-DD` in local time; a date denotes its local midnight; `today` anchors to the local midnight of evaluation                                 |\n| Range    | `a..b` (no spaces)    | Inclusive at the named granularity: bytes for sizes, whole days for dates, ages for durations; each side resolves independently by its own kind (a date and a duration may be mixed), but mixing size with a date/duration side is invalid |\n\n### Fallback and Composition\n\n- **Fallback**: malformed operators are not errors — `size:abc`, a size operand on a\n  time key (`modified:>10mb`), a bare duration (`modified:7d`) or a broken range\n  (`1..2..3`) are matched as literal substrings, exactly like any plain term.\n- **Composition** follows the Google-style grammar: a space is an implicit AND, `OR`\n  separates alternatives, `-term` excludes and `+term` forces inclusion.\n- **Clock**: date and duration comparisons read the clock **at evaluation time**, so\n  `today` and `<7d` stay honest in a long-lived session.\n- **Cost**: a filter carrying at least one attribute operator makes the scan perform\n  one `stat` per candidate file (in the parallel worker pool); a filter without\n  attribute operators never stats.\n- **Parity**: the web UI filter bar implements the identical grammar (both parsers\n  are tested against the same shared fixtures).\n\n---\n\n## Step-by-Step Examples\n\n### 1. Extracting Device Codes\n\nGiven filenames formatted as:\n\n```text\nDevice_ABC123_V01.mttl\nDevice_XYZ789_V02.mttl\n```\n\nAdd this to your YAML configuration file:\n\n```yaml\ncolumns:\n  Device:\n    name: Device\n    width: 120\n    stretch: false\n    match: "Device_([A-Z0-9]+)"\n    transform: "{group:1}"\n    priority: 10\n    default: "Unknown"\n```\n\n### 2. Extracting Versions\n\nGiven filenames containing version tags like `_V1.0.2-beta`:\n\n```yaml\ncolumns:\n  Version:\n    name: Version\n    width: 150\n    stretch: false\n    match: \'_V([^\\\\/]+)\'\n    transform: "{group:1}"\n    priority: 20\n```\n\n---\n\n## Complete YAML Configuration Example\n\n```yaml\ndefaults:\n  title: ProFiles Launcher\n  search_dir: .\n  extensions: [.mttl, .exe]\n\ncolumns:\n  File:\n    name: File\n    width: 400\n    stretch: true\n    match: ".*"\n    transform: "{group:0}"\n    priority: 100\n\n  Device:\n    name: Device\n    width: 120\n    stretch: false\n    match: "Device_([A-Z0-9]+)"\n    transform: "{group:1}"\n    priority: 15\n    default: "N/A"\n\n  Version:\n    name: Version\n    width: 130\n    stretch: false\n    match: "_V([^-]+)"\n    transform: "{group:1}"\n    priority: 20\n    default: "Latest"\n\nconfigs:\n  configuration_1:\n    match:\n      hostname: ["*"]\n    scan: .\n    extensions: [.mttl]\n```\n\n---\n\n## Troubleshooting & Tips\n\n- **YAML Format Only**: Configuration is fully YAML-based (`.profiles`). Ensure proper indentation and syntax.\n- **Regex on Full Path**: Regular expressions are matched against the _full path_ of the file, allowing you to extract folder names or drive letters if needed.\n- **Refresh GUI**: After modifying `.profiles`, click the **🔄 Refresh** button in the app or press `Ctrl+R` to reload the configuration and apply new columns.\n- **Missing Column**: Ensure your capture group `()` correctly matches the expected pattern; otherwise, the `default` value will be shown.\n'},{path:"columns-guide.fr.md",group:"guides",pairId:"columns-guide",lang:"fr",title:"Guide des Colonnes Dynamiques",content:"# Guide des Colonnes Dynamiques\n\n> 🏠 **[Documentation Home](./README.md)** |\n> 📦 **[Installation](./installation-guide.fr.md)** |\n> ⚙️ **[Configuration](./configuration-profile.fr.md)** |\n> 🔧 **[Hooks](./hooks-guide.fr.md)** |\n> 📊 **Colonnes Dynamiques** |\n> 🚀 **[Guide Avancé](./advanced/guide-avance.fr.md)**\n\n---\n\n## Vue d'ensemble\n\nProFiles prend en charge l'**extraction dynamique de colonnes** via la section `columns:` de votre fichier de configuration YAML (`.profiles`). Cela vous permet d'extraire automatiquement des métadonnées personnalisées à partir des noms de fichiers et de les afficher dans l'interface graphique.\n\n---\n\n## Référence de Configuration\n\nChaque colonne est définie sous la clé `columns:` avec les paramètres suivants :\n\n| Paramètre    | Type   | Défaut                     | Description                                                                       |\n| ------------ | ------ | -------------------------- | --------------------------------------------------------------------------------- |\n| `name`       | Chaîne | *(revient à la clé)*       | Libellé convivial affiché dans l'en-tête de la colonne de l'interface.            |\n| `width`      | Entier | `150` (ou `600` pour File) | Largeur de la colonne en pixels (utilisée quand `stretch` est `false`).           |\n| `stretch`    | Booléen| `false`                    | La colonne s'étire-t-elle pour remplir l'espace disponible dans le Treeview.      |\n| `match`      | Chaîne | **Obligatoire**            | Mot-clé intégré (`version`, `date`, `git_commit`, `type`, `filename`, `extension`, `path`, `size`, `size_bytes`, `modified`, `created`) ou expression regex brute. |\n| `transform`  | Chaîne | `None`                     | Modèle de remplacement avec références arrière. Supporte `{group:N}` (ex: `v{group:1}`) ou la syntaxe standard `\\g<N>` / `\\N`. Pour `modified`/`created`, `transform` est un motif strftime (défaut `%Y-%m-%d %H:%M:%S`, heure locale) ; il est ignoré pour `path`. |\n| `priority`   | Entier | `0`                        | Ordre d'évaluation (les valeurs les plus élevées sont traitées en premier).       |\n| `default`    | Chaîne | `\"\"`                       | Valeur de repli affichée si le motif ne correspond pas.                           |\n\n### Syntaxe des Références Arrière dans transform\n\nLe champ `transform` supporte deux syntaxes équivalentes :\n\n| Syntaxe      | Exemple              | Description                          |\n| ------------ | -------------------- | ------------------------------------ |\n| `{group:N}`  | `v{group:1}`         | Syntaxe conviviale (recommandée).    |\n| `\\g<N>`      | `v\\g<1>`             | Syntaxe regex Python standard.       |\n| `\\N`         | `v\\1`                | Forme abrégée de `\\g<N>`.            |\n\nLa syntaxe `{group:N}` est traduite en `\\g<N>` en interne avant l'appel à\n`re.Pattern.expand()`, donc les trois formes sont équivalentes.\n\n---\n\n## Macros de Motifs Intégrés\n\nAu lieu d'écrire une regex personnalisée, vous pouvez utiliser un **mot-clé\nintégré** comme valeur de `match`. Les mots-clés sont comparés sans tenir\ncompte de la casse. Si la valeur de `match` ne correspond à aucun mot-clé,\nelle est traitée comme une expression regex brute.\n\n| Mot-clé       | Expression Régulière                                   | Extrait                          |\n| ------------- | ------------------------------------------------------- | --------------------------------- |\n| `version`     | `[-_]V(\\d+(?:\\.\\d+)*)(?=[^\\\\/]*\\.[a-zA-Z0-9]+$)`       | Numéro de version après `_V` ou `-V` |\n| `date`        | `(\\d{4}[-_]\\d{2}[-_]\\d{2}\\|\\d{8})`                      | Date ISO ou YYYYMMDD              |\n| `git_commit`  | `_g([a-f0-9]{7})`                                       | Hash court de commit git        |\n| `type`        | `(PRO\\|ENG\\|DEV\\|TMP\\|DEBUG)(?!.*(?:PRO\\|ENG\\|DEV\\|TMP\\|DEBUG))` | Dernier tag de type d'environnement |\n| `filename`    | `([^/\\\\]+)$`                                            | Nom de fichier sans chemin      |\n| `extension`   | `\\.([^./\\\\]+)$`                                         | Extension (sans le point)       |\n\n### Mots-clés d'Attributs et de Chemin\n\nCinq mots-clés ne sont pas des regex : quatre se résolvent depuis un instantané\n`stat` par fichier et un depuis le chemin affiché lui-même. Comme les macros\nci-dessus, ils sont comparés sans tenir compte de la casse dans le champ `match`.\n\n| Mot-clé       | Extrait                                                                                             | Exemple               |\n| ------------- | ---------------------------------------------------------------------------------------------------- | --------------------- |\n| `size`        | Taille lisible, base binaire (1 KB = 1024 B) ; octets exacts sous 1 KB                              | `12.4 MB`, `512 B`    |\n| `size_bytes`  | Nombre d'octets brut (entier)                                                                       | `13002394`            |\n| `modified`    | Date de dernière modification ; `transform` est un motif strftime (défaut `%Y-%m-%d %H:%M:%S`, heure locale) | `2026-11-25 14:03:07` |\n| `created`     | Date de création (sur Linux : repli sur la date de changement d'inode)                              | `2026-11-25 09:41:22` |\n| `path`        | Répertoire contenant le fichier du chemin affiché (`transform` est ignoré)                          | `subdir` (`.` à la racine du scan) |\n\n> **Note de performance** — les quatre mots-clés d'attributs coûtent un `stat` par\n> fichier, exécuté dans le pool de workers parallèle, et uniquement quand une telle\n> colonne est configurée (ou que le filtre porte des opérateurs d'attributs).\n> `path` est dérivé par simple manipulation de chaîne et ne déclenche jamais de\n> stat. Une configuration sans colonne d'attribut ni opérateur d'attribut dans le\n> filtre n'effectue aucun stat.\n\n```yaml\ncolumns:\n  Size:\n    name: Size\n    width: 110\n    stretch: false\n    match: size              # mot-clé d'attribut — taille lisible\n    priority: 20\n\n  Modified:\n    name: Modified\n    width: 150\n    stretch: false\n    match: modified          # transform = motif strftime (heure locale)\n    transform: \"%Y-%m-%d %H:%M\"\n    priority: 10\n```\n\n### Utilisation des Macros Intégrées\n\n```yaml\ncolumns:\n  Version:\n    name: Version\n    width: 100\n    stretch: false\n    match: version           # mot-clé intégré\n    transform: \"{group:1}\"\n    priority: 10\n\n  Date:\n    name: Date\n    width: 120\n    stretch: false\n    match: date              # mot-clé intégré\n    transform: \"{group:1}\"\n    priority: 15\n\n  Commit:\n    name: Commit\n    width: 100\n    stretch: false\n    match: git_commit        # mot-clé intégré\n    transform: \"{group:1}\"\n    priority: 20\n```\n\n---\n\n## Filtrage avec les Opérateurs d'Attributs\n\nLe champ **Filter** (et la barre de filtre de l'interface web) accepte des\nopérateurs d'attributs construits sur les mêmes clés que le tableau de mots-clés\nci-dessus : `size`, `size_bytes` (alias — mêmes octets), `modified` et `created`.\nClés et unités sont **insensibles à la casse** (`SIZE:>10MB`). Un token de forme\n`key:valeur` avec une valeur analysable est évalué sur les attributs du fichier ;\ntout le reste — phrases quotées et opérateurs malformés compris — retombe sur la\ngrammaire de sous-chaîne documentée dans la\n[référence de configuration](./configuration-profile.fr.md#opérateurs-de-recherche).\nIl n'existe délibérément aucune clé `path` : un terme simple filtre déjà sur le\nchemin affiché.\n\n### Formes de comparaison\n\n| Expression               | Signification                                                                       |\n| ------------------------ | ------------------------------------------------------------------------------------ |\n| `size:>10mb`             | Taille strictement supérieure à 10 MB (unités binaires)                              |\n| `size:<500kb`            | Taille strictement inférieure à 500 KB                                               |\n| `size:1048576`           | Taille égale à l'opérande (valeur seule = égalité)                                   |\n| `size:1kb..1mb`          | Plage de tailles — inclusive aux deux bornes                                         |\n| `modified:>2026-11-01`   | Modifié à partir de minuit local ce jour-là (les fichiers du 1er novembre correspondent) |\n| `modified:<2026-11-01`   | Modifié strictement avant minuit local ce jour-là (toute la journée est exclue)      |\n| `modified:2026-11-01`    | Modifié durant cette journée locale (date seule)                                     |\n| `modified:today`         | Modifié durant la journée locale de l'évaluation                                     |\n| `modified:<7d`           | Modifié **dans les 7 derniers jours** (fichiers récents)                             |\n| `modified:>7d`           | Modifié **il y a plus de 7 jours** (fichiers anciens)                                |\n| `modified:1d..7d`        | Âge du fichier entre 1 et 7 jours — inclus                                           |\n| `created:…`              | Même grammaire que `modified`, appliquée à la date de création                       |\n| `-size:>10mb`            | Négation — inverse le résultat de l'opérateur                                        |\n| `\"size:>10mb\"`           | Quoté — sous-chaîne littérale, jamais un opérateur                                   |\n\n> **⚠️ Lecture des durées (à la GNU-find)** — une durée borne l'**âge** du fichier,\n> pas son horodatage. Le sens de la comparaison est inversé par rapport à une\n> lecture naïve de l'horodatage :\n>\n> - `modified:<7d` = âge **inférieur** à 7 jours = modifié **dans les 7 derniers jours** (fichiers récents)\n> - `modified:>7d` = âge **supérieur** à 7 jours = modifié **il y a plus de 7 jours** (fichiers anciens)\n\n### Opérandes\n\n| Genre   | Syntaxe               | Notes                                                                                                                                             |\n| ------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |\n| Taille  | `10`, `10mb`, `1.5kb` | Unités binaires `b` `kb` `mb` `gb` `tb` (1 KB = 1024 B) ; un nombre seul est en octets ; décimales acceptées, arrondies à l'octet inférieur        |\n| Durée   | `7d`, `12h`, `0.5w`   | Unités `s` `m` `h` `d` `w` (secondes, minutes, heures, jours, semaines) ; décimales tronquées (`<0.5d` = 12 heures)                                |\n| Date    | `2026-11-01`, `today` | `YYYY-MM-DD` en heure locale ; une date désigne son minuit local ; `today` s'ancre au minuit local du moment de l'évaluation                       |\n| Plage   | `a..b` (sans espaces) | Inclusive à la granularité nommée : octets pour les tailles, journées entières pour les dates, âges pour les durées ; chaque borne se résout indépendamment selon son genre (une date et une durée peuvent être mélangées), mais mélanger taille et date/durée est invalide |\n\n### Repli et composition\n\n- **Repli** : les opérateurs malformés ne sont pas des erreurs — `size:abc`, un\n  opérande de taille sur une clé temporelle (`modified:>10mb`), une durée seule\n  (`modified:7d`) ou une plage cassée (`1..2..3`) sont recherchés comme sous-chaînes\n  littérales, exactement comme un terme simple.\n- **Composition** : celle de la grammaire Google-style — l'espace est un AND\n  implicite, `OR` sépare les alternatives, `-terme` exclut et `+terme` force\n  l'inclusion.\n- **Horloge** : les comparaisons de dates et de durées lisent l'horloge **au moment\n  de l'évaluation**, donc `today` et `<7d` restent exacts dans une session longue.\n- **Coût** : un filtre portant au moins un opérateur d'attribut fait effectuer au\n  scan un `stat` par fichier candidat (dans le pool de workers parallèle) ; un\n  filtre sans opérateur d'attribut n'effectue aucun stat.\n- **Parité** : la barre de filtre de l'interface web implémente la même grammaire\n  (les deux analyseurs sont testés contre les mêmes fixtures partagées).\n\n---\n\n## Exemples Pratiques\n\n### 1. Extraction d'un Code Appareil\n\nPour des fichiers nommés ainsi :\n\n```text\nDevice_ABC123_V01.mttl\nDevice_XYZ789_V02.mttl\n```\n\nAjoutez ceci dans votre fichier `.profiles` au format YAML :\n\n```yaml\ncolumns:\n  Device:\n    name: Device\n    width: 120\n    stretch: false\n    match: \"Device_([A-Z0-9]+)\"\n    transform: \"{group:1}\"\n    priority: 10\n    default: \"Inconnu\"\n```\n\n### 2. Extraction des Versions\n\nPour extraire la version après `_V` :\n\n```yaml\ncolumns:\n  Version:\n    name: Version\n    width: 150\n    stretch: false\n    match: '_V([^\\\\/]+)'\n    transform: \"{group:1}\"\n    priority: 20\n```\n\n---\n\n## Exemple Complet de Configuration YAML\n\n```yaml\ndefaults:\n  title: ProFiles Launcher\n  search_dir: .\n  extensions: [.mttl, .exe]\n\ncolumns:\n  File:\n    name: File\n    width: 400\n    stretch: true\n    match: \".*\"\n    transform: \"{group:0}\"\n    priority: 100\n\n  Device:\n    name: Device\n    width: 120\n    stretch: false\n    match: \"Device_([A-Z0-9]+)\"\n    transform: \"{group:1}\"\n    priority: 15\n    default: \"N/A\"\n\n  Version:\n    name: Version\n    width: 130\n    stretch: false\n    match: \"_V([^-]+)\"\n    transform: \"{group:1}\"\n    priority: 20\n    default: \"Dernière\"\n\nconfigs:\n  configuration_1:\n    match:\n      hostname: [\"*\"]\n    scan: .\n    extensions: [.mttl]\n```\n\n---\n\n## Dépannage et Conseils\n\n- **Format YAML uniquement** : La configuration s'effectue exclusivement en YAML (`.profiles`). Veillez à respecter l'indentation.\n- **Regex sur le chemin complet** : Les expressions régulières s'appliquent au _chemin complet_ du fichier, ce qui permet d'extraire des informations sur les dossiers parents si nécessaire.\n- **Rafraîchissement** : Après avoir modifié `.profiles`, cliquez sur le bouton **🔄 Refresh** ou utilisez `Ctrl+R` pour recharger la configuration en direct.\n- **Colonne vide** : Vérifiez que vos parenthèses de capture `()` ciblent correctement le texte attendu, sinon la valeur `default` sera affichée.\n"},{path:"barcode-scanner.en.md",group:"guides",pairId:"barcode-scanner",lang:"en",title:"Barcode Scanner Mode",content:`# Barcode Scanner Mode
 
 > 🏠 **[Documentation Home](./README.md)** |
@@ -7937,7 +7937,7 @@ results = scan_and_process(
 ---
 
 *Dernière mise à jour : 2026-08-02*
-`},{path:"operations/log-format.md",group:"operations",pairId:"log-format",lang:null,title:"Log Format",content:'# Log Format\n\nProFiles writes structured telemetry to `profiles.log` using a key=value grammar.\n\n## Grammar\n\nEvery line follows this shape:\n\n```\n<timestamp> - <LEVEL>  - <hostname>: <EVENT_NAME> key="value" key=value ...\n```\n\n| Token | Format | Example |\n|---|---|---|\n| `timestamp` | `YYYY-MM-DD HH:MM:SS` | `2026-08-29 13:01:15` |\n| `LEVEL` | `DEBUG` / `INFO` / `WARNING` / `ERROR` (4-char pad) | `INFO ` |\n| `hostname` | short machine name | `MACBOOKFA.LOCAL` |\n| `EVENT_NAME` | UPPER_SNAKE_CASE | `SCAN_COMPLETE` |\n| `key` | lowercase_snake_case | `dir` |\n| `value` | quoted if it contains spaces or `=`; bare otherwise | `"base"` / `284` |\n\n## Event Catalogue\n\n| Event | When emitted | Fields |\n|---|---|---|\n| `APP_STARTED` | App startup | `version`, `headless` |\n| `APP_CLOSED` | App shutdown | `uptime_s` |\n| `APP_RESTARTING` | About to spawn new instance | — |\n| `APP_LAUNCHED` | New process spawned | `command` |\n| `APP_GUI_FAILED` | Tk root creation or restart failed | `error` |\n| `CONFIG_LOADED` | Config file parsed successfully | `path`, `mode`, `release` |\n| `CONFIG_RELOADED` | Config reloaded after file change | `path` |\n| `CONFIG_CREATED` | Starter config written | `path` |\n| `CONFIG_INVALID` | YAML/validation error | `error` |\n| `CONFIG_RELOAD_FAILED` | Reload raised | `error` |\n| `CONFIG_CREATE_FAILED` | Starter write failed | `error` |\n| `SCAN_COMPLETE` | Directory scan finished (INFO) | `dir`, `ext`, `filter`, `files`, `recursive` |\n| `SCAN_METRICS` | Same scan, DEBUG only | `dir`, `duration_ms`, `rate`, `errors` |\n| `SCAN_FAILED` | Scan exception | `dir`, `error` |\n| `THEME_SWITCHED` | User changed theme | `value`, `warnings` |\n| `LANG_SWITCHED` | User changed language | `value` |\n| `WCAG_CONTRAST_FAINT` | Theme pair below AA ratio | `pair`, `ratio`, `fg`, `bg` |\n| `FILE_OPEN_CONFIG` | User opened config file | `path` |\n| `FILE_OPEN_LOG` | User opened log file | `path` |\n| `FILE_NOT_FOUND` | Launch target missing | `path` |\n| `FILE_NOT_A_FILE` | Path is not a file | `path` |\n| `FILE_LAUNCHED` | User launched a file (audit) | `path`, `version`, `user`, `args` |\n| `FILE_LAUNCH_FAILED` | Launch raised | `path`, `error` |\n| `FILE_DELETED` | File removed | `path` |\n| `FILE_DELETE_FAILED` | Delete raised | `path`, `error` |\n| `WORKFLOW_STEP` | Workflow step ran | `index`, `total`, `action`, `result` |\n| `WORKFLOW_STEP_FAILED` | Step raised (failmode=warn/skip) | `failmode`, `action` |\n| `WORKFLOW_ABORTED` | Step raised (failmode=abort) | `reason` |\n| `PROCESSING_FAILED` | Per-file error | `path`, `error` |\n| `COMMAND_TIMEOUT` | Exec timeout | `timeout_s`, `command` |\n| `COMMAND_EXIT` | Exec finished (DEBUG) | `code`, `command` |\n| `COMMAND_FAILED` | Exec exception | `error`, `command` |\n| `COMMAND_OUTPUT` | Blocking command finished — captured stdout+stderr, INFO on success / WARNING otherwise | `code`, `command`, `output` (line breaks escaped as `\\n`) |\n| `FILE_REVEALED` | Right-click → Reveal | `path`, `status`, `error` |\n| `EXTERNAL_OPENED` | Right-click → Open folder / Open terminal | `kind`, `path`, `status`, `reason`, `error` |\n| `FILTER_CHANGED` | Right-click → Filter applied | `kind`, `value` |\n| `FILTER_REJECTED` | Right-click → Filter pre-check failed | `kind`, `reason`, `value` |\n| `HASH_COMPUTED` | Right-click → Hash computed | `algorithm`, `path`, `status`, `duration_ms`, `error`, `reason` |\n| `HASH_VERIFIED` | Right-click → Hash verified against clipboard | `algorithm`, `path`, `match`, `status`, `reason`, `error` |\n| `WEB_CLIENT` | Web UI client connected / reconnected after an idle gap / disconnected after going silent (dedup per client IP; idle threshold 120 s) | `event` (`connected` / `reconnected` / `disconnected`), `ip`, `path`, `ua`, `idle_s` |\n| `BIND_CHANGED` | Server rebound between LAN exposure and loopback (status-bar LAN toggle) | `host`, `lan` |\n| `BIND_CHANGE_FAILED` | Rebind request failed; the server reverted to the previous address | `host`, `error` |\n\n## Examples\n\n```\n2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: APP_STARTED version="0.11.0-rc.2" headless=false\n2026-08-29 13:01:15 - DEBUG - MACBOOKFA.LOCAL: SCAN_COMPLETE dir="base" ext="*" filter="" files=284 recursive=true\n2026-08-29 13:01:15 - DEBUG - MACBOOKFA.LOCAL: SCAN_METRICS dir="base" duration_ms=25.657 rate=11082.31 errors=0\n2026-08-29 13:01:22 - INFO  - MACBOOKFA.LOCAL: THEME_SWITCHED value=dark warnings=2\n2026-08-29 13:01:22 - WARNING - MACBOOKFA.LOCAL: WCAG_CONTRAST_FAINT pair="border/surface" ratio=4.22 fg=#7A7680 bg=#121212\n2026-08-29 13:01:30 - INFO  - MACBOOKFA.LOCAL: FILE_LAUNCHED path="/Users/falbany/.../README.md" version="0.11.0-rc.2" user="falbany" args="-"\n2026-08-29 13:01:40 - INFO  - MACBOOKFA.LOCAL: COMMAND_OUTPUT code=0 command="run_tests.cmd" output="42 passed\\n0 failed"\n2026-08-29 13:01:51 - INFO  - MACBOOKFA.LOCAL: APP_CLOSED uptime_s=36\n```\n\n> The app emits SemVer versions (e.g. `0.11.0-rc.2`) since v0.9.0; older logs may\n> show CalVer strings such as `2026.8.0`.\n\n## Useful Grep Examples\n\n**All failed scans:**\n```bash\ngrep \'SCAN_FAILED\' profiles.log\n```\n\n**Themes that produced contrast warnings:**\n```bash\ngrep \'THEME_SWITCHED.*warnings=[1-9]\' profiles.log\n```\n\n**Largest scans by file count:**\n```bash\ngrep \'SCAN_COMPLETE\' profiles.log | awk -F\'files=\' \'{print $2 " " $0}\' | sort -nr | head\n```\n\n**Slowest scans (DEBUG only):**\n```bash\ngrep \'SCAN_METRICS\' profiles.log | awk -F\'duration_ms=\' \'{print $2}\' | sort -nr | head\n```\n\n**Audit trail (who launched what):**\n```bash\ngrep \'FILE_LAUNCHED\' profiles.log\n```\n\n**Client connections (who opened the web UI):**\n```bash\ngrep \'WEB_CLIENT\' profiles.log\n```\n\n**All right-click filter changes:**\n```bash\ngrep \'FILTER_CHANGED\' profiles.log\n```\n\n**All hash verifications that mismatched (WARNING):**\n```bash\ngrep \'HASH_VERIFIED.*match=false\' profiles.log\n```\n\n**All right-click reveal/launch failures:**\n```bash\ngrep -E \'(FILE_REVEALED.*status="failed"|FILE_LAUNCH_FAILED)\' profiles.log\n```\n\n## See Also\n\n- `src/profiles/core/telemetry/events.py` — event helper source of truth\n- `tests/core/telemetry/test_events.py` — one test per event\n'},{path:"performance-metrics-guide.md",group:"operations",pairId:"performance-metrics-guide",lang:null,title:"Performance Metrics Guide",content:`# Performance Metrics Guide
+`},{path:"operations/log-format.md",group:"operations",pairId:"log-format",lang:null,title:"Log Format",content:'# Log Format\n\nProFiles writes structured telemetry to `profiles.log` using a key=value grammar.\n\n## Grammar\n\nEvery line follows this shape:\n\n```\n<timestamp> - <LEVEL>  - <hostname>: <EVENT_NAME> key="value" key=value ...\n```\n\n| Token | Format | Example |\n|---|---|---|\n| `timestamp` | `YYYY-MM-DD HH:MM:SS` | `2026-08-29 13:01:15` |\n| `LEVEL` | `DEBUG` / `INFO` / `WARNING` / `ERROR` (4-char pad) | `INFO ` |\n| `hostname` | short machine name | `MACBOOKFA.LOCAL` |\n| `EVENT_NAME` | UPPER_SNAKE_CASE | `SCAN_COMPLETE` |\n| `key` | lowercase_snake_case | `dir` |\n| `value` | quoted if it contains spaces or `=`; bare otherwise | `"base"` / `284` |\n\n## Event Catalogue\n\n| Event | When emitted | Fields |\n|---|---|---|\n| `APP_STARTED` | App startup | `version`, `headless` |\n| `APP_CLOSED` | App shutdown | `uptime_s` |\n| `APP_RESTARTING` | About to spawn new instance | — |\n| `APP_LAUNCHED` | New process spawned | `command` |\n| `APP_GUI_FAILED` | Tk root creation or restart failed | `error` |\n| `CONFIG_LOADED` | Config file parsed successfully | `path`, `mode`, `release` |\n| `CONFIG_RELOADED` | Config reloaded after file change | `path` |\n| `CONFIG_CREATED` | Starter config written | `path` |\n| `CONFIG_INVALID` | YAML/validation error | `error` |\n| `CONFIG_RELOAD_FAILED` | Reload raised | `error` |\n| `CONFIG_CREATE_FAILED` | Starter write failed | `error` |\n| `SCAN_COMPLETE` | Directory scan finished (INFO) | `dir`, `roots` (multi-root scans only), `ext`, `filter`, `files`, `depth` (`1` = selected directory only, N = N levels below it) |\n| `SCAN_METRICS` | Same scan, DEBUG only | `dir`, `roots` (multi-root scans only), `duration_ms`, `rate`, `errors` |\n| `SLOW_SCAN` | Scan slower than 5 s (WARNING) | `dir`, `roots` (multi-root scans only), `duration_ms`, `files`, `errors` |\n| `SCAN_FAILED` | Scan exception | `dir`, `error` |\n| `SCAN_ROOT_SKIPPED` | A configured root missing on disk was excluded from the scan/watch set (DEBUG) | `root`, `reason` |\n| `WATCH_ENABLED` | Watcher set (re)built — user enable or scan re-target | `roots` |\n| `WATCH_DISABLED` | Watcher set stopped — INFO on user disable, WARNING with `reason` on degradation | `roots`, `reason` |\n| `WATCH_ERROR` | One root\'s watcher died; the others keep watching (WARNING) | `root`, `error`, `remaining` |\n| `THEME_SWITCHED` | User changed theme | `value`, `warnings` |\n| `LANG_SWITCHED` | User changed language | `value` |\n| `WCAG_CONTRAST_FAINT` | Theme pair below AA ratio | `pair`, `ratio`, `fg`, `bg` |\n| `FILE_OPEN_CONFIG` | User opened config file | `path` |\n| `FILE_OPEN_LOG` | User opened log file | `path` |\n| `FILE_NOT_FOUND` | Launch target missing | `path` |\n| `FILE_NOT_A_FILE` | Path is not a file | `path` |\n| `FILE_LAUNCHED` | User launched a file (audit) | `path`, `version`, `user`, `args` |\n| `FILE_LAUNCH_FAILED` | Launch raised | `path`, `error` |\n| `FILE_DELETED` | File removed | `path` |\n| `FILE_DELETE_FAILED` | Delete raised | `path`, `error` |\n| `WORKFLOW_STEP` | Workflow step ran | `index`, `total`, `action`, `result` |\n| `WORKFLOW_STEP_FAILED` | Step raised (failmode=warn/skip) | `failmode`, `action` |\n| `WORKFLOW_ABORTED` | Step raised (failmode=abort) | `reason` |\n| `PROCESSING_FAILED` | Per-file error | `path`, `error` |\n| `COMMAND_TIMEOUT` | Exec timeout | `timeout_s`, `command` |\n| `COMMAND_EXIT` | Exec finished (DEBUG) | `code`, `command` |\n| `COMMAND_FAILED` | Exec exception | `error`, `command` |\n| `COMMAND_OUTPUT` | Blocking command finished — captured stdout+stderr, INFO on success / WARNING otherwise | `code`, `command`, `output` (line breaks escaped as `\\n`) |\n| `FILE_REVEALED` | Right-click → Reveal | `path`, `status`, `error` |\n| `EXTERNAL_OPENED` | Right-click → Open folder / Open terminal | `kind`, `path`, `status`, `reason`, `error` |\n| `FILTER_CHANGED` | Right-click → Filter applied | `kind`, `value` |\n| `FILTER_REJECTED` | Right-click → Filter pre-check failed | `kind`, `reason`, `value` |\n| `HASH_COMPUTED` | Right-click → Hash computed | `algorithm`, `path`, `status`, `duration_ms`, `error`, `reason` |\n| `HASH_VERIFIED` | Right-click → Hash verified against clipboard | `algorithm`, `path`, `match`, `status`, `reason`, `error` |\n| `WEB_CLIENT` | Web UI client connected / reconnected after an idle gap / disconnected after going silent (dedup per client IP; idle threshold 120 s) | `event` (`connected` / `reconnected` / `disconnected`), `ip`, `path`, `ua`, `idle_s` |\n| `BIND_CHANGED` | Server rebound between LAN exposure and loopback (status-bar LAN toggle) | `host`, `lan` |\n| `BIND_CHANGE_FAILED` | Rebind request failed; the server reverted to the previous address | `host`, `error` |\n\n## Examples\n\n```\n2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: APP_STARTED version="0.11.0-rc.2" headless=false\n2026-08-29 13:01:15 - DEBUG - MACBOOKFA.LOCAL: SCAN_COMPLETE dir="base" ext="*" filter="" files=284 depth=10\n2026-08-29 13:01:15 - DEBUG - MACBOOKFA.LOCAL: SCAN_METRICS dir="base" duration_ms=25.657 rate=11082.31 errors=0\n2026-08-29 13:01:22 - INFO  - MACBOOKFA.LOCAL: THEME_SWITCHED value=dark warnings=2\n2026-08-29 13:01:22 - WARNING - MACBOOKFA.LOCAL: WCAG_CONTRAST_FAINT pair="border/surface" ratio=4.22 fg=#7A7680 bg=#121212\n2026-08-29 13:01:30 - INFO  - MACBOOKFA.LOCAL: FILE_LAUNCHED path="/Users/falbany/.../README.md" version="0.11.0-rc.2" user="falbany" args="-"\n2026-08-29 13:01:40 - INFO  - MACBOOKFA.LOCAL: COMMAND_OUTPUT code=0 command="run_tests.cmd" output="42 passed\\n0 failed"\n2026-08-29 13:01:51 - INFO  - MACBOOKFA.LOCAL: APP_CLOSED uptime_s=36\n```\n\n> The app emits SemVer versions (e.g. `0.11.0-rc.2`) since v0.9.0; older logs may\n> show CalVer strings such as `2026.8.0`.\n\n## Useful Grep Examples\n\n**All failed scans:**\n```bash\ngrep \'SCAN_FAILED\' profiles.log\n```\n\n**Themes that produced contrast warnings:**\n```bash\ngrep \'THEME_SWITCHED.*warnings=[1-9]\' profiles.log\n```\n\n**Largest scans by file count:**\n```bash\ngrep \'SCAN_COMPLETE\' profiles.log | awk -F\'files=\' \'{print $2 " " $0}\' | sort -nr | head\n```\n\n**Slowest scans (DEBUG only):**\n```bash\ngrep \'SCAN_METRICS\' profiles.log | awk -F\'duration_ms=\' \'{print $2}\' | sort -nr | head\n```\n\n**Audit trail (who launched what):**\n```bash\ngrep \'FILE_LAUNCHED\' profiles.log\n```\n\n**Client connections (who opened the web UI):**\n```bash\ngrep \'WEB_CLIENT\' profiles.log\n```\n\n**All right-click filter changes:**\n```bash\ngrep \'FILTER_CHANGED\' profiles.log\n```\n\n**All hash verifications that mismatched (WARNING):**\n```bash\ngrep \'HASH_VERIFIED.*match=false\' profiles.log\n```\n\n**Watch degradation post-mortem (which root dropped, what survived):**\n```bash\ngrep -E \'(WATCH_ERROR|WATCH_DISABLED.*reason=|SCAN_ROOT_SKIPPED)\' profiles.log\n```\n\n**All right-click reveal/launch failures:**\n```bash\ngrep -E \'(FILE_REVEALED.*status="failed"|FILE_LAUNCH_FAILED)\' profiles.log\n```\n\n## See Also\n\n- `src/profiles/core/telemetry/events.py` — event helper source of truth\n- `tests/core/telemetry/test_events.py` — one test per event\n'},{path:"performance-metrics-guide.md",group:"operations",pairId:"performance-metrics-guide",lang:null,title:"Performance Metrics Guide",content:`# Performance Metrics Guide
 
 > 🏠 **[Documentation Home](./README.md)** | 
 > ⚙️ **[Configuration](./configuration-profile.en.md)** | 
@@ -8010,7 +8010,7 @@ DEBUG Scan metrics: {'directory': '/path/to/scan',
                      'file_count': 150, 
                      'duration_ms': 245.6, 
                      'files_per_second': 610.7, 
-                     'recursive': True, 
+                     'depth': 10, 
                      'error_count': 0}
 \`\`\`
 
@@ -8022,7 +8022,7 @@ DEBUG Scan metrics: {'directory': '/path/to/scan',
 | \`file_count\` | integer | Number of files found matching criteria |
 | \`duration_ms\` | float | Total scan duration in milliseconds |
 | \`files_per_second\` | float | Throughput (files processed per second) |
-| \`recursive\` | boolean | Whether recursive scanning was enabled |
+| \`depth\` | integer | Effective scan depth: 1 = selected directory only, N = N levels below it |
 | \`error_count\` | integer | Number of errors encountered during scan |
 
 ---
@@ -8093,7 +8093,7 @@ DEBUG Scan metrics: {'directory': 'D:\\\\Production\\\\Tests',
                      'file_count': 15420, 
                      'duration_ms': 3245.8, 
                      'files_per_second': 4751.2, 
-                     'recursive': True}
+                     'depth': 10}
 \`\`\`
 
 **Insight**: ~4750 files/sec on large tree indicates healthy performance.
@@ -8188,7 +8188,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-timer = ScanTimer("/path/to/scan", recursive=True)
+timer = ScanTimer("/path/to/scan", depth=10)
 timer.__enter__()
 
 # Perform scan
