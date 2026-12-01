@@ -24,12 +24,13 @@ PyObjC is unavailable, so the module is importable everywhere.
 from __future__ import annotations
 
 import logging
-import os
 import sys
 import time
 import urllib.parse
 from collections.abc import Callable, Sequence
 from pathlib import Path
+
+from profiles.core.telemetry import events
 
 logger = logging.getLogger("profiles.desktop.appkit_events")
 
@@ -96,21 +97,19 @@ def capture_open_documents(timeout_s: float = _DEFAULT_CAPTURE_TIMEOUT_S) -> tup
     if uninstall is None:
         return ()
     _finish_app_launch()
-    logger.info("odoc capture armed for %.1fs (pid=%d)", timeout_s, os.getpid())
+    events.odoc_capture(logger, stage="armed", timeout_s=timeout_s)
     deadline = time.monotonic() + timeout_s
     try:
         _pump_runloop(deadline, received)
-    except Exception:  # noqa: BLE001 — degrade to "no documents", never block startup
-        logger.warning("odoc capture pump failed", exc_info=True)
+    except Exception as exc:  # noqa: BLE001 — degrade to "no documents", never block startup
+        events.degraded(
+            logger, component="odoc", operation="capture-pump", error=f"{type(exc).__name__}: {exc}"
+        )
         return ()
     finally:
         uninstall()
     documents = tuple(dict.fromkeys(Path(p).expanduser().resolve() for p in received))
-    logger.info(
-        "odoc capture done: %d document(s)%s",
-        len(documents),
-        f": {[str(d) for d in documents]}" if documents else "",
-    )
+    events.odoc_capture(logger, stage="done", count=len(documents))
     return documents
 
 
@@ -146,14 +145,24 @@ def _install_odoc_sink(sink: list[str]) -> Callable[[], None] | None:
             ) -> None:
                 try:
                     sink.extend(str(name) for name in filenames)
-                except Exception:  # noqa: BLE001
-                    logger.warning("Failed to collect odoc documents", exc_info=True)
+                except Exception as exc:  # noqa: BLE001
+                    events.degraded(
+                        logger,
+                        component="odoc",
+                        operation="collect-documents",
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
 
             def handleOpenDocuments_withReplyEvent_(self, event: object, _reply: object) -> None:  # noqa: N802 — Cocoa AE-manager selector
                 try:
                     sink.extend(documents_from_odoc_event(event))
-                except Exception:  # noqa: BLE001 — a malformed event must not crash startup
-                    logger.warning("Failed to extract odoc documents", exc_info=True)
+                except Exception as exc:  # noqa: BLE001 — a malformed event must not crash startup
+                    events.degraded(
+                        logger,
+                        component="odoc",
+                        operation="extract-documents",
+                        error=f"{type(exc).__name__}: {exc}",
+                    )
 
         collector = _OdocCollector.alloc().init()
         NSApplication.sharedApplication().setDelegate_(collector)
@@ -163,8 +172,13 @@ def _install_odoc_sink(sink: list[str]) -> Callable[[], None] | None:
             _EVENT_CLASS_CORE,
             _EVENT_ID_OPEN_DOCS,
         )
-    except Exception:  # noqa: BLE001
-        logger.warning("Could not register the odoc capture handler", exc_info=True)
+    except Exception as exc:  # noqa: BLE001
+        events.degraded(
+            logger,
+            component="odoc",
+            operation="register-handler",
+            error=f"{type(exc).__name__}: {exc}",
+        )
         return None
 
     def uninstall() -> None:
@@ -179,15 +193,23 @@ def _install_odoc_sink(sink: list[str]) -> Callable[[], None] | None:
             app = NSApplication.sharedApplication()
             if app.delegate() is collector:
                 app.setDelegate_(None)
-        except Exception:  # noqa: BLE001
-            logger.debug("odoc delegate teardown failed", exc_info=True)
+        except Exception as exc:  # noqa: BLE001
+            events.trace(
+                logger,
+                component="odoc",
+                message=f"delegate teardown failed: {type(exc).__name__}: {exc}",
+            )
         try:
             manager.removeEventHandlerForEventClass_andEventID_(
                 _EVENT_CLASS_CORE,
                 _EVENT_ID_OPEN_DOCS,
             )
-        except Exception:  # noqa: BLE001
-            logger.debug("odoc handler removal failed", exc_info=True)
+        except Exception as exc:  # noqa: BLE001
+            events.trace(
+                logger,
+                component="odoc",
+                message=f"handler removal failed: {type(exc).__name__}: {exc}",
+            )
 
     return uninstall
 
@@ -207,8 +229,12 @@ def _finish_app_launch() -> None:
         app = NSApplication.sharedApplication()
         if not app.isRunning():
             app.finishLaunching()
-    except Exception:  # noqa: BLE001
-        logger.debug("NSApplication launch declaration unavailable", exc_info=True)
+    except Exception as exc:  # noqa: BLE001
+        events.trace(
+            logger,
+            component="odoc",
+            message=f"launch declaration unavailable: {type(exc).__name__}: {exc}",
+        )
 
 
 def install_running_doc_handler(on_documents: Callable[[Sequence[str]], None]) -> bool:
@@ -234,8 +260,13 @@ def install_running_doc_handler(on_documents: Callable[[Sequence[str]], None]) -
         def open_files_callback(_self: object, _app: object, filenames: Sequence[object]) -> None:
             try:
                 on_documents([str(name) for name in filenames])
-            except Exception:  # noqa: BLE001 — a GUI callback must never crash the app
-                logger.exception("Applying double-clicked documents failed")
+            except Exception as exc:  # noqa: BLE001 — a GUI callback must never crash the app
+                events.degraded(
+                    logger,
+                    component="odoc",
+                    operation="apply-documents",
+                    error=f"{type(exc).__name__}: {exc}",
+                )
 
         # Best-effort, like the media-capture permission hook: a failing
         # install only means macOS keeps showing its "cannot open" dialog.
@@ -249,8 +280,13 @@ def install_running_doc_handler(on_documents: Callable[[Sequence[str]], None]) -
             ),
         )
         return True
-    except Exception:  # noqa: BLE001
-        logger.warning("Could not install the running-doc handler", exc_info=True)
+    except Exception as exc:  # noqa: BLE001
+        events.degraded(
+            logger,
+            component="odoc",
+            operation="install-running-doc-handler",
+            error=f"{type(exc).__name__}: {exc}",
+        )
         return False
 
 

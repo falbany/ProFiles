@@ -55,6 +55,10 @@ Every line follows this shape:
 | `COMMAND_EXIT` | Exec finished (DEBUG) | `code`, `command` |
 | `COMMAND_FAILED` | Exec exception | `error`, `command` |
 | `COMMAND_OUTPUT` | Blocking command finished — captured stdout+stderr, INFO on success / WARNING otherwise | `code`, `command`, `output` (line breaks escaped as `\n`; capped at 2000 chars of escaped text, `truncated=true` appended when cut) |
+| `TRACE` | Internal debug note from a subsystem (DEBUG) — plain prose, no key-value splitting | `component`, `msg` |
+| `DEGRADED` | A degradation the app survives (WARNING) — single-line reason; real tracebacks stay owned by the crash hook | `component`, `operation`, `error` (line breaks escaped as `\n`) |
+| `FILE_EXPORTED` | Server-side export written for the web UI (CSV / image) — INFO on success, ERROR on failure | `kind`, `path`, `status` (`ok` / `failed`), `error` (failures only) |
+| `ODOC_CAPTURE` | macOS open-document capture flow (#188) — armed with the pump window, done with the captured count (INFO); `pid` lives on `APP_STARTED` | `stage` (`armed` / `done`), `timeout_s` (`armed`, only when > 0), `count` (`done`, only when > 0) | |
 | `FILE_REVEALED` | Right-click → Reveal | `path`, `status`, `error` |
 | `EXTERNAL_OPENED` | Right-click → Open folder / Open terminal | `kind`, `path`, `status`, `reason`, `error` |
 | `HASH_COMPUTED` | Right-click → Hash computed | `algorithm`, `path`, `status`, `duration_ms`, `error`, `reason` |

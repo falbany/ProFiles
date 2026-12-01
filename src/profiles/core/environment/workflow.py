@@ -438,9 +438,13 @@ def _show_captured_output(
 
 
 def _warn_ignored_output(step: WorkflowStep, reason: str, logger: logging.Logger | None) -> None:
-    """Debug-log that ``output:`` is ignored on a non-blocking step."""
+    """Trace-log that ``output:`` is ignored on a non-blocking step."""
     if step.output != "hide" and logger is not None:
-        logger.debug("'output' is ignored on a non-blocking step: %s", reason)
+        events.trace(
+            logger,
+            component="workflow",
+            message=f"'output' is ignored on a non-blocking step: {reason}",
+        )
 
 
 # Internal context fan-out: failmode/username/hostname/logger all step-scoped.
@@ -547,23 +551,32 @@ def _execute_step(
 
     if step.action == "notify":
         if step.command and logger is not None:
-            logger.debug(
-                "'command' is ignored on a 'notify' step: %s",
-                step.command,
+            events.trace(
+                logger,
+                component="workflow",
+                message=f"'command' is ignored on a 'notify' step: {step.command}",
             )
         if ask_displayed:
             # The composed ask dialog already displayed this notification
             # (message rendered above the question); answering Yes completed
             # the interaction — do not gate the user a second time.
             if logger is not None:
-                logger.debug("Notify already displayed by its ask dialog: %s", message)
+                events.trace(
+                    logger,
+                    component="workflow",
+                    message=f"Notify already displayed by its ask dialog: {message}",
+                )
             return None
         if notify_callback is not None:
             notify_callback(message, step.wait)
         else:
             show_notify_dialog(message, blocking=step.wait, headless=headless)
             if logger is not None:
-                logger.debug("Displayed notify dialog (headless=%s): %s", headless, message)
+                events.trace(
+                    logger,
+                    component="workflow",
+                    message=f"Displayed notify dialog (headless={headless}): {message}",
+                )
         return None
 
     if show_notice and message:
@@ -576,7 +589,9 @@ def _execute_step(
         if state is not None:
             state.last_output = result.output
         if logger is not None:
-            logger.debug("Replace command success: %s", result.success)
+            events.trace(
+                logger, component="workflow", message=f"Replace command success: {result.success}"
+            )
         if step.output == "show":
             _show_captured_output(result.output, notify_callback=notify_callback, headless=headless)
         return WorkflowOutcome.SKIP_LAUNCH
@@ -761,7 +776,7 @@ def _run_command(
         # pylint: disable-next=consider-using-with
         subprocess.Popen(command, shell=True)
         if logger is not None:
-            logger.debug("Command spawned in background")
+            events.trace(logger, component="workflow", message="Command spawned in background")
         return CommandResult(code=0, output="")
     except subprocess.TimeoutExpired:
         if logger is not None:

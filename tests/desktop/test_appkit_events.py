@@ -117,6 +117,52 @@ class TestCaptureOpenDocuments:
         assert appkit_events.capture_open_documents(timeout_s=1.0) == ()
         assert uninstalled == [True]
 
+    def test_capture_flow_emits_odoc_capture_events(
+        self, monkeypatch, uninformative_cwd, tmp_path, caplog
+    ) -> None:
+        """The capture flow emits grammar events (§8): armed with timeout_s, done with count."""
+        import logging
+
+        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setattr(appkit_events, "_install_odoc_sink", lambda _sink: lambda: None)
+        monkeypatch.setattr(appkit_events, "_finish_app_launch", MagicMock())
+
+        def fake_pump(_deadline: float, received: list[str]) -> None:
+            received.append(str(tmp_path / "a.profiles"))
+
+        monkeypatch.setattr(appkit_events, "_pump_runloop", fake_pump)
+
+        with caplog.at_level(logging.INFO, logger="profiles.desktop.appkit_events"):
+            appkit_events.capture_open_documents(timeout_s=1.0)
+
+        messages = [r.getMessage() for r in caplog.records]
+        assert 'ODOC_CAPTURE stage="armed" timeout_s=1.0' in messages
+        assert 'ODOC_CAPTURE stage="done" count=1' in messages
+        # The redundant pid= is APP_STARTED's field (§5); no raw odoc prose.
+        assert not [m for m in messages if "pid=" in m]
+        assert not [m for m in messages if "odoc capture" in m]
+
+    def test_pump_failure_emits_degraded(self, monkeypatch, uninformative_cwd, caplog) -> None:
+        """A pump crash degrades to DEGRADED with the exception summary, no traceback."""
+        import logging
+
+        monkeypatch.setattr(sys, "platform", "darwin")
+        monkeypatch.setattr(appkit_events, "_install_odoc_sink", lambda _sink: lambda: None)
+        monkeypatch.setattr(appkit_events, "_finish_app_launch", MagicMock())
+        monkeypatch.setattr(
+            appkit_events, "_pump_runloop", MagicMock(side_effect=RuntimeError("boom"))
+        )
+
+        with caplog.at_level(logging.WARNING, logger="profiles.desktop.appkit_events"):
+            assert appkit_events.capture_open_documents(timeout_s=1.0) == ()
+
+        messages = [r.getMessage() for r in caplog.records]
+        assert messages == [
+            'DEGRADED component="odoc" operation="capture-pump" error="RuntimeError: boom"'
+        ]
+        # The crash hook owns real tracebacks (§8): no exc_info rides along.
+        assert all(not r.exc_info and not r.exc_text for r in caplog.records)
+
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="real AppleEvent descriptors")
 class TestDocumentsFromOdocEvent:

@@ -251,7 +251,11 @@ def launch_selected_file(
         if logger is not None:
             events.file_launch_failed(logger, path=str(file_path), error="OS launch failed")
             if post_steps:
-                logger.debug("OS launch failed — skipping post-launch hook steps")
+                events.trace(
+                    logger,
+                    component="launch",
+                    message="OS launch failed — skipping post-launch hook steps",
+                )
         return ActionResult(
             status=ActionStatus.FAILED,
             message=(
@@ -285,7 +289,11 @@ def launch_selected_file(
             phase="post",
         )
         if logger is not None:
-            logger.debug("Post-launch workflow ended: %s", post_outcome.value)
+            events.trace(
+                logger,
+                component="launch",
+                message=f"Post-launch workflow ended: {post_outcome.value}",
+            )
 
     return ActionResult(
         status=ActionStatus.SUCCESS,
@@ -391,7 +399,9 @@ def save_csv_export(
         target.write_text(content, encoding="utf-8")
     except OSError as exc:
         if logger is not None:
-            logger.error("CSV export failed for %s: %s", target, exc)
+            events.file_exported(
+                logger, kind="csv", path=str(target), status="failed", error=str(exc)
+            )
         return ActionResult(
             status=ActionStatus.FAILED,
             message=f"Could not write CSV export:\n{target} ({exc})",
@@ -399,7 +409,7 @@ def save_csv_export(
         )
 
     if logger is not None:
-        logger.info("CSV export written: %s", target)
+        events.file_exported(logger, kind="csv", path=str(target), status="ok")
     return ActionResult(
         status=ActionStatus.SUCCESS,
         message=f"CSV exported to {target}",
@@ -433,7 +443,9 @@ def save_image_export(
         target.write_bytes(data)
     except OSError as exc:
         if logger is not None:
-            logger.error("Image export failed for %s: %s", target, exc)
+            events.file_exported(
+                logger, kind="image", path=str(target), status="failed", error=str(exc)
+            )
         return ActionResult(
             status=ActionStatus.FAILED,
             message=f"Could not write image:\n{target} ({exc})",
@@ -441,7 +453,7 @@ def save_image_export(
         )
 
     if logger is not None:
-        logger.info("Image export written: %s", target)
+        events.file_exported(logger, kind="image", path=str(target), status="ok")
     return ActionResult(
         status=ActionStatus.SUCCESS,
         message=f"Image saved to {target}",

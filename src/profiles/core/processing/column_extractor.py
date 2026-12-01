@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import ClassVar
 
 from profiles.core.processing.file_metadata import FileAttrs
+from profiles.core.telemetry import events
 
 _logger = logging.getLogger("profiles")
 
@@ -153,11 +154,14 @@ class ColumnRule:
                 ColumnRule._compiled[pattern] = re.compile(pattern, re.IGNORECASE)
             except re.error as exc:
                 if pattern not in ColumnRule._warned:
-                    _logger.warning(
-                        "Invalid regex for column %r (%s): %s -- using default value as fallback",
-                        self.name,
-                        pattern,
-                        exc,
+                    events.degraded(
+                        _logger,
+                        component="columns",
+                        operation="extraction",
+                        error=(
+                            f"invalid regex for column {self.name!r} ({pattern}): "
+                            f"{exc} -- using default value as fallback"
+                        ),
                     )
                     ColumnRule._warned.add(pattern)
                 ColumnRule._compiled[pattern] = ColumnRule._BROKEN_SENTINEL

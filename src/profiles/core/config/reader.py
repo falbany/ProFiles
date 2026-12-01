@@ -124,11 +124,13 @@ class ConfigReader:
 
         # No config file exists — use defaults
         if not self._config_path.exists():
-            logger.debug(
-                "Configuration file not found: %s. "
-                "Using defaults from current working directory: %s",
-                self._config_path,
-                Path.cwd(),
+            events.trace(
+                logger,
+                component="config",
+                message=(
+                    f"Configuration file not found: {self._config_path}. "
+                    f"Using defaults from current working directory: {Path.cwd()}"
+                ),
             )
             self._build_column_configs(config)
             return config
@@ -136,10 +138,14 @@ class ConfigReader:
         try:
             raw = read_yaml(self._config_path)
         except FileNotFoundError:
-            logger.warning(
-                "Configuration file not found: %s. Falling back to defaults from %s",
-                self._config_path,
-                Path.cwd(),
+            events.degraded(
+                logger,
+                component="config",
+                operation="config-not-found",
+                error=(
+                    f"Configuration file not found: {self._config_path}. "
+                    f"Falling back to defaults from {Path.cwd()}"
+                ),
             )
             self._build_column_configs(config)
             return config
@@ -230,9 +236,10 @@ class ConfigReader:
             steps: list[WorkflowStep] = []
             for entry in entries:
                 if entry.action == "notify" and entry.command:
-                    logger.debug(
-                        "hooks entry '%s': 'command' is ignored on a 'notify' step",
-                        pattern,
+                    events.trace(
+                        logger,
+                        component="config",
+                        message=f"hooks entry '{pattern}': 'command' is ignored on a 'notify' step",
                     )
                 steps.append(
                     WorkflowStep(

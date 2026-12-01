@@ -371,7 +371,12 @@ def _resolve_decode_formats(
         try:
             parsed.append(zxingcpp.barcode_format_from_str(name))
         except ValueError:
-            logger.warning("Ignoring unknown barcode format requested: %s", name)
+            events.degraded(
+                logger,
+                component="barcode",
+                operation="format-request",
+                error=f"unknown barcode format requested: {name}",
+            )
     if not parsed:
         raise HTTPException(status_code=400, detail="No valid barcode formats in request")
     return zxingcpp.BarcodeFormats(parsed)

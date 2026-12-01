@@ -22,9 +22,11 @@ from profiles.core.telemetry.events import (
     config_loaded,
     config_reload_failed,
     config_reloaded,
+    degraded,
     external_opened,
     file_delete_failed,
     file_deleted,
+    file_exported,
     file_launch_failed,
     file_launched,
     file_not_a_file,
@@ -33,6 +35,7 @@ from profiles.core.telemetry.events import (
     file_open_log,
     file_revealed,
     hash_computed,
+    odoc_capture,
     processing_failed,
     scan_complete,
     scan_failed,
@@ -40,6 +43,7 @@ from profiles.core.telemetry.events import (
     scan_skipped,
     server_started,
     toast,
+    trace,
     watch_disabled,
     watch_enabled,
     watch_error,
@@ -758,6 +762,118 @@ class TestCommandEvents:
     def test_command_output_max_chars_constant(self) -> None:
         """The cap is exported as a module constant pinned to 2000."""
         assert COMMAND_OUTPUT_MAX_CHARS == 2000
+
+
+# ---------------------------------------------------------------------------
+# §8 sweep helpers — trace / degraded / file_exported / odoc_capture
+# ---------------------------------------------------------------------------
+
+
+class TestTrace:
+    """TRACE — plain internal debug note, no key-value splitting (#268 §8)."""
+
+    def test_shape_and_level(self, caplog: pytest.LogCaptureFixture) -> None:
+        """component= and msg= both quoted, in that order, at DEBUG."""
+        logger = logging.getLogger("test_trace_shape")
+        with caplog.at_level(logging.DEBUG, logger=logger.name):
+            trace(logger, component="workflow", message="Command spawned in background")
+        record = caplog.records[0]
+        assert record.levelno == logging.DEBUG
+        assert record.getMessage() == (
+            'TRACE component="workflow" msg="Command spawned in background"'
+        )
+
+
+class TestDegraded:
+    """DEGRADED — a degradation with its reason, single line (§8)."""
+
+    def test_shape_and_level(self, caplog: pytest.LogCaptureFixture) -> None:
+        logger = logging.getLogger("test_degraded_shape")
+        with caplog.at_level(logging.WARNING, logger=logger.name):
+            degraded(
+                logger,
+                component="odoc",
+                operation="capture-pump",
+                error="RuntimeError: boom",
+            )
+        record = caplog.records[0]
+        assert record.levelno == logging.WARNING
+        assert record.getMessage() == (
+            'DEGRADED component="odoc" operation="capture-pump" error="RuntimeError: boom"'
+        )
+
+    def test_escapes_newlines_in_error(self, caplog: pytest.LogCaptureFixture) -> None:
+        """Multi-line exception summaries stay on one grammar-valid line."""
+        logger = logging.getLogger("test_degraded_escapes")
+        with caplog.at_level(logging.WARNING, logger=logger.name):
+            degraded(
+                logger,
+                component="columns",
+                operation="extraction",
+                error="re.error: missing )\nunclosed at position 0",
+            )
+        record = caplog.records[0]
+        assert "\n" not in record.getMessage()
+        assert 'error="re.error: missing )\\nunclosed at position 0"' in record.getMessage()
+
+
+class TestFileExported:
+    """FILE_EXPORTED — server-side CSV/image export result (§8)."""
+
+    def test_ok_is_info(self, caplog: pytest.LogCaptureFixture) -> None:
+        logger = logging.getLogger("test_file_exported_ok")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            file_exported(logger, kind="csv", path="/x/out.csv", status="ok")
+        record = caplog.records[0]
+        assert record.levelno == logging.INFO
+        assert record.getMessage() == 'FILE_EXPORTED kind="csv" path=/x/out.csv status="ok"'
+
+    def test_failed_is_error_with_reason(self, caplog: pytest.LogCaptureFixture) -> None:
+        logger = logging.getLogger("test_file_exported_failed")
+        with caplog.at_level(logging.ERROR, logger=logger.name):
+            file_exported(
+                logger, kind="image", path="/x/out.png", status="failed", error="disk full"
+            )
+        record = caplog.records[0]
+        assert record.levelno == logging.ERROR
+        assert record.getMessage() == (
+            'FILE_EXPORTED kind="image" path=/x/out.png status="failed" error="disk full"'
+        )
+
+    def test_quotes_paths_with_spaces(self, caplog: pytest.LogCaptureFixture) -> None:
+        logger = logging.getLogger("test_file_exported_spaces")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            file_exported(logger, kind="csv", path="/My Dir/out.csv", status="ok")
+        assert 'FILE_EXPORTED kind="csv" path="/My Dir/out.csv" status="ok"' in caplog.text
+
+
+class TestOdocCapture:
+    """ODOC_CAPTURE — the macOS odoc capture flow (§8, issue #188)."""
+
+    def test_armed_with_timeout(self, caplog: pytest.LogCaptureFixture) -> None:
+        """Armed stage carries timeout_s; the redundant pid= is dropped (§5 owns it)."""
+        logger = logging.getLogger("test_odoc_armed")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            odoc_capture(logger, stage="armed", timeout_s=1.5)
+        record = caplog.records[0]
+        assert record.levelno == logging.INFO
+        assert record.getMessage() == 'ODOC_CAPTURE stage="armed" timeout_s=1.5'
+        assert "pid=" not in record.getMessage()
+
+    def test_done_with_count(self, caplog: pytest.LogCaptureFixture) -> None:
+        logger = logging.getLogger("test_odoc_done")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            odoc_capture(logger, stage="done", count=3)
+        record = caplog.records[0]
+        assert record.levelno == logging.INFO
+        assert record.getMessage() == 'ODOC_CAPTURE stage="done" count=3'
+
+    def test_default_fields_omitted(self, caplog: pytest.LogCaptureFixture) -> None:
+        """timeout_s renders only when > 0, count only when > 0 (pinned choice)."""
+        logger = logging.getLogger("test_odoc_default")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            odoc_capture(logger, stage="armed")
+        assert caplog.records[0].getMessage() == 'ODOC_CAPTURE stage="armed"'
 
 
 # ---------------------------------------------------------------------------
