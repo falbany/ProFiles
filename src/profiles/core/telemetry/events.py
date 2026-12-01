@@ -195,12 +195,15 @@ def scan_complete(
     extension: str,
     filter_text: str,
     files: int,
-    recursive: bool,
+    depth: int,
     duration_ms: float,
     errors: int = 0,
     roots: int = 1,
 ) -> None:
     """Emit SCAN_COMPLETE at INFO; SCAN_METRICS at DEBUG; SLOW_SCAN at WARNING.
+
+    ``depth`` is the effective scan depth (issue #253): 1 = selected
+    directory only, N = N levels below it.
 
     ``roots`` is the number of filesystem roots the scan merged (#255).
     Single-root scans (the default) keep today's exact log shape; only a
@@ -210,13 +213,13 @@ def scan_complete(
     """
     attribution = f" roots={roots}" if roots > 1 else ""
     logger.info(
-        "SCAN_COMPLETE dir=%s%s ext=%s filter=%s files=%d recursive=%s",
+        "SCAN_COMPLETE dir=%s%s ext=%s filter=%s files=%d depth=%d",
         _quote(directory),
         attribution,
         _quote(extension),
         _quote(filter_text),
         files,
-        _bool(recursive),
+        depth,
     )
     if duration_ms > SLOW_SCAN_THRESHOLD_MS:
         logger.warning(

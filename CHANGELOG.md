@@ -16,6 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from the resolved depth, so sites that relied on the flat-by-default
   behavior must set `max_search_depth: 1`. Barcode payloads switch from the
   `recursive` flag to `depth=N`; labels carrying the legacy flag are ignored.
+  `SCAN_COMPLETE` (and the metrics dict) logs `depth=N` instead of the
+  `recursive` boolean.
 
 ### Added
 

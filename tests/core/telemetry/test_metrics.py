@@ -23,7 +23,7 @@ class TestScanTimer:
         test_file.write_text("test content")
 
         # Use timer as context manager
-        with ScanTimer(str(tmp_path), recursive=False) as timer:
+        with ScanTimer(str(tmp_path), depth=1) as timer:
             # Simulate work
             files = list(tmp_path.iterdir())
             timer.record_files(len(files))
@@ -34,12 +34,12 @@ class TestScanTimer:
         assert metrics.directory == str(tmp_path)
         assert metrics.file_count == 1
         assert metrics.duration_ms >= 0
-        assert metrics.recursive is False
+        assert metrics.depth == 1
         assert metrics.error_count == 0
 
     def test_timer_empty_directory(self, tmp_path: Path) -> None:
         """Test timer with no files."""
-        with ScanTimer(str(tmp_path), recursive=False) as timer:
+        with ScanTimer(str(tmp_path), depth=1) as timer:
             timer.record_files(0)
 
         metrics = timer.get_metrics()
@@ -49,7 +49,7 @@ class TestScanTimer:
 
     def test_timer_error_counting(self, tmp_path: Path) -> None:
         """Test that errors are tracked."""
-        with ScanTimer(str(tmp_path), recursive=False) as timer:
+        with ScanTimer(str(tmp_path), depth=1) as timer:
             timer.error_count = 3
             timer.record_files(10)
 
@@ -57,21 +57,21 @@ class TestScanTimer:
         assert metrics is not None
         assert metrics.error_count == 3
 
-    def test_timer_recursive_flag(self, tmp_path: Path) -> None:
-        """Test that recursive flag is recorded."""
-        with ScanTimer(str(tmp_path), recursive=True) as timer:
+    def test_timer_depth_value(self, tmp_path: Path) -> None:
+        """Test that the depth value is recorded."""
+        with ScanTimer(str(tmp_path), depth=10) as timer:
             timer.record_files(5)
 
         metrics = timer.get_metrics()
         assert metrics is not None
-        assert metrics.recursive is True
+        assert metrics.depth == 10
 
     def test_timer_finish_logs_metrics(self, tmp_path: Path, caplog) -> None:  # noqa: ANN001
         """Test that finish() records count, stops timer, and logs."""
         import logging
 
         with caplog.at_level(logging.DEBUG, logger="profiles"):
-            with ScanTimer(str(tmp_path), recursive=False) as timer:
+            with ScanTimer(str(tmp_path), depth=1) as timer:
                 pass
 
             metrics = timer.finish(7)
@@ -91,7 +91,7 @@ class TestScanTimer:
             file_count=100,
             duration_ms=500.0,
             files_per_second=200.0,
-            recursive=True,
+            depth=10,
             error_count=0,
         )
 
@@ -101,7 +101,7 @@ class TestScanTimer:
         assert result["file_count"] == 100
         assert result["duration_ms"] == 500.0
         assert result["files_per_second"] == 200.0
-        assert result["recursive"] is True
+        assert result["depth"] == 10
         assert result["error_count"] == 0
 
 
@@ -116,7 +116,7 @@ class TestScanTimerExtensionFilter:
 
         with caplog.at_level(logging.DEBUG, logger="profiles"):
             with ScanTimer(
-                str(tmp_path), recursive=False, extension=".mttl", filter_text="Tester"
+                str(tmp_path), depth=1, extension=".mttl", filter_text="Tester"
             ) as timer:
                 pass
 
@@ -134,7 +134,7 @@ class TestScanTimerExtensionFilter:
 
         with caplog.at_level(logging.DEBUG, logger="profiles"):
             with ScanTimer(
-                str(tmp_path), recursive=False, extension=".txt", filter_text="Mu Test"
+                str(tmp_path), depth=1, extension=".txt", filter_text="Mu Test"
             ) as timer:
                 pass
 
@@ -149,7 +149,7 @@ class TestScanTimerExtensionFilter:
         import logging
 
         with caplog.at_level(logging.DEBUG, logger="profiles"):
-            with ScanTimer(str(tmp_path), recursive=False) as timer:
+            with ScanTimer(str(tmp_path), depth=1) as timer:
                 pass
 
             timer.finish(2)
@@ -169,7 +169,7 @@ class TestScanTimerMultiRoot:
         root_a.mkdir()
         root_b.mkdir()
 
-        with ScanTimer([str(root_a), str(root_b)], recursive=True) as timer:
+        with ScanTimer([str(root_a), str(root_b)], depth=10) as timer:
             timer.record_files(3)
 
         metrics = timer.get_metrics()
@@ -179,7 +179,7 @@ class TestScanTimerMultiRoot:
 
     def test_single_root_keeps_count_one(self, tmp_path: Path) -> None:
         """The plain string form still means exactly one root."""
-        with ScanTimer(str(tmp_path), recursive=False) as timer:
+        with ScanTimer(str(tmp_path), depth=1) as timer:
             timer.record_files(1)
 
         metrics = timer.get_metrics()
@@ -199,7 +199,7 @@ class TestScanTimerMultiRoot:
         root_b.mkdir()
 
         with caplog.at_level(logging.DEBUG, logger="profiles"):
-            with ScanTimer([str(root_a), str(root_b)], recursive=False) as timer:
+            with ScanTimer([str(root_a), str(root_b)], depth=1) as timer:
                 pass
 
             timer.finish(7)
@@ -216,7 +216,7 @@ class TestScanTimerMultiRoot:
         import logging
 
         with caplog.at_level(logging.DEBUG, logger="profiles"):
-            with ScanTimer(str(tmp_path), recursive=False) as timer:
+            with ScanTimer(str(tmp_path), depth=1) as timer:
                 pass
 
             timer.finish(2)
@@ -231,14 +231,14 @@ class TestScanTimerMultiRoot:
             file_count=1,
             duration_ms=1.0,
             files_per_second=1.0,
-            recursive=False,
+            depth=1,
         )
         multi = ScanMetrics(
             directory="/one",
             file_count=1,
             duration_ms=1.0,
             files_per_second=1.0,
-            recursive=False,
+            depth=1,
             root_count=3,
         )
         assert "root_count" not in single.to_dict()
@@ -349,8 +349,8 @@ class TestScanMetricsIntegration:
 
         assert len(results) == 2
 
-    def test_scan_recursive_with_metrics(self, tmp_path: Path) -> None:
-        """Test recursive scan with metrics."""
+    def test_scan_depth_with_metrics(self, tmp_path: Path) -> None:
+        """Test scan with metrics at depth 10."""
         subdir = tmp_path / "subdir"
         subdir.mkdir()
         (tmp_path / "root.txt").write_text("root")
