@@ -322,6 +322,49 @@ class TestScanTimerSkipped:
         complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
         assert complete and "skipped=" not in complete[0]
 
+    def test_record_skip_exact_under_concurrent_calls(self, tmp_path: Path) -> None:
+        """record_skip() loses no increment when called from worker threads.
+
+        Given: scan_directory's parallel walk invokes the skip callback
+            from ThreadPoolExecutor workers (one subtree per future)
+        When: many threads bump the counter simultaneously (GIL hand-offs
+            forced every microsecond for maximum interleaving)
+        Then: every increment lands — skipped equals the calls made
+            (fix I-1: the read-modify-write must be serialized or
+            SCAN_COMPLETE under-reports the WARNING lines emitted).
+            Note: on GIL builds the unsynchronized ``+=`` rarely loses a
+            count (the race window is a few opcodes); the assertion is
+            exact by construction under the lock and fails on
+            free-threaded interpreters if the guard is dropped.
+        """
+        import sys
+        import threading
+
+        thread_count = 8
+        calls_per_thread = 2000
+        barrier = threading.Barrier(thread_count)
+
+        def hammer(timer: ScanTimer) -> None:
+            barrier.wait()
+            for _ in range(calls_per_thread):
+                timer.record_skip()
+
+        with ScanTimer(str(tmp_path), depth=1) as timer:
+            original_interval = sys.getswitchinterval()
+            sys.setswitchinterval(1e-6)
+            try:
+                workers = [
+                    threading.Thread(target=hammer, args=(timer,)) for _ in range(thread_count)
+                ]
+                for w in workers:
+                    w.start()
+                for w in workers:
+                    w.join()
+            finally:
+                sys.setswitchinterval(original_interval)
+
+        assert timer.skipped == thread_count * calls_per_thread
+
 
 class TestScanExtensionFilterIntegration:
     """Scanner-level SCAN_COMPLETE carries the actual extension/filter text."""

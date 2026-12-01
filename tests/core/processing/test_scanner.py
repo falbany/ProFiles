@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import os
+import sys
+import threading
 import time
 from pathlib import Path
 
@@ -837,6 +839,65 @@ class TestScanSkippedAttribution:
         assert not any("SCAN_SKIPPED" in r.message for r in caplog.records)
         complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
         assert complete and "skipped=" not in complete[0]
+
+    def test_parallel_subtree_skips_count_exactly(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
+    ) -> None:
+        """Skips fired concurrently from several subtrees count exactly.
+
+        Given: a walk reporting skips from four subtrees in parallel —
+            mirroring ``scan_directory``'s ThreadPoolExecutor, which runs
+            one ``_scan_subtree`` future per top-level subdir and invokes
+            ``on_skip`` inside the workers (fix I-1)
+        When: the pipeline totals the emissions into ``skipped=N`` (GIL
+            hand-offs forced every microsecond for maximum interleaving)
+        Then: the SCAN_COMPLETE total equals the WARNING records emitted
+            exactly — no lost increment, however the workers interleave.
+            Note: on GIL builds the unsynchronized ``+=`` rarely loses a
+            count (the race window is a few opcodes); the assertion is
+            exact by construction under the lock and fails on
+            free-threaded interpreters if the guard is dropped.
+        """
+        (tmp_path / "app.mttl").write_text("x")
+
+        subtree_count = 4
+        calls_per_subtree = 250
+        expected = subtree_count * calls_per_subtree
+
+        def parallel_scan_directory(
+            directory: object, *args: object, on_skip=None, **kwargs: object
+        ) -> list[Path]:
+            def scan_subtree(index: int) -> None:
+                for i in range(calls_per_subtree):
+                    if on_skip is not None:
+                        on_skip(f"{directory}/sub{index}/gone_{i}.mttl", "permission denied")
+
+            original_interval = sys.getswitchinterval()
+            sys.setswitchinterval(1e-6)
+            try:
+                workers = [
+                    threading.Thread(target=scan_subtree, args=(i,)) for i in range(subtree_count)
+                ]
+                for w in workers:
+                    w.start()
+                for w in workers:
+                    w.join()
+            finally:
+                sys.setswitchinterval(original_interval)
+            return []
+
+        monkeypatch.setattr(scanner, "scan_directory", parallel_scan_directory)
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            results = scan_and_process(str(tmp_path), extension=".mttl")
+
+        assert results == []
+        skipped_records = [r for r in caplog.records if "SCAN_SKIPPED" in r.message]
+        assert len(skipped_records) == expected
+        assert all(r.levelno == logging.WARNING for r in skipped_records)
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(complete) == 1
+        assert complete[0].endswith(f"errors=0 skipped={expected}")
 
 
 class TestDynamicScanProgress:
