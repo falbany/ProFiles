@@ -737,6 +737,108 @@ class TestScanTriggerAttribution:
         assert complete and "trigger=" not in complete[0]
 
 
+class TestScanSkippedAttribution:
+    """The pipeline counts SCAN_SKIPPED emissions into skipped=N (#268 §4)."""
+
+    def test_resolve_failure_logs_warning_and_skipped_1(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
+    ) -> None:
+        """A resolve-OSError skip emits a WARNING record and skipped=1 on SCAN_COMPLETE.
+
+        Given: two disjoint roots (dedupe active), one file unresolvable
+        When: the scan runs
+        Then: exactly one SCAN_SKIPPED at WARNING and the scan line ends
+            with ``errors=0 skipped=1``
+        """
+        root_a = tmp_path / "a"
+        root_b = tmp_path / "b"
+        root_a.mkdir()
+        root_b.mkdir()
+        (root_a / "good.pdf").write_text("x", encoding="utf-8")
+        (root_a / "bad.pdf").write_text("x", encoding="utf-8")
+        (root_b / "other.pdf").write_text("x", encoding="utf-8")
+        bad = root_a / "bad.pdf"
+
+        original_resolve = Path.resolve
+
+        def flaky_resolve(self: Path, *args: object, **kwargs: object) -> Path:  # type: ignore[no-untyped-def]
+            if str(self) == str(bad):
+                raise OSError("resolved link out of scope")
+            return original_resolve(self)
+
+        monkeypatch.setattr(Path, "resolve", flaky_resolve)
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            results = scan_and_process([str(root_a), str(root_b)], recursive=True)
+
+        assert [r.filename for r in results] == ["good.pdf", "other.pdf"]
+        skipped_records = [r for r in caplog.records if "SCAN_SKIPPED" in r.message]
+        assert len(skipped_records) == 1
+        assert skipped_records[0].levelno == logging.WARNING
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(complete) == 1
+        assert complete[0].endswith("errors=0 skipped=1")
+
+    def test_three_skips_render_skipped_3(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
+    ) -> None:
+        """Three SCAN_SKIPPED emissions during the walk report skipped=3."""
+        (tmp_path / "app.mttl").write_text("x")
+
+        def skipping_scan_directory(
+            directory: object, *args: object, on_skip=None, **kwargs: object
+        ) -> list[Path]:
+            for i in range(3):
+                if on_skip is not None:
+                    on_skip(f"{directory}/gone_{i}.mttl", "permission denied")
+            return []
+
+        monkeypatch.setattr(scanner, "scan_directory", skipping_scan_directory)
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            results = scan_and_process(str(tmp_path), extension=".mttl")
+
+        assert results == []
+        skipped_records = [r for r in caplog.records if "SCAN_SKIPPED" in r.message]
+        assert len(skipped_records) == 3
+        assert all(r.levelno == logging.WARNING for r in skipped_records)
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(complete) == 1
+        assert complete[0].endswith("skipped=3")
+
+    def test_zero_skips_omit_field(self, tmp_path: Path, caplog) -> None:
+        """A healthy scan keeps the byte-stable line: no skipped= substring."""
+        (tmp_path / "app.mttl").write_text("x")
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            scan_and_process(str(tmp_path), extension=".mttl")
+
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert complete and "skipped=" not in complete[0]
+
+    def test_dedupe_collision_emits_no_skip_event(self, tmp_path: Path, caplog) -> None:
+        """A pure dedupe collision emits NO SCAN_SKIPPED and no skipped count.
+
+        Given: the same root listed twice in one multi-root scan (every
+            file is seen a second time through ``seen_paths``)
+        When: the scan runs
+        Then: each file is yielded once, no SCAN_SKIPPED record exists and
+            the scan line carries no ``skipped=`` field (Review Focus 5 —
+            dedupe is not data loss)
+        """
+        root = tmp_path / "a"
+        root.mkdir()
+        (root / "f.pdf").write_text("x", encoding="utf-8")
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            results = scan_and_process([str(root), str(root)], recursive=True)
+
+        assert [r.filename for r in results] == ["f.pdf"]
+        assert not any("SCAN_SKIPPED" in r.message for r in caplog.records)
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert complete and "skipped=" not in complete[0]
+
+
 class TestDynamicScanProgress:
     """Tests for the optional on_progress callback (issue #152)."""
 

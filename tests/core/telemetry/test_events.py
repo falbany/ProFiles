@@ -43,6 +43,7 @@ from profiles.core.telemetry.events import (
     scan_complete,
     scan_failed,
     scan_root_skipped,
+    scan_skipped,
     theme_switched,
     toast,
     watch_disabled,
@@ -434,6 +435,56 @@ class TestScanEvents:
             )
         records = [r for r in caplog.records if r.message.startswith("SCAN_COMPLETE")]
         assert records and "trigger=" not in records[0].message
+
+    def test_skipped_appends_after_errors_when_positive(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """skipped=N renders at the very end of the line, after errors= (#268 §4)."""
+        logger = logging.getLogger("test_scan_skipped_field")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            scan_complete(
+                logger,
+                directory="base",
+                extension="*",
+                filter_text="",
+                files=284,
+                depth=3,
+                duration_ms=25.657,
+                errors=0,
+                skipped=3,
+            )
+        records = [r for r in caplog.records if r.message.startswith("SCAN_COMPLETE")]
+        assert len(records) == 1
+        assert (
+            records[0].message == 'SCAN_COMPLETE dir=base filter="" ext=* depth=3 files=284 '
+            "duration_ms=25.657 rate=11069.10 errors=0 skipped=3"
+        )
+
+    def test_skipped_zero_omits_field(self, caplog: pytest.LogCaptureFixture) -> None:
+        """Healthy lines stay byte-stable: no skipped= field when skipped == 0."""
+        logger = logging.getLogger("test_scan_skipped_zero")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            scan_complete(
+                logger,
+                directory="base",
+                extension="*",
+                filter_text="",
+                files=10,
+                depth=3,
+                duration_ms=None,
+            )
+        records = [r for r in caplog.records if r.message.startswith("SCAN_COMPLETE")]
+        assert records and "skipped=" not in records[0].message
+
+    def test_scan_skipped_is_warning(self, caplog: pytest.LogCaptureFixture) -> None:
+        """Per-entry SCAN_SKIPPED is WARNING — data loss visible by default (#268 §4)."""
+        logger = logging.getLogger("test_scan_skipped_level")
+        with caplog.at_level(logging.WARNING, logger=logger.name):
+            scan_skipped(logger, path="/a/bad.txt", error="permission denied")
+        records = [r for r in caplog.records if r.message.startswith("SCAN_SKIPPED")]
+        assert len(records) == 1
+        assert records[0].levelno == logging.WARNING
+        assert records[0].message == 'SCAN_SKIPPED path=/a/bad.txt error="permission denied"'
 
     def test_root_skipped_debug(self, caplog: pytest.LogCaptureFixture) -> None:
         """A skipped configured root is logged at DEBUG with its reason."""

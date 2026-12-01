@@ -79,6 +79,11 @@ class ScanTimer:
         self.end_time: float | None = None
         self.file_count: int = 0
         self.error_count: int = 0
+        # Per-entry skip counter (issue #268 §4): bumped once per
+        # SCAN_SKIPPED emission during the walk via ``record_skip`` and
+        # passed straight into ``scan_complete`` by ``finish`` (NOT
+        # carried on ScanMetrics — the timer is the source of truth).
+        self.skipped: int = 0
 
     def __enter__(self) -> ScanTimer:
         self.start_time = time.perf_counter()
@@ -92,6 +97,14 @@ class ScanTimer:
     def record_files(self, count: int) -> None:
         """Record the number of files found."""
         self.file_count = count
+
+    def record_skip(self) -> None:
+        """Count one per-entry skip (one SCAN_SKIPPED emission) — issue #268 §4.
+
+        Called by the scan pipeline at each skip emit site; the total is
+        rendered as the conditional ``skipped=N`` tail of SCAN_COMPLETE.
+        """
+        self.skipped += 1
 
     def get_metrics(self) -> ScanMetrics | None:
         """Get scan metrics if completed."""
@@ -144,6 +157,7 @@ class ScanTimer:
                 depth=result.depth,
                 duration_ms=result.duration_ms if metrics else None,
                 errors=result.error_count,
+                skipped=self.skipped,
                 roots=result.root_count,
                 trigger=self.trigger,
             )
