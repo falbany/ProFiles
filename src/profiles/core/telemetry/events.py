@@ -91,10 +91,15 @@ def uncaught_exception(logger: logging.Logger, *, type_name: str, error: str) ->
 
 
 def web_client(logger: logging.Logger, *, ip: str, path: str, user_agent: str = "") -> None:
-    """Emit WEB_CLIENT — a web UI client connected for the first time."""
+    """Emit WEB_CLIENT — a web UI client connected for the first time.
+
+    ``user_agent`` is capped at 80 characters before quoting (issue #268
+    §8): longer values keep their first 80 chars, with no marker.
+    """
     parts = ['event="connected"', f'ip="{ip}"', f"path={_quote(path)}"]
     if user_agent:
-        parts.append(f'ua="{user_agent}"')
+        # Cap before quoting (#268 §8): client-supplied UA strings can be long.
+        parts.append(f'ua="{user_agent[:80]}"')
     logger.info("WEB_CLIENT %s", " ".join(parts))
 
 

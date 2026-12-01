@@ -62,7 +62,7 @@ Every line follows this shape:
 | `FILE_REVEALED` | Right-click → Reveal | `path`, `status`, `error` |
 | `EXTERNAL_OPENED` | Right-click → Open folder / Open terminal | `kind`, `path`, `status`, `reason`, `error` |
 | `HASH_COMPUTED` | Right-click → Hash computed | `algorithm`, `path`, `status`, `duration_ms`, `error`, `reason` |
-| `WEB_CLIENT` | Web UI client connected / reconnected after an idle gap / disconnected after going silent (dedup per client IP; idle threshold 120 s) | `event` (`connected` / `reconnected` / `disconnected`), `ip`, `path`, `ua`, `idle_s` |
+| `WEB_CLIENT` | Web UI client connected / reconnected after an idle gap / disconnected after going silent (dedup per client IP; idle threshold 120 s) | `event` (`connected` / `reconnected` / `disconnected`), `ip`, `path`, `ua` (capped at 80 chars), `idle_s` |
 | `BIND_CHANGED` | Server rebound between LAN exposure and loopback (status-bar LAN toggle) | `host`, `lan` |
 | `BIND_CHANGE_FAILED` | Rebind request failed; the server reverted to the previous address | `host`, `error` |
 | `SERVER_STARTED` | Background server first reached the serving state — the initial bind of the process (INFO; rebinds stay silent, they emit `BIND_CHANGED`) | `host`, `port` |
