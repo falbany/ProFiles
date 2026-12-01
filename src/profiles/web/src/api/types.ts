@@ -204,13 +204,16 @@ export interface LogEntry {
   message: string;
   /** Leading UPPER_SNAKE_CASE event name, empty when absent. */
   event: string;
-  /** The original, untouched line. */
+  /** The original line for unparsed (torn) entries; empty for parsed
+   *  entries — reconstruct with `rawOf()` (utils/logRaw). */
   raw: string;
 }
 
 export interface LogResponse {
   path: string;
   size_bytes: number;
+  /** True when the request's since_bytes matched — nothing was re-read. */
+  unchanged: boolean;
   total_returned: number;
   entries: LogEntry[];
 }

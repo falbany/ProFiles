@@ -91,11 +91,14 @@ export async function fetchLogEntries(params?: {
   limit?: number;
   level?: LogLevel | null;
   search?: string;
+  /** Size the client last saw — the server short-circuits when unchanged. */
+  sinceBytes?: number;
 }): Promise<LogResponse> {
   const search = new URLSearchParams();
   if (params?.limit != null) search.set("limit", String(params.limit));
   if (params?.level) search.set("level", params.level);
   if (params?.search) search.set("search", params.search);
+  if (params?.sinceBytes) search.set("since_bytes", String(params.sinceBytes));
   const res = await fetch(`/api/logs?${search.toString()}`);
   if (!res.ok) throw new Error("Failed to fetch log entries");
   return res.json();

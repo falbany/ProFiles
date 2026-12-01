@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { LogViewerModal } from "./LogViewerModal";
 import { fetchLogEntries } from "../api/client";
@@ -19,12 +19,19 @@ function makeEntry(message: string): LogEntry {
     source: "test",
     message,
     event: "",
-    raw: message,
+    raw: "",
   };
 }
 
-function makeResponse(message: string): LogResponse {
-  return { path: "profiles.log", size_bytes: 128, total_returned: 1, entries: [makeEntry(message)] };
+function makeResponse(message: string, overrides?: Partial<LogResponse>): LogResponse {
+  return {
+    path: "profiles.log",
+    size_bytes: 128,
+    unchanged: false,
+    total_returned: 1,
+    entries: [makeEntry(message)],
+    ...overrides,
+  };
 }
 
 /** Wait out the modal's 250 ms filter debounce. */
@@ -106,5 +113,56 @@ describe("LogViewerModal", () => {
     // (issue #139), not claim it opens the file externally.
     expect(screen.getByText("toggles this viewer")).toBeTruthy();
     expect(screen.queryByText("opens externally")).toBeNull();
+  });
+
+  it("test_live_poll_passes_since_bytes_and_skips_unchanged", async () => {
+    vi.useFakeTimers();
+    try {
+      fetchSpy
+        .mockResolvedValueOnce(makeResponse("first"))
+        .mockResolvedValueOnce(makeResponse("", { unchanged: true, total_returned: 0, entries: [] }))
+        .mockResolvedValueOnce(makeResponse("second", { size_bytes: 999 }));
+
+      renderModal();
+      // Flush the initial fetch (no since_bytes — full read).
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.getByText("first")).toBeTruthy();
+      expect(fetchSpy.mock.calls[0]?.[0]?.sinceBytes).toBe(0);
+
+      // Poll 1: the server reports unchanged — the entries stay as they were.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(fetchSpy.mock.calls[1]?.[0]?.sinceBytes).toBe(128);
+      expect(screen.getByText("first")).toBeTruthy();
+
+      // Poll 2: the size moved — a full read refreshes the entries.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(fetchSpy.mock.calls[2]?.[0]?.sinceBytes).toBe(128);
+      expect(screen.getByText("second")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("test_copy_uses_reconstructed_raw_for_parsed_entries", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.spyOn(navigator.clipboard, "writeText").mockImplementation(writeText);
+
+    // Parsed fixture entries carry raw="" — copy must reconstruct them.
+    fetchSpy.mockResolvedValue(makeResponse('SCAN_COMPLETE dir="base" files=284'));
+    renderModal();
+    await screen.findByText('SCAN_COMPLETE dir="base" files=284');
+
+    await user.click(screen.getByLabelText("Copy visible lines"));
+
+    expect(writeText).toHaveBeenCalledWith(
+      "2026-11-07 10:00:00 - INFO - test: SCAN_COMPLETE dir=\"base\" files=284",
+    );
   });
 });

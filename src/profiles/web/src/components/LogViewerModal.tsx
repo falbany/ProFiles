@@ -16,6 +16,7 @@ import {
 
 import { fetchLogEntries } from "../api/client";
 import type { LogEntry, LogLevel } from "../api/types";
+import { rawOf } from "../utils/logRaw";
 
 /** Poll cadence for the live tail, in milliseconds. */
 const POLL_INTERVAL_MS = 2000;
@@ -72,11 +73,17 @@ export function LogViewerModal({ isOpen, onClose, onOpenExternally }: LogViewerM
   /** Armed on close so the debounce effect skips its first run after the
    *  next open — the initial-fetch effect already loaded those filters. */
   const skipDebounceRef = useRef(true);
+  /** Last size seen — sent as since_bytes so an unchanged log skips the
+   *  server's read+parse entirely (issue #268 audit). */
+  const lastSizeRef = useRef(0);
+  /** Filter signature of the response that produced lastSizeRef — a
+   *  since_bytes only means "unchanged" for the SAME filters. */
+  const loadedFiltersRef = useRef<string>("");
 
   liveRef.current = live;
   filterRef.current = { level, search };
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (sinceBytes = 0) => {
     const seq = ++loadSeqRef.current;
     const { level: activeLevel, search: activeSearch } = filterRef.current;
     setLoading(true);
@@ -85,8 +92,12 @@ export function LogViewerModal({ isOpen, onClose, onOpenExternally }: LogViewerM
         limit: PAGE_LIMIT,
         level: activeLevel,
         search: activeSearch,
+        sinceBytes,
       });
       if (loadSeqRef.current !== seq) return;
+      if (data.unchanged) return;
+      lastSizeRef.current = data.size_bytes;
+      loadedFiltersRef.current = `${activeLevel ?? ""}|${activeSearch}`;
       setEntries(data.entries);
       setLogPath(data.path);
       setSizeBytes(data.size_bytes);
@@ -111,7 +122,9 @@ export function LogViewerModal({ isOpen, onClose, onOpenExternally }: LogViewerM
   useEffect(() => {
     if (!isOpen || !live) return;
     const timer = window.setInterval(() => {
-      void load();
+      const { level, search } = filterRef.current;
+      const sameFilters = `${level ?? ""}|${search}` === loadedFiltersRef.current;
+      void load(sameFilters ? lastSizeRef.current : 0);
     }, POLL_INTERVAL_MS);
     return () => window.clearInterval(timer);
   }, [isOpen, live, load]);
@@ -185,7 +198,7 @@ export function LogViewerModal({ isOpen, onClose, onOpenExternally }: LogViewerM
 
   const handleCopy = async () => {
     try {
-      await navigator.clipboard.writeText(entries.map((entry) => entry.raw).join("\n"));
+      await navigator.clipboard.writeText(entries.map(rawOf).join("\n"));
     } catch {
       /* clipboard unavailable — the external-open fallback still applies */
     }
@@ -284,6 +297,7 @@ export function LogViewerModal({ isOpen, onClose, onOpenExternally }: LogViewerM
             <Tooltip text="Copy visible lines" block={false}>
             <button
               type="button"
+              aria-label="Copy visible lines"
               onClick={() => void handleCopy()}
               disabled={entries.length === 0}
 
@@ -358,7 +372,7 @@ export function LogViewerModal({ isOpen, onClose, onOpenExternally }: LogViewerM
               const isError = entry.level === "ERROR" || entry.level === "CRITICAL";
               return (
                 <li
-                  key={`${index}-${entry.raw}`}
+                  key={`${index}-${rawOf(entry)}`}
                   className={`group flex items-start gap-2 rounded px-2 py-1 ${
                     isError ? "bg-status-danger-bg/40" : "hover:bg-elevated/50"
                   }`}

@@ -18,10 +18,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from logging import getLogger
 from pathlib import Path
-
-_LOG_VIEWER_LOGGER = getLogger(__name__)
 
 # Anchored to the full line: timestamp, level, source, message body.
 _LINE_PATTERN = re.compile(
@@ -142,10 +139,10 @@ def read_log_entries(
             if size > _TAIL_WINDOW_BYTES:
                 handle.seek(size - _TAIL_WINDOW_BYTES)
                 # Drop the partial line the seek most likely landed inside.
-                discarded = handle.readline()
-                _LOG_VIEWER_LOGGER.debug(
-                    "log_viewer tail read size=%d discarded_partial_bytes=%d", size, len(discarded)
-                )
+                # Deliberately silent: a diagnostic here would propagate to
+                # the ``profiles`` handlers and write a line into the very
+                # file being read on every viewer poll (issue #268 audit).
+                handle.readline()
             lines = handle.read().decode("utf-8", errors="replace").splitlines()
     except OSError:
         return []
