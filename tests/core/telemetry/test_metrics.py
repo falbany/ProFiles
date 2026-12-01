@@ -80,9 +80,34 @@ class TestScanTimer:
         assert metrics is not None
         assert metrics.file_count == 7
         assert metrics.duration_ms >= 0
-        # And emits the structured event lines
-        assert any("SCAN_COMPLETE" in r.message for r in caplog.records)
-        assert any("SCAN_METRICS" in r.message for r in caplog.records)
+        # Emits exactly one SCAN_COMPLETE record (merged line, #268 §1);
+        # the timing tail is present because metrics default to ON.
+        scan_records = [r for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(scan_records) == 1
+        assert "duration_ms=" in scan_records[0].message
+        # SCAN_METRICS is gone — no companion DEBUG line, ever.
+        assert not any("SCAN_METRICS" in r.message for r in caplog.records)
+
+    def test_timer_finish_metrics_false_omits_timing_tail(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """finish(metrics=False) still emits the scan line, without duration_ms/rate."""
+        import logging
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            with ScanTimer(str(tmp_path), depth=1) as timer:
+                pass
+
+            metrics = timer.finish(7, metrics=False)
+
+        # The metrics object is still computed for the caller...
+        assert metrics is not None
+        assert metrics.duration_ms >= 0
+        # ...but the emitted line carries no timing tail.
+        scan_records = [r for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(scan_records) == 1
+        assert "duration_ms=" not in scan_records[0].message
+        assert "rate=" not in scan_records[0].message
 
     def test_metrics_to_dict(self) -> None:
         """Test metrics serialization to dictionary."""
@@ -190,7 +215,7 @@ class TestScanTimerMultiRoot:
     def test_finish_logs_roots_field(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture
     ) -> None:
-        """A multi-root finish emits SCAN_COMPLETE and SCAN_METRICS with roots=2."""
+        """A multi-root finish emits one SCAN_COMPLETE carrying roots=2."""
         import logging
 
         root_a = tmp_path / "a"
@@ -205,9 +230,9 @@ class TestScanTimerMultiRoot:
             timer.finish(7)
 
         complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
-        assert complete and "roots=2" in complete[0]
-        metrics = [r.message for r in caplog.records if "SCAN_METRICS" in r.message]
-        assert metrics and "roots=2" in metrics[0]
+        assert len(complete) == 1
+        assert "roots=2" in complete[0]
+        assert not any("SCAN_METRICS" in r.message for r in caplog.records)
 
     def test_single_root_finish_has_no_roots_field(
         self, tmp_path: Path, caplog: pytest.LogCaptureFixture

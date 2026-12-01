@@ -195,7 +195,8 @@ class TestConfigEvents:
 
 
 class TestScanEvents:
-    def test_complete_info(self, caplog: pytest.LogCaptureFixture) -> None:
+    def test_complete_metrics_on_exact_shape(self, caplog: pytest.LogCaptureFixture) -> None:
+        """scan_metrics ON: one INFO line, UI-coherent order, timing tail before errors."""
         logger = logging.getLogger("test_scan_complete")
         with caplog.at_level(logging.INFO, logger=logger.name):
             scan_complete(
@@ -204,18 +205,42 @@ class TestScanEvents:
                 extension="*",
                 filter_text="",
                 files=284,
-                depth=10,
+                depth=3,
                 duration_ms=25.657,
                 errors=0,
             )
-        text = caplog.text
-        assert "SCAN_COMPLETE" in text
-        assert "dir=" in text
-        assert "files=284" in text
-        assert "depth=10" in text
+        records = [r for r in caplog.records if r.message.startswith("SCAN_COMPLETE")]
+        assert len(records) == 1
+        assert records[0].levelno == logging.INFO
+        assert (
+            records[0].message == 'SCAN_COMPLETE dir=base filter="" ext=* depth=3 files=284 '
+            "duration_ms=25.657 rate=11069.10 errors=0"
+        )
 
-    def test_complete_debug_metrics(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_scan_metrics")
+    def test_complete_metrics_off_still_emitted(self, caplog: pytest.LogCaptureFixture) -> None:
+        """scan_metrics OFF: the line is unconditional; the timing tail is omitted."""
+        logger = logging.getLogger("test_scan_no_timing")
+        with caplog.at_level(logging.INFO, logger=logger.name):
+            scan_complete(
+                logger,
+                directory="base",
+                extension="*",
+                filter_text="",
+                files=284,
+                depth=3,
+                duration_ms=None,
+            )
+        records = [r for r in caplog.records if r.message.startswith("SCAN_COMPLETE")]
+        assert len(records) == 1
+        assert records[0].levelno == logging.INFO
+        assert (
+            records[0].message
+            == 'SCAN_COMPLETE dir=base filter="" ext=* depth=3 files=284 errors=0'
+        )
+
+    def test_no_scan_metrics_at_any_level(self, caplog: pytest.LogCaptureFixture) -> None:
+        """SCAN_METRICS is gone (#268 §1): no DEBUG companion line, ever."""
+        logger = logging.getLogger("test_scan_no_metrics")
         with caplog.at_level(logging.DEBUG, logger=logger.name):
             scan_complete(
                 logger,
@@ -227,23 +252,6 @@ class TestScanEvents:
                 duration_ms=10.0,
                 errors=1,
             )
-        text = caplog.text
-        assert "SCAN_METRICS" in text
-        assert "duration_ms=10.000" in text
-        assert "rate=10000.00" in text
-
-    def test_complete_no_debug_when_info_level(self, caplog: pytest.LogCaptureFixture) -> None:
-        logger = logging.getLogger("test_scan_no_debug")
-        with caplog.at_level(logging.INFO, logger=logger.name):
-            scan_complete(
-                logger,
-                directory="base",
-                extension="*",
-                filter_text="",
-                files=10,
-                depth=10,
-                duration_ms=1.0,
-            )
         assert "SCAN_METRICS" not in caplog.text
 
     def test_failed(self, caplog: pytest.LogCaptureFixture) -> None:
@@ -252,21 +260,36 @@ class TestScanEvents:
             scan_failed(logger, directory="/bad", error="permission denied")
         assert "SCAN_FAILED" in caplog.text
 
-    def test_slow_scan_emits_warning(self, caplog: pytest.LogCaptureFixture) -> None:
-        """A scan slower than the threshold also emits SLOW_SCAN at WARNING."""
+    def test_slow_scan_tail_order(self, caplog: pytest.LogCaptureFixture) -> None:
+        """SLOW_SCAN tail is re-ordered: dir= [roots=] files= duration_ms= errors=."""
         logger = logging.getLogger("test_slow_scan")
+        with caplog.at_level(logging.WARNING, logger=logger.name):
+            scan_complete(
+                logger,
+                directory="base",
+                extension="*",
+                filter_text="",
+                files=750,
+                depth=3,
+                duration_ms=7500.0,
+                errors=1,
+            )
+        assert "SLOW_SCAN dir=base files=750 duration_ms=7500.000 errors=1" in caplog.text
+
+    def test_no_slow_scan_when_untimed(self, caplog: pytest.LogCaptureFixture) -> None:
+        """duration_ms=None (scan_metrics OFF) never emits SLOW_SCAN."""
+        logger = logging.getLogger("test_slow_scan_untimed")
         with caplog.at_level(logging.WARNING, logger=logger.name):
             scan_complete(
                 logger,
                 directory="/remote",
                 extension="*",
                 filter_text="",
-                files=10,
+                files=10000,
                 depth=10,
-                duration_ms=7500.0,
+                duration_ms=None,
             )
-        assert "SLOW_SCAN" in caplog.text
-        assert "duration_ms=7500.000" in caplog.text
+        assert "SLOW_SCAN" not in caplog.text
 
     def test_fast_scan_emits_no_slow_scan(self, caplog: pytest.LogCaptureFixture) -> None:
         """A fast scan does not emit SLOW_SCAN."""
@@ -284,7 +307,7 @@ class TestScanEvents:
         assert "SLOW_SCAN" not in caplog.text
 
     def test_multi_root_attribution(self, caplog: pytest.LogCaptureFixture) -> None:
-        """roots=N lands on SCAN_COMPLETE, SLOW_SCAN and SCAN_METRICS when > 1."""
+        """roots=N lands right after dir= on SCAN_COMPLETE and SLOW_SCAN when > 1."""
         logger = logging.getLogger("test_scan_roots")
         with caplog.at_level(logging.DEBUG, logger=logger.name):
             scan_complete(
@@ -299,9 +322,9 @@ class TestScanEvents:
                 roots=2,
             )
         text = caplog.text
-        assert "SCAN_COMPLETE dir=base roots=2 ext=" in text
-        assert "SLOW_SCAN dir=base roots=2 duration_ms=7500.000" in text
-        assert "SCAN_METRICS dir=base roots=2 duration_ms=" in text
+        assert "SCAN_COMPLETE dir=base roots=2 filter=" in text
+        assert "SLOW_SCAN dir=base roots=2 files=1612 duration_ms=7500.000 errors=0" in text
+        assert "SCAN_METRICS" not in text
 
     def test_single_root_keeps_legacy_shape(self, caplog: pytest.LogCaptureFixture) -> None:
         """The default roots=1 emits no roots= field (log-parser back-compat)."""

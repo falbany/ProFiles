@@ -481,7 +481,7 @@ class ProFileApp:
                 filter_text="",
                 files=0,
                 depth=DEFAULT_MAX_SEARCH_DEPTH,
-                duration_ms=0.0,
+                duration_ms=None,
             )
 
         # If file_path is not provided, scan all configured directories

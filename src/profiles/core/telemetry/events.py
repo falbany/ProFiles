@@ -196,48 +196,52 @@ def scan_complete(
     filter_text: str,
     files: int,
     depth: int,
-    duration_ms: float,
+    duration_ms: float | None,
     errors: int = 0,
     roots: int = 1,
 ) -> None:
-    """Emit SCAN_COMPLETE at INFO; SCAN_METRICS at DEBUG; SLOW_SCAN at WARNING.
+    """Emit SCAN_COMPLETE at INFO; SLOW_SCAN at WARNING when slow.
+
+    One unconditional line per scan (issue #268 §1, merging the old
+    SCAN_METRICS DEBUG line): ``duration_ms`` and ``rate`` are appended
+    only when timing actually ran — i.e. when *duration_ms* is not
+    ``None`` (the ``scan_metrics``-gated fields). ``errors`` is always
+    emitted, even ``errors=0``.
 
     ``depth`` is the effective scan depth (issue #253): 1 = selected
     directory only, N = N levels below it.
 
     ``roots`` is the number of filesystem roots the scan merged (#255).
-    Single-root scans (the default) keep today's exact log shape; only a
+    Single-root scans (the default) keep the exact single-root shape; a
     multi-root scan gains a ``roots=N`` attribution field right after
-    ``dir=`` so a merged pass is distinguishable from a single scan of its
+    ``dir=`` so a merged pass is distinguishable from a scan of its
     first folder (issue #257).
+
+    A scan slower than ``SLOW_SCAN_THRESHOLD_MS`` (only possible when
+    timed) also emits ``SLOW_SCAN`` at WARNING with its tail ordered
+    ``files= duration_ms= errors=``.
     """
-    attribution = f" roots={roots}" if roots > 1 else ""
-    logger.info(
-        "SCAN_COMPLETE dir=%s%s ext=%s filter=%s files=%d depth=%d",
-        _quote(directory),
-        attribution,
-        _quote(extension),
-        _quote(filter_text),
-        files,
-        depth,
-    )
-    if duration_ms > SLOW_SCAN_THRESHOLD_MS:
-        logger.warning(
-            "SLOW_SCAN dir=%s%s duration_ms=%.3f files=%d errors=%d",
-            _quote(directory),
-            attribution,
-            duration_ms,
-            files,
-            errors,
-        )
-    if logger.isEnabledFor(logging.DEBUG):
+    parts = [f"dir={_quote(directory)}"]
+    if roots > 1:
+        parts.append(f"roots={roots}")
+    parts.append(f"filter={_quote(filter_text)}")
+    parts.append(f"ext={_quote(extension)}")
+    parts.append(f"depth={depth}")
+    parts.append(f"files={files}")
+    if duration_ms is not None:
         rate = files / (duration_ms / 1000) if duration_ms > 0 else 0.0
-        logger.debug(
-            "SCAN_METRICS dir=%s%s duration_ms=%.3f rate=%.2f errors=%d",
+        parts.append(f"duration_ms={duration_ms:.3f}")
+        parts.append(f"rate={rate:.2f}")
+    parts.append(f"errors={errors}")
+    logger.info("SCAN_COMPLETE %s", " ".join(parts))
+    if duration_ms is not None and duration_ms > SLOW_SCAN_THRESHOLD_MS:
+        attribution = f" roots={roots}" if roots > 1 else ""
+        logger.warning(
+            "SLOW_SCAN dir=%s%s files=%d duration_ms=%.3f errors=%d",
             _quote(directory),
             attribution,
+            files,
             duration_ms,
-            rate,
             errors,
         )
 
