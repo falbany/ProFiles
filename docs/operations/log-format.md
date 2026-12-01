@@ -34,9 +34,10 @@ Every line follows this shape:
 | `CONFIG_INVALID` | YAML syntax or schema error in a config file — `path` always first; `line`/`col` (1-based) only for syntax errors carrying a ruamel `problem_mark`; `field` (dotted key path) only for single-error schema violations; `error` last, line breaks escaped | `path`, `line`, `col`, `field`, `error` |
 | `CONFIG_RELOAD_FAILED` | Reload raised | `path`, `error` |
 | `CONFIG_CREATE_FAILED` | Starter write failed | `path`, `error` |
-| `SCAN_COMPLETE` | Directory scan finished — exactly one line per scan (INFO, unconditional); `duration_ms`/`rate` appended only when `scan_metrics` is enabled | `dir`, `roots` (multi-root scans only), `filter`, `ext`, `depth` (`1` = selected directory only, N = N levels below it), `files`, `duration_ms` + `rate` (scan_metrics only), `errors` (always, even `0`) |
+| `SCAN_COMPLETE` | Directory scan finished — exactly one line per scan (INFO, unconditional); `duration_ms`/`rate` appended only when `scan_metrics` is enabled | `dir`, `roots` (multi-root scans only), `filter`, `ext`, `depth` (`1` = selected directory only, N = N levels below it), `files`, `duration_ms` + `rate` (scan_metrics only), `errors` (always, even `0`), `skipped` (only when > 0, always last) |
 | `SLOW_SCAN` | Timed scan slower than 5 s (WARNING) | `dir`, `roots` (multi-root scans only), `files`, `duration_ms`, `errors` |
 | `SCAN_FAILED` | Scan exception | `dir`, `error` |
+| `SCAN_SKIPPED` | A file or entry was skipped during the walk (unreadable, unresolvable) — data loss visible by default (WARNING, deliberately unthrottled); the per-scan total rides on `SCAN_COMPLETE`'s `skipped=` | `path`, `error` |
 | `SCAN_ROOT_SKIPPED` | A configured root missing on disk was excluded from the scan/watch set (DEBUG) | `root`, `reason` |
 | `WATCH_ENABLED` | Watcher set (re)built — user enable or scan re-target | `roots` |
 | `WATCH_DISABLED` | Watcher set stopped — INFO on user disable, WARNING with `reason` on degradation | `roots`, `reason` |

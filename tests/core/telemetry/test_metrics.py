@@ -270,6 +270,59 @@ class TestScanTimerMultiRoot:
         assert multi.to_dict()["root_count"] == 3
 
 
+class TestScanTimerSkipped:
+    """ScanTimer counts per-entry skips and reports skipped=N (#268 §4)."""
+
+    def test_record_skip_counts_each_call(self, tmp_path: Path) -> None:
+        """Each record_skip() bumps the skipped counter."""
+        with ScanTimer(str(tmp_path), depth=1) as timer:
+            timer.record_skip()
+            timer.record_skip()
+            timer.record_skip()
+
+        assert timer.skipped == 3
+
+    def test_skipped_defaults_to_zero(self, tmp_path: Path) -> None:
+        """A timer that never recorded a skip reports skipped == 0."""
+        with ScanTimer(str(tmp_path), depth=1) as timer:
+            pass
+
+        assert timer.skipped == 0
+
+    def test_finish_reports_skipped_at_the_end(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """finish() renders skipped=N at the very end of SCAN_COMPLETE, after errors=."""
+        import logging
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            with ScanTimer(str(tmp_path), depth=1) as timer:
+                timer.record_skip()
+                timer.record_skip()
+                timer.record_skip()
+
+            timer.finish(7)
+
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert len(complete) == 1
+        assert complete[0].endswith("errors=0 skipped=3")
+
+    def test_finish_without_skips_omits_field(
+        self, tmp_path: Path, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """Zero skips keep the line byte-stable: no skipped= substring."""
+        import logging
+
+        with caplog.at_level(logging.DEBUG, logger="profiles"):
+            with ScanTimer(str(tmp_path), depth=1) as timer:
+                pass
+
+            timer.finish(2)
+
+        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
+        assert complete and "skipped=" not in complete[0]
+
+
 class TestScanExtensionFilterIntegration:
     """Scanner-level SCAN_COMPLETE carries the actual extension/filter text."""
 

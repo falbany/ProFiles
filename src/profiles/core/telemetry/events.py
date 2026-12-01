@@ -224,6 +224,7 @@ def scan_complete(
     depth: int,
     duration_ms: float | None,
     errors: int = 0,
+    skipped: int = 0,
     roots: int = 1,
     trigger: str = "user",
 ) -> None:
@@ -249,6 +250,11 @@ def scan_complete(
     machine-issued rescan renders ``trigger=<v>`` right after the
     ``dir=``/``roots=`` attribution block, before ``filter=``.
 
+    ``skipped`` is the number of per-entry ``SCAN_SKIPPED`` emissions
+    during the walk (issue #268 §4). It renders `` skipped=<n>`` at the
+    very end of the line — after ``errors=`` — ONLY when ``> 0``, so
+    healthy lines stay byte-stable.
+
     A scan slower than ``SLOW_SCAN_THRESHOLD_MS`` (only possible when
     timed) also emits ``SLOW_SCAN`` at WARNING with its tail ordered
     ``files= duration_ms= errors=``.
@@ -267,6 +273,8 @@ def scan_complete(
         parts.append(f"duration_ms={duration_ms:.3f}")
         parts.append(f"rate={rate:.2f}")
     parts.append(f"errors={errors}")
+    if skipped > 0:
+        parts.append(f"skipped={skipped}")
     logger.info("SCAN_COMPLETE %s", " ".join(parts))
     if duration_ms is not None and duration_ms > SLOW_SCAN_THRESHOLD_MS:
         attribution = f" roots={roots}" if roots > 1 else ""
@@ -286,8 +294,14 @@ def scan_failed(logger: logging.Logger, *, directory: str, error: str) -> None:
 
 
 def scan_skipped(logger: logging.Logger, *, path: str, error: str) -> None:
-    """Emit SCAN_SKIPPED at DEBUG (per-entry / per-directory scan skip)."""
-    logger.debug('SCAN_SKIPPED path=%s error="%s"', _quote(path), error)
+    """Emit SCAN_SKIPPED at WARNING (per-entry / per-directory scan skip).
+
+    WARNING since #268 §4 — a skipped file is data loss, visible at
+    default verbosity. Deliberately unthrottled (user-ruled): a flood
+    of these lines IS the signal; the per-scan total rides on the
+    ``skipped=`` field of :func:`scan_complete`.
+    """
+    logger.warning('SCAN_SKIPPED path=%s error="%s"', _quote(path), error)
 
 
 def scan_root_skipped(logger: logging.Logger, *, root: str, reason: str) -> None:

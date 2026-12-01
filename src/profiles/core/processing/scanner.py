@@ -227,16 +227,28 @@ def _extension_filter(extension: str) -> Callable[[str], bool] | None:
     return _predicate
 
 
-def _register_abs_path(file_path: Path, seen_paths: set[str]) -> bool:
+def _register_abs_path(
+    file_path: Path,
+    seen_paths: set[str],
+    on_skip: Callable[[], None] | None = None,
+) -> bool:
     """Register the resolved absolute path of *file_path* in *seen_paths*.
 
     Returns ``False`` when the file was skipped (unresolvable, logged via
     ``SCAN_SKIPPED``) or already seen — so multi-root over-relapped scans
     yield each physical file exactly once.
+
+    *on_skip* is invoked once per real skip — i.e. only in the
+    resolve-OSError branch — so the pipeline's ``skipped=N`` total counts
+    exactly the ``SCAN_SKIPPED`` emissions. A ``seen_paths`` dedupe hit
+    is NOT a skip: it emits no event and never counts (#268 §4, Review
+    Focus 5).
     """
     try:
         abs_path = str(file_path.resolve())
     except OSError as exc:
+        if on_skip is not None:
+            on_skip()
         _events.scan_skipped(logger, path=str(file_path), error=str(exc))
         return False
     if abs_path in seen_paths:
@@ -255,12 +267,15 @@ def _iter_directory_files(
     config: AppConfig | None,
     recursive_override: bool | None = None,
     max_depth_override: int | None = None,
+    count_skip: Callable[[], None] | None = None,
 ) -> list[Path]:
     """Scan one root directory and return file paths passing the scan config.
 
     The extension filter is pushed into the scan: names that cannot pass
     the extension never become Path objects (Task 7). Scan-level errors
-    are reported via ``SCAN_SKIPPED`` by :func:`scan_directory` itself.
+    are reported via ``SCAN_SKIPPED`` by :func:`scan_directory` itself;
+    *count_skip* runs once per emission so the pipeline's ``skipped=N``
+    total matches exactly what was logged (#268 §4).
     Both overrides thread straight into :func:`_resolve_scan_config`;
     *max_depth_override* is an explicit depth override; ``None`` = defer
     to config-entry/config/default precedence.
@@ -280,6 +295,11 @@ def _iter_directory_files(
         max_depth_override=max_depth_override,
     )
 
+    def _on_entry_skip(path: str, error: str) -> None:
+        if count_skip is not None:
+            count_skip()
+        _events.scan_skipped(logger, path=path, error=error)
+
     return scan_directory(
         directory,
         "",
@@ -287,7 +307,7 @@ def _iter_directory_files(
         exclude_dirs=effective_exclude_dirs,
         exclude_files=effective_exclude_files,
         max_depth=effective_depth,
-        on_skip=lambda p, e: _events.scan_skipped(logger, path=p, error=e),
+        on_skip=_on_entry_skip,
         name_filter=_extension_filter(extension),
     )
 
@@ -306,6 +326,7 @@ def _scan_and_filter(
     config: AppConfig | None = None,
     recursive_override: bool | None = None,
     max_depth_override: int | None = None,
+    count_skip: Callable[[], None] | None = None,
 ) -> Iterator[tuple[Path, str, str, FileAttrs | None]]:
     """Shared scanning + filtering generator used by all ``scan_*`` functions.
 
@@ -330,6 +351,10 @@ def _scan_and_filter(
 ``None`` = defer to config-entry/param precedence.
         max_depth_override: Explicit depth override; \
 ``None`` = defer to config-entry/config/default precedence.
+        count_skip: Zero-arg callback invoked once per ``SCAN_SKIPPED`` \
+emission (walk skips and resolve failures alike), so the caller can \
+total them into the scan line's ``skipped=N`` field (#268 §4). Dedupe \
+collisions are not skips and never invoke it. Must not raise.
 
     Yields:
         Tuples of (absolute Path, display path str, full suffix str, \
@@ -361,11 +386,12 @@ reached via different paths will only be yielded once).
                 config=config,
                 recursive_override=recursive_override,
                 max_depth_override=max_depth_override,
+                count_skip=count_skip,
             )
             for file_path in files:
                 full_suffix = "".join(file_path.suffixes)
 
-                if dedupe and not _register_abs_path(file_path, seen_paths):
+                if dedupe and not _register_abs_path(file_path, seen_paths, on_skip=count_skip):
                     continue
 
                 display_path = _compute_display_path(file_path, base_path)
@@ -495,9 +521,12 @@ def _run_scan_pipeline(
     ``_process_files_parallel`` at/above it, and wraps the whole pipeline
     in the performance timer so every scan emits exactly one
     ``SCAN_COMPLETE`` line (its ``duration_ms``/``rate`` tail appears only
-    when metrics are enabled, #268 §1). Per-file failures
-    are logged and skipped (never fatal) with identical semantics on both
-    processing paths, and reported through ``ScanMetrics.error_count``.
+    when metrics are enabled, #268 §1). Every per-entry ``SCAN_SKIPPED``
+    emission during collection is counted on the timer and reported as
+    the conditional ``skipped=N`` tail of that line (#268 §4). Per-file
+    failures are logged and skipped (never fatal) with identical
+    semantics on both processing paths, and reported through
+    ``ScanMetrics.error_count``.
 
     Args:
         directories: Filesystem path(s) to scan.
@@ -567,6 +596,10 @@ candidates during collection. Must not raise.
                     config=config,
                     recursive_override=recursive_override,
                     max_depth_override=max_depth_override,
+                    # Count each SCAN_SKIPPED emission on the timer so
+                    # finish() renders skipped=N (#268 §4). No timer →
+                    # no scan line → nothing to count.
+                    count_skip=timer.record_skip if timer is not None else None,
                 ),
                 start=1,
             ):
