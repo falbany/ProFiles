@@ -393,7 +393,12 @@ export default function App() {
     }
   };
 
-  const handleConfigLoaded = async (cfg: AppConfigData) => {
+  // `trigger` attributes machine-issued config loads (#268 §2): the
+  // external-event handoff and the drag-drop trial pass "auto"; explicit
+  // user loads (picker, editor) call it WITHOUT the argument. All current
+  // by-reference callers pass exactly one argument, so no event object can
+  // land in the parameter.
+  const handleConfigLoaded = async (cfg: AppConfigData, trigger?: "watch" | "barcode" | "auto") => {
     const scanGeneration = scan.beginScan();
     setConfig(cfg);
     // The loaded config may commit a group selection (#255): keep the
@@ -427,6 +432,7 @@ export default function App() {
         extension: nextExtension,
         filter_text: nextFilter,
         max_depth: d,
+        ...(trigger ? { trigger } : {}),
       }, { errorPrefix: "Scan failed after config load" });
     } else {
       scan.finishScan(scanGeneration);
@@ -434,17 +440,19 @@ export default function App() {
   };
 
   // Dropped configuration files: window-level drag/drop, session-only trial.
+  // A drop is machine-issued: the rescan is attributed trigger=auto (#268 §2).
   const { dropOverlayVisible, resetDrop, applyConfigFile } = useDragDropConfig({
-    onConfigLoaded: handleConfigLoaded,
+    onConfigLoaded: (cfg) => handleConfigLoaded(cfg, "auto"),
     showToast,
   });
 
   // Config handoff notifications (issue #4) — the poll lives in the hook;
   // App injects the re-apply (fresh config + handleConfigLoaded) and the toast.
+  // An odoc doc-open handoff is machine-issued: trigger=auto (#268 §2).
   useExternalEvents({
     onConfigApplied: async () => {
       const cfg = await fetchConfig();
-      await handleConfigLoaded(cfg);
+      await handleConfigLoaded(cfg, "auto");
     },
     showToast,
   });
@@ -607,30 +615,42 @@ export default function App() {
     }
   };
 
-  // Run scan
-  const handleScan = async () => {
+  // Run scan. `trigger` attributes machine-issued rescans (#268 §2): the
+  // watch-bump effect passes "watch" and the auto-rescan timer "auto";
+  // explicit user commands call it WITHOUT an argument, and the request
+  // omits the field. Never hand this function to a DOM event handler
+  // unwrapped — the event object would land in `trigger`.
+  const handleScan = async (trigger?: "watch" | "barcode" | "auto") => {
     await scan.scanWith(
-      { directory: activeDirectory, extension: activeExtension, filter_text: filterText, max_depth: depth },
+      {
+        directory: activeDirectory,
+        extension: activeExtension,
+        filter_text: filterText,
+        max_depth: depth,
+        ...(trigger ? { trigger } : {}),
+      },
       { errorPrefix: "Scan failed" },
     );
   };
 
   // Timer — periodic rescan (issue #34): the hook owns the interval state and
   // the tick effect; its latest-deps ref keeps this closure current, so every
-  // tick scans with the CURRENT directory/extension/filter.
+  // tick scans with the CURRENT directory/extension/filter. Machine-issued:
+  // attributed trigger=auto (#268 §2).
   const { autoRescanInterval, handleTimerSet } = useAutoRescanTimer({
     scan: () => {
-      void handleScan();
+      void handleScan("auto");
     },
     showToast,
   });
 
   // Watch mode (#223): the SSE feed is the truth — the hook rescans on a
   // watch_seq bump (deferring exactly one trailing scan past a running
-  // scan) and reconciles the toggle with the server payload.
+  // scan) and reconciles the toggle with the server payload. Machine-issued:
+  // attributed trigger=watch (#268 §2).
   const watch = useWatchMode({
     scan: () => {
-      void handleScan();
+      void handleScan("watch");
     },
     showToast,
     isScanning: () => scan.scanning,
@@ -1216,7 +1236,9 @@ export default function App() {
         depth={depth}
         onDepthChange={handleDepthChange}
         configDepth={configDepth}
-        onScan={handleScan}
+        // Wrapped (not `handleScan` bare): SearchBar invokes onScan as a DOM
+        // handler, and the click event must not land in the trigger param.
+        onScan={() => void handleScan()}
         scanning={scan.scanning}
         barcodeMode={barcodeMode}
         onBarcodeToggle={handleBarcodeToggle}

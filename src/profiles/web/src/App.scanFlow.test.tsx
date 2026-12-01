@@ -277,11 +277,13 @@ describe("App scan flow (characterization)", () => {
     act(() => vi.advanceTimersByTime(800));
     await waitFor(() => expect(scanResultsSpy).toHaveBeenCalledTimes(1));
     expect(executeScanSpy).toHaveBeenCalledTimes(1);
+    // The deferred rescan is machine-issued: attributed trigger=auto (#268 §2).
     expect(executeScanSpy.mock.calls[0][0]).toEqual({
       directory: "C:/data",
       extension: ".mttl",
       filter_text: "ab",
       max_depth: 10,
+      trigger: "auto",
     });
 
     // Fresh render: typing "a" schedules the deferred rescan, but pressing
@@ -524,11 +526,13 @@ describe("App scan flow (characterization)", () => {
 
     // The first tick polls from event id 0 — nothing seen before it.
     expect(notificationsSpy).toHaveBeenCalledWith(0);
+    // The handoff rescan is machine-issued: attributed trigger=auto (#268 §2).
     expect(executeScanSpy.mock.lastCall?.[0]).toEqual({
       directory: "C:/handoff",
       extension: ".yaml",
       filter_text: "handoff",
       max_depth: 10,
+      trigger: "auto",
     });
 
     // The event's message toasts via the action bar's status role.
@@ -576,11 +580,13 @@ describe("App scan flow (characterization)", () => {
     // The rescan used the NEW filter (issue #34: the barcode hook's depsRef
     // reads the latest deps at fire time — the same guarantee the old
     // handleScanRef read-at-fire gave, now living in useBarcodeMode).
+    // Barcode-driven scans are attributed trigger=barcode (#268 §2).
     expect(executeScanSpy.mock.lastCall?.[0]).toEqual({
       directory: "C:/data",
       extension: ".mttl",
       filter_text: ".py",
       max_depth: 10,
+      trigger: "barcode",
     });
   });
 
@@ -610,11 +616,13 @@ describe("App scan flow (characterization)", () => {
     await screen.findByText("Barcode detected!");
     // …and rescans with the barcode's parsed values.
     await waitFor(() => expect(executeScanSpy).toHaveBeenCalledTimes(2));
+    // Barcode-driven scans are attributed trigger=barcode (#268 §2).
     expect(executeScanSpy.mock.lastCall?.[0]).toEqual({
       directory: "C:/data",
       extension: ".yaml",
       filter_text: "cam",
       max_depth: 10,
+      trigger: "barcode",
     });
 
     // Exactly one match → the launch-confirmation prompt names the file.

@@ -67,6 +67,37 @@ async def test_scan_and_get_results(test_state: ServerState) -> None:
 
 
 @pytest.mark.anyio
+async def test_scan_trigger_unknown_value_is_422_and_never_scans(
+    test_state: ServerState,
+) -> None:
+    """An unknown trigger fails validation: 422 and no scan runs (#268 §2)."""
+    app = create_app(test_state)
+    with patch(
+        "profiles.server.routes.scan.scanner.scan_and_process_dynamic",
+        side_effect=AssertionError("scan must not run for an invalid payload"),
+    ) as scan_spy:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            resp = await client.post("/api/scan", json={"trigger": "forensic"})
+    assert resp.status_code == 422
+    scan_spy.assert_not_called()
+
+
+@pytest.mark.anyio
+async def test_scan_trigger_passes_through_to_pipeline(test_state: ServerState) -> None:
+    """A valid trigger threads into the scan call; its default keeps it absent."""
+    app = create_app(test_state)
+    with patch(
+        "profiles.server.routes.scan.scanner.scan_and_process_dynamic",
+        side_effect=lambda **kwargs: [],
+    ) as scan_spy:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+            await client.post("/api/scan", json={"trigger": "watch"})
+            await client.post("/api/scan", json={})
+    triggers = [call.kwargs.get("trigger", "user") for call in scan_spy.call_args_list]
+    assert triggers == ["watch", "user"]
+
+
+@pytest.mark.anyio
 async def test_scan_results_contain_hook_metadata(test_state: ServerState) -> None:
     from profiles.core.config.models import WorkflowStep
 

@@ -90,12 +90,14 @@ export function useBarcodeMode(deps: BarcodeModeDeps): {
     deps.onApplyValues(vals);
 
     if (nextDir) {
+      // Barcode-driven scans carry trigger=barcode (#268 §2).
       const outcome = await deps.scanWith(
         {
           directory: nextDir,
           extension: nextExt,
           filter_text: nextFilter,
           max_depth: nextDepth,
+          trigger: "barcode",
         },
         { errorPrefix: "Scan error" },
       );
@@ -130,10 +132,14 @@ export function useBarcodeMode(deps: BarcodeModeDeps): {
       // Use a short timeout so the state updates above commit before the
       // scan starts; depsRef.current guarantees the scan reads the NEW
       // values, not the ones captured by this render (issue #34).
+      // Barcode-driven: attributed trigger=barcode (#268 §2).
       setTimeout(() => {
-        void depsRef.current.scanWith(depsRef.current.getScanParams(), {
-          errorPrefix: "Scan failed",
-        });
+        void depsRef.current.scanWith(
+          { ...depsRef.current.getScanParams(), trigger: "barcode" },
+          {
+            errorPrefix: "Scan failed",
+          },
+        );
       }, 50);
     }
   };
@@ -180,11 +186,15 @@ export function useBarcodeMode(deps: BarcodeModeDeps): {
           d.setFilterText(result.values.filter || "");
           setBarcodeMode(false);
           // depsRef: scan with the just-set filter, not this render's
-          // stale closure (issue #34).
+          // stale closure (issue #34). Barcode-driven: trigger=barcode
+          // (#268 §2).
           setTimeout(() => {
-            void depsRef.current.scanWith(depsRef.current.getScanParams(), {
-              errorPrefix: "Scan failed",
-            });
+            void depsRef.current.scanWith(
+              { ...depsRef.current.getScanParams(), trigger: "barcode" },
+              {
+                errorPrefix: "Scan failed",
+              },
+            );
           }, 50);
         } else {
           // Parsed key=value pairs — apply all and auto-scan

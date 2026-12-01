@@ -106,6 +106,50 @@ describe("executeScan", () => {
       max_depth: 10,
     });
   });
+
+  it("carries trigger in the POST body when passed (#268 §2)", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init: RequestInit) =>
+        new Response(JSON.stringify({ count: 0, directory: "C:/tmp" }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await executeScan({
+      directory: "C:/tmp",
+      extension: ".mttl",
+      filter_text: "",
+      max_depth: 10,
+      trigger: "auto",
+    });
+
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(String(init.body))).toEqual({
+      directory: "C:/tmp",
+      extension: ".mttl",
+      filter_text: "",
+      max_depth: 10,
+      trigger: "auto",
+    });
+  });
+
+  it("omits the trigger key entirely for user scans (#268 §2)", async () => {
+    const fetchMock = vi.fn(
+      async (_input: RequestInfo | URL, _init: RequestInit) =>
+        new Response(JSON.stringify({ count: 0, directory: "C:/tmp" }), { status: 200 }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await executeScan({
+      directory: "C:/tmp",
+      extension: ".mttl",
+      filter_text: "",
+      max_depth: 10,
+    });
+
+    const [, init] = fetchMock.mock.calls[0];
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect("trigger" in body).toBe(false);
+  });
 });
 
 describe("fetchNotifications", () => {

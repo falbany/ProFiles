@@ -59,6 +59,7 @@ class ScanTimer:
         depth: int = DEFAULT_MAX_SEARCH_DEPTH,
         extension: str = "*",
         filter_text: str = "",
+        trigger: str = "user",
     ) -> None:
         # Roots attribution (issue #257): a multi-root scan passes the
         # whole root list. ``directory`` stays the FIRST root so single-
@@ -71,6 +72,9 @@ class ScanTimer:
         self.depth = depth
         self.extension = extension
         self.filter_text = filter_text
+        # Scan attribution (issue #268 §2): WHY the scan ran — "user" (the
+        # default) or a machine-issued rescan kind ("watch"/"barcode"/"auto").
+        self.trigger = trigger
         self.start_time: float | None = None
         self.end_time: float | None = None
         self.file_count: int = 0
@@ -141,5 +145,6 @@ class ScanTimer:
                 duration_ms=result.duration_ms if metrics else None,
                 errors=result.error_count,
                 roots=result.root_count,
+                trigger=self.trigger,
             )
         return result

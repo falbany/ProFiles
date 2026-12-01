@@ -486,6 +486,7 @@ def _run_scan_pipeline(
     recursive_override: bool | None = None,
     max_depth_override: int | None = None,
     on_progress: Callable[[int], None] | None = None,
+    trigger: str = "user",
 ) -> list[T]:
     """Shared scan → filter → process orchestration for all ``scan_*`` functions.
 
@@ -516,6 +517,9 @@ emitted, #268 §1).
 ``None`` = defer to config-entry/config/default precedence.
         on_progress: Called with the running count of filter-passing \
 candidates during collection. Must not raise.
+        trigger: Scan attribution for the SCAN_COMPLETE line (#268 §2): \
+``"user"`` (the default) keeps the ``trigger=`` field off the line; \
+``"watch"``/``"barcode"``/``"auto"`` render it after the attribution block.
 
     Returns:
         Processed results in scan order (failing files are skipped).
@@ -537,7 +541,9 @@ candidates during collection. Must not raise.
         log_depth = effective_search_boundary(
             str(roots[0]), config, recursive=True, max_depth_override=max_depth_override
         )[0]
-        timer = ScanTimer(roots, depth=log_depth, extension=extension, filter_text=filter_text)
+        timer = ScanTimer(
+            roots, depth=log_depth, extension=extension, filter_text=filter_text, trigger=trigger
+        )
     timer_cm = timer if timer is not None else contextlib.nullcontext()
 
     with timer_cm:
@@ -647,6 +653,7 @@ def scan_and_process(
     config: AppConfig | None = None,
     recursive_override: bool | None = None,
     max_depth_override: int | None = None,
+    trigger: str = "user",
 ) -> list[ScannedFile]:
     """Scan directory(ies), process each file, apply filters, return matches.
 
@@ -668,6 +675,8 @@ def scan_and_process(
 ``None`` = defer to config-entry/param precedence.
         max_depth_override: Explicit depth override; \
 ``None`` = defer to config-entry/config/default precedence.
+        trigger: Scan attribution for the SCAN_COMPLETE line (#268 §2); \
+``"user"`` (default) keeps the ``trigger=`` field off the line.
 
     Returns:
         List of ``ScannedFile`` entries that pass both filters (files that
@@ -685,6 +694,7 @@ def scan_and_process(
         config=config,
         recursive_override=recursive_override,
         max_depth_override=max_depth_override,
+        trigger=trigger,
     )
 
 
@@ -705,6 +715,7 @@ def scan_and_process_dynamic(
     recursive_override: bool | None = None,
     max_depth_override: int | None = None,
     on_progress: Callable[[int], None] | None = None,
+    trigger: str = "user",
 ) -> list[ScannedFileDynamic]:
     """Scan directory(ies) with dynamic column extraction.
 
@@ -729,6 +740,8 @@ def scan_and_process_dynamic(
 ``None`` = defer to config-entry/config/default precedence.
         on_progress: Called with the running count of filter-passing \
 candidates during collection. Must not raise.
+        trigger: Scan attribution for the SCAN_COMPLETE line (#268 §2); \
+``"user"`` (default) keeps the ``trigger=`` field off the line.
 
     Returns:
         List of ``ScannedFileDynamic`` entries with column values (files
@@ -756,4 +769,5 @@ candidates during collection. Must not raise.
         recursive_override=recursive_override,
         max_depth_override=max_depth_override,
         on_progress=on_progress,
+        trigger=trigger,
     )
