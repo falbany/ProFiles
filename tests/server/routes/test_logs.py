@@ -46,7 +46,7 @@ def test_parse_log_line_extracts_level_source_and_event() -> None:
 def test_parse_log_line_flags_warning_and_above_as_errors() -> None:
     assert parse_log_line(ERROR_LINE).is_error
     assert parse_log_line(
-        "2026-08-29 13:02:44 - WARNING - HOST: THEME_SWITCHED value=light"
+        '2026-08-29 13:02:44 - WARNING - HOST: SCAN_FAILED dir=/bad error="permission denied"'
     ).is_error
 
 
