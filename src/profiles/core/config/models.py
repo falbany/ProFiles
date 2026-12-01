@@ -248,7 +248,6 @@ class AppConfig:
             These serve as a base; per-config ``row_colors`` are APPENDED
             to this list, with per-config rules taking priority.
         verbose: Logging verbosity level (DEBUG, INFO, WARNING, ERROR, CRITICAL).
-        scan_metrics: If True, log performance metrics after each scan operation.
         max_search_depth: Global maximum depth for recursive search.
         configurations: List of MachineConfiguration entries.
         config_path: Path to the .profiles file.
@@ -280,7 +279,6 @@ class AppConfig:
     search_exclude_files: tuple[str, ...] = ()
     row_colors: tuple[tuple[str, str], ...] = ()
     verbose: str = "INFO"
-    scan_metrics: bool = False
     max_search_depth: int = DEFAULT_MAX_SEARCH_DEPTH
     configurations: list[MachineConfiguration] = field(default_factory=list)
     config_path: Path = field(default_factory=lambda: Path.cwd() / PRIMARY_CONFIG_NAME)

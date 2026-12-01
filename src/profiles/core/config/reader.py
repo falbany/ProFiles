@@ -210,7 +210,6 @@ class ConfigReader:
         config.search_exclude_files = tuple(d.search_exclude_files)
         config.row_colors = tuple((rc.pattern, rc.color) for rc in d.row_colors)
         config.verbose = d.verbose
-        config.scan_metrics = d.scan_metrics
         config.max_search_depth = d.max_search_depth
 
     def _apply_columns(self, config: AppConfig, schema: AppConfigYaml) -> None:

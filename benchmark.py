@@ -159,7 +159,7 @@ def run_scenario(
 
     One warm-up run is executed and discarded (page cache, lazy imports),
     then ``runs`` measured runs are timed with ``time.perf_counter()``.
-    ``log_metrics=True`` is passed so every run's unconditional
+    Every run emits the unconditional
     ``SCAN_COMPLETE`` INFO line carries the ``duration_ms``/``rate``
     timing tail (the metrics-gated fields, #268 §1).
 
@@ -185,7 +185,6 @@ def run_scenario(
             extension="All",
             filter_text=filter_text,
             recursive=True,
-            log_metrics=True,
             config=None,
             column_names=("File",),
             columns=columns,
@@ -466,10 +465,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     runs = max(1, args.runs)
     directory = str(Path(args.directory))
 
-    # The scanner logger inherits the root WARNING level, so the INFO
-    # SCAN_COMPLETE lines requested via ``log_metrics=True`` (with the
-    # duration/rate tail) would be dropped before events.py ever emits
-    # them; raise the root level so they actually print.
+    # The scanner logger inherits the root WARNING level, so the
+    # unconditional INFO SCAN_COMPLETE lines (with the duration/rate
+    # tail) would be dropped before events.py ever emits them; raise
+    # the root level so they actually print.
     logging.basicConfig(level=logging.DEBUG, format="%(asctime)s - %(levelname)s - %(message)s")
 
     print(f"Scanning {directory} ({runs} measured run(s) per scenario)...")

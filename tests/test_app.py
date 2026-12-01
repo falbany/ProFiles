@@ -207,7 +207,7 @@ class TestRunHeadless:
         f = tmp_path / "test.mttl"
         f.write_text("", encoding="utf-8")
         mocker.patch("profiles.app.configure_logger")
-        mocker.patch("profiles.app.load_config")
+        mocker.patch("profiles.app.load_config", return_value=MagicMock(verbose="INFO"))
         mocker.patch(
             "profiles.core.actions.launch_selected_file",
             return_value=mocker.MagicMock(
@@ -225,7 +225,7 @@ class TestRunHeadless:
 
     def test_file_not_found(self, mocker) -> None:  # type: ignore[no-untyped-def]
         mocker.patch("profiles.app.configure_logger")
-        mocker.patch("profiles.app.load_config")
+        mocker.patch("profiles.app.load_config", return_value=MagicMock(verbose="INFO"))
 
         app = ProFileApp()
         app._logger = mocker.MagicMock()
@@ -237,7 +237,7 @@ class TestRunHeadless:
         """No key and default depth 10 → recursive launch scan (#253)."""
         (tmp_path / "top.mttl").write_text("", encoding="utf-8")
         mocker.patch("profiles.app.configure_logger")
-        mocker.patch("profiles.app.load_config")
+        mocker.patch("profiles.app.load_config", return_value=MagicMock(verbose="INFO"))
         scan_spy = mocker.patch("profiles.app.scan_and_process", return_value=[])
         mocker.patch("profiles.core.actions.launch_selected_file")
 
@@ -256,7 +256,7 @@ class TestRunHeadless:
     def test_scan_depth_one_is_flat(self, tmp_path: Path, mocker) -> None:  # type: ignore[no-untyped-def]
         """``max_search_depth: 1`` → flat launch scan (#253)."""
         mocker.patch("profiles.app.configure_logger")
-        mocker.patch("profiles.app.load_config")
+        mocker.patch("profiles.app.load_config", return_value=MagicMock(verbose="INFO"))
         scan_spy = mocker.patch("profiles.app.scan_and_process", return_value=[])
         mocker.patch("profiles.core.actions.launch_selected_file")
 
@@ -276,7 +276,7 @@ class TestRunHeadless:
         f = tmp_path / "fail.mttl"
         f.write_text("", encoding="utf-8")
         mocker.patch("profiles.app.configure_logger")
-        mocker.patch("profiles.app.load_config")
+        mocker.patch("profiles.app.load_config", return_value=MagicMock(verbose="INFO"))
         mocker.patch(
             "profiles.core.actions.launch_selected_file",
             return_value=mocker.MagicMock(
@@ -294,7 +294,7 @@ class TestRunHeadless:
 
     def test_without_file_scans_directories(self, mocker) -> None:  # type: ignore[no-untyped-def]
         mocker.patch("profiles.app.configure_logger")
-        mocker.patch("profiles.app.load_config")
+        mocker.patch("profiles.app.load_config", return_value=MagicMock(verbose="INFO"))
         from profiles.core.processing.scanner import ScannedFile
 
         mocker.patch(
@@ -466,7 +466,7 @@ class TestRunAppStarted:
         f = tmp_path / "test.mttl"
         f.write_text("", encoding="utf-8")
         mocker.patch("profiles.app.configure_logger")
-        mocker.patch("profiles.app.load_config")
+        mocker.patch("profiles.app.load_config", return_value=MagicMock(verbose="INFO"))
         mocker.patch(
             "profiles.core.actions.launch_selected_file",
             return_value=mocker.MagicMock(
@@ -488,7 +488,7 @@ class TestRunAppStarted:
         f = tmp_path / "test.mttl"
         f.write_text("", encoding="utf-8")
         mocker.patch("profiles.app.configure_logger")
-        mocker.patch("profiles.app.load_config")
+        mocker.patch("profiles.app.load_config", return_value=MagicMock(verbose="INFO"))
         mocker.patch(
             "profiles.core.actions.launch_selected_file",
             return_value=mocker.MagicMock(
