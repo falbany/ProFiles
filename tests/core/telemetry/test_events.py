@@ -783,6 +783,19 @@ class TestTrace:
             'TRACE component="workflow" msg="Command spawned in background"'
         )
 
+    def test_escapes_newlines_in_msg(self, caplog: pytest.LogCaptureFixture) -> None:
+        """Multi-line notes (e.g. str(exc) summaries) stay on one grammar-valid line."""
+        logger = logging.getLogger("test_trace_escapes")
+        with caplog.at_level(logging.DEBUG, logger=logger.name):
+            trace(
+                logger,
+                component="columns",
+                message="re.error: missing )\nunclosed at position 0",
+            )
+        record = caplog.records[0]
+        assert "\n" not in record.getMessage()
+        assert 'msg="re.error: missing )\\nunclosed at position 0"' in record.getMessage()
+
 
 class TestDegraded:
     """DEGRADED — a degradation with its reason, single line (§8)."""

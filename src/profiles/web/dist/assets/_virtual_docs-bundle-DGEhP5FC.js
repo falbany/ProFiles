@@ -3903,7 +3903,8 @@ The \`Last output:\` block is appended only when the failing step sets
   leaks into the ProFiles console**: child processes write to the capture
   buffer instead of the console (headless mode still prints notices).
 - The captured output of every blocking command is also written to the
-  profiles log as a \`COMMAND_OUTPUT\` event (line breaks escaped, one
+  profiles log as a \`COMMAND_OUTPUT\` event (line breaks escaped, capped at
+  2000 chars of escaped text with \`truncated=true\` when cut, one
   single-line entry per command), so it stays visible in the dedicated
   logger and the **web log viewer** regardless of the \`output:\` display
   mode. Successful commands log at INFO, failing ones at WARNING.
@@ -7937,7 +7938,7 @@ results = scan_and_process(
 ---
 
 *Dernière mise à jour : 2026-08-02*
-`},{path:"operations/log-format.md",group:"operations",pairId:"log-format",lang:null,title:"Log Format",content:'# Log Format\n\nProFiles writes structured telemetry to `profiles.log` using a key=value grammar.\n\n## Grammar\n\nEvery line follows this shape:\n\n```\n<timestamp> - <LEVEL>  - <hostname>: <EVENT_NAME> key="value" key=value ...\n```\n\n| Token | Format | Example |\n|---|---|---|\n| `timestamp` | `YYYY-MM-DD HH:MM:SS` | `2026-08-29 13:01:15` |\n| `LEVEL` | `DEBUG` / `INFO` / `WARNING` / `ERROR` (4-char pad) | `INFO ` |\n| `hostname` | short machine name | `MACBOOKFA.LOCAL` |\n| `EVENT_NAME` | UPPER_SNAKE_CASE | `SCAN_COMPLETE` |\n| `key` | lowercase_snake_case | `dir` |\n| `value` | quoted if it contains spaces or `=`; bare otherwise | `"base"` / `284` |\n\n## Event Catalogue\n\n| Event | When emitted | Fields |\n|---|---|---|\n| `APP_STARTED` | App startup | `version`, `headless` |\n| `APP_CLOSED` | App shutdown | `uptime_s` |\n| `APP_RESTARTING` | About to spawn new instance | — |\n| `APP_LAUNCHED` | New process spawned | `command` |\n| `APP_GUI_FAILED` | Tk root creation or restart failed | `error` |\n| `CONFIG_LOADED` | Config file parsed successfully | `path`, `mode`, `release` |\n| `CONFIG_RELOADED` | Config reloaded after file change | `path` |\n| `CONFIG_CREATED` | Starter config written | `path` |\n| `CONFIG_INVALID` | YAML/validation error | `error` |\n| `CONFIG_RELOAD_FAILED` | Reload raised | `error` |\n| `CONFIG_CREATE_FAILED` | Starter write failed | `error` |\n| `SCAN_COMPLETE` | Directory scan finished — exactly one line per scan (INFO, unconditional); `duration_ms`/`rate` appended only when `scan_metrics` is enabled | `dir`, `roots` (multi-root scans only), `filter`, `ext`, `depth` (`1` = selected directory only, N = N levels below it), `files`, `duration_ms` + `rate` (scan_metrics only), `errors` (always, even `0`) |\n| `SLOW_SCAN` | Timed scan slower than 5 s (WARNING) | `dir`, `roots` (multi-root scans only), `files`, `duration_ms`, `errors` |\n| `SCAN_FAILED` | Scan exception | `dir`, `error` |\n| `SCAN_ROOT_SKIPPED` | A configured root missing on disk was excluded from the scan/watch set (DEBUG) | `root`, `reason` |\n| `WATCH_ENABLED` | Watcher set (re)built — user enable or scan re-target | `roots` |\n| `WATCH_DISABLED` | Watcher set stopped — INFO on user disable, WARNING with `reason` on degradation | `roots`, `reason` |\n| `WATCH_ERROR` | One root\'s watcher died; the others keep watching (WARNING) | `root`, `error`, `remaining` |\n| `THEME_SWITCHED` | User changed theme | `value`, `warnings` |\n| `LANG_SWITCHED` | User changed language | `value` |\n| `WCAG_CONTRAST_FAINT` | Theme pair below AA ratio | `pair`, `ratio`, `fg`, `bg` |\n| `FILE_OPEN_CONFIG` | User opened config file | `path` |\n| `FILE_OPEN_LOG` | User opened log file | `path` |\n| `FILE_NOT_FOUND` | Launch target missing | `path` |\n| `FILE_NOT_A_FILE` | Path is not a file | `path` |\n| `FILE_LAUNCHED` | User launched a file (audit) | `path`, `version`, `user`, `args` |\n| `FILE_LAUNCH_FAILED` | Launch raised | `path`, `error` |\n| `FILE_DELETED` | File removed | `path` |\n| `FILE_DELETE_FAILED` | Delete raised | `path`, `error` |\n| `WORKFLOW_STEP` | Workflow step ran | `index`, `total`, `action`, `result` |\n| `WORKFLOW_STEP_FAILED` | Step raised (failmode=warn/skip) | `failmode`, `action` |\n| `WORKFLOW_ABORTED` | Step raised (failmode=abort) | `reason` |\n| `PROCESSING_FAILED` | Per-file error | `path`, `error` |\n| `COMMAND_TIMEOUT` | Exec timeout | `timeout_s`, `command` |\n| `COMMAND_EXIT` | Exec finished (DEBUG) | `code`, `command` |\n| `COMMAND_FAILED` | Exec exception | `error`, `command` |\n| `COMMAND_OUTPUT` | Blocking command finished — captured stdout+stderr, INFO on success / WARNING otherwise | `code`, `command`, `output` (line breaks escaped as `\\n`) |\n| `FILE_REVEALED` | Right-click → Reveal | `path`, `status`, `error` |\n| `EXTERNAL_OPENED` | Right-click → Open folder / Open terminal | `kind`, `path`, `status`, `reason`, `error` |\n| `FILTER_CHANGED` | Right-click → Filter applied | `kind`, `value` |\n| `FILTER_REJECTED` | Right-click → Filter pre-check failed | `kind`, `reason`, `value` |\n| `HASH_COMPUTED` | Right-click → Hash computed | `algorithm`, `path`, `status`, `duration_ms`, `error`, `reason` |\n| `HASH_VERIFIED` | Right-click → Hash verified against clipboard | `algorithm`, `path`, `match`, `status`, `reason`, `error` |\n| `WEB_CLIENT` | Web UI client connected / reconnected after an idle gap / disconnected after going silent (dedup per client IP; idle threshold 120 s) | `event` (`connected` / `reconnected` / `disconnected`), `ip`, `path`, `ua`, `idle_s` |\n| `BIND_CHANGED` | Server rebound between LAN exposure and loopback (status-bar LAN toggle) | `host`, `lan` |\n| `BIND_CHANGE_FAILED` | Rebind request failed; the server reverted to the previous address | `host`, `error` |\n\n## Examples\n\n```\n2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: APP_STARTED version="0.11.0-rc.2" headless=false\n2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: SCAN_COMPLETE dir="base" filter="" ext=* depth=10 files=284 duration_ms=25.657 rate=11069.10 errors=0\n2026-08-29 13:01:22 - INFO  - MACBOOKFA.LOCAL: THEME_SWITCHED value=dark warnings=2\n2026-08-29 13:01:22 - WARNING - MACBOOKFA.LOCAL: WCAG_CONTRAST_FAINT pair="border/surface" ratio=4.22 fg=#7A7680 bg=#121212\n2026-08-29 13:01:30 - INFO  - MACBOOKFA.LOCAL: FILE_LAUNCHED path="/Users/falbany/.../README.md" version="0.11.0-rc.2" user="falbany" args="-"\n2026-08-29 13:01:40 - INFO  - MACBOOKFA.LOCAL: COMMAND_OUTPUT code=0 command="run_tests.cmd" output="42 passed\\n0 failed"\n2026-08-29 13:01:51 - INFO  - MACBOOKFA.LOCAL: APP_CLOSED uptime_s=36\n```\n\n> With `scan_metrics: false` the `SCAN_COMPLETE` line is still emitted,\n> without the `duration_ms=`/`rate=` tail:\n> `SCAN_COMPLETE dir="base" filter="" ext=* depth=10 files=284 errors=0`.\n\n> The app emits SemVer versions (e.g. `0.11.0-rc.2`) since v0.9.0; older logs may\n> show CalVer strings such as `2026.8.0`.\n\n## Useful Grep Examples\n\n**All failed scans:**\n```bash\ngrep \'SCAN_FAILED\' profiles.log\n```\n\n**Themes that produced contrast warnings:**\n```bash\ngrep \'THEME_SWITCHED.*warnings=[1-9]\' profiles.log\n```\n\n**Largest scans by file count:**\n```bash\ngrep \'SCAN_COMPLETE\' profiles.log | awk -F\'files=\' \'{print $2 " " $0}\' | sort -nr | head\n```\n\n**Slowest scans (metrics-enabled sessions only):**\n```bash\ngrep \'SCAN_COMPLETE\' profiles.log | awk -F\'duration_ms=\' \'{print $2}\' | sort -nr | head\n```\n\n**Audit trail (who launched what):**\n```bash\ngrep \'FILE_LAUNCHED\' profiles.log\n```\n\n**Client connections (who opened the web UI):**\n```bash\ngrep \'WEB_CLIENT\' profiles.log\n```\n\n**All right-click filter changes:**\n```bash\ngrep \'FILTER_CHANGED\' profiles.log\n```\n\n**All hash verifications that mismatched (WARNING):**\n```bash\ngrep \'HASH_VERIFIED.*match=false\' profiles.log\n```\n\n**Watch degradation post-mortem (which root dropped, what survived):**\n```bash\ngrep -E \'(WATCH_ERROR|WATCH_DISABLED.*reason=|SCAN_ROOT_SKIPPED)\' profiles.log\n```\n\n**All right-click reveal/launch failures:**\n```bash\ngrep -E \'(FILE_REVEALED.*status="failed"|FILE_LAUNCH_FAILED)\' profiles.log\n```\n\n## See Also\n\n- `src/profiles/core/telemetry/events.py` — event helper source of truth\n- `tests/core/telemetry/test_events.py` — one test per event\n'},{path:"performance-metrics-guide.md",group:"operations",pairId:"performance-metrics-guide",lang:null,title:"Performance Metrics Guide",content:`# Performance Metrics Guide
+`},{path:"operations/log-format.md",group:"operations",pairId:"log-format",lang:null,title:"Log Format",content:'# Log Format\n\nProFiles writes structured telemetry to `profiles.log` using a key=value grammar.\n\n## Grammar\n\nEvery line follows this shape:\n\n```\n<timestamp> - <LEVEL> - <hostname>: <EVENT_NAME> key="value" key=value ...\n```\n\n| Token | Format | Example |\n|---|---|---|\n| `timestamp` | `YYYY-MM-DD HH:MM:SS` | `2026-08-29 13:01:15` |\n| `LEVEL` | `DEBUG` / `INFO` / `WARNING` / `ERROR` / `CRITICAL` (4-char min width) | `INFO` |\n| `hostname` | short machine name | `MACBOOKFA.LOCAL` |\n| `EVENT_NAME` | UPPER_SNAKE_CASE | `SCAN_COMPLETE` |\n| `key` | lowercase_snake_case | `dir` |\n| `value` | quoted if empty or contains spaces, `"`, or `=` (some string fields are always quoted); bare otherwise | `"my dir"` / `284` |\n\n## Event Catalogue\n\n| Event | When emitted | Fields |\n|---|---|---|\n| `APP_STARTED` | App startup — exactly once per process, from the common `run()` path (every mode: GUI, server-only, headless); anchors `APP_CLOSED` uptime (INFO) | `pid`, `version`, `headless`, `python` (optional), `os` (optional) |\n| `APP_CLOSED` | App shutdown — exactly once per process, on every mode\'s exit path (headless, server-only, GUI); silent when `APP_STARTED` never fired (e.g. a configuration failure exited first) (INFO) | `uptime_s` |\n| `UNCAUGHT_EXCEPTION` | Unhandled exception reached `sys.excepthook` (CRITICAL) | `type`, `error` |\n| `LOG_ROTATED` | Log file rotated on size limit — emitted as the first line of the fresh log file (INFO) | `old_size_bytes` |\n| `CONFIG_LOADED` | Config file parsed successfully (INFO) | `path`, `mode`, `release` |\n| `CONFIG_RELOADED` | Config reloaded via `/api/config/reload` (INFO) | `path` |\n| `CONFIG_CREATED` | Starter config written (INFO) | `path` |\n| `CONFIG_INVALID` | Config file unusable — YAML syntax error, schema violation, or launch-time missing/unreadable config (ERROR); `path` always first; `line`/`col` (1-based) only for syntax errors carrying a ruamel `problem_mark`; `field` (dotted key path) only for single-error schema violations; launch-time config-not-found and load failures omit `line`/`col`/`field`; `error` last, line breaks escaped | `path`, `line` (optional), `col` (optional), `field` (optional), `error` |\n| `CONFIG_RELOAD_FAILED` | Config reload failed — file missing or load raised (ERROR) | `path`, `error` |\n| `CONFIG_CREATE_FAILED` | Starter write failed (ERROR) | `path`, `error` |\n| `SCAN_COMPLETE` | Directory scan finished — exactly one line per scan (INFO, unconditional); `duration_ms`/`rate` appended only when `scan_metrics` is enabled | `dir`, `roots` (multi-root scans only), `trigger` (`watch` / `barcode` / `auto`; omitted for `user` scans), `filter`, `ext`, `depth` (`1` = selected directory only, N = N levels below it), `files`, `duration_ms` + `rate` (`scan_metrics` only), `errors` (always, even `0`), `skipped` (only when > 0, always last) |\n| `SLOW_SCAN` | Timed scan slower than 5 s (WARNING) | `dir`, `roots` (multi-root scans only), `files`, `duration_ms`, `errors` |\n| `SCAN_FAILED` | Scan exception (WARNING) | `dir`, `error` |\n| `SCAN_SKIPPED` | A file or entry was skipped during the walk (unreadable, unresolvable) — data loss visible by default (WARNING, deliberately unthrottled); the per-scan total rides on `SCAN_COMPLETE`\'s `skipped=` | `path`, `error` |\n| `SCAN_ROOT_SKIPPED` | A configured root missing on disk was excluded from the scan/watch set (DEBUG) | `root`, `reason` |\n| `WATCH_ENABLED` | Watcher set (re)built — user enable or scan re-target (INFO) | `roots` |\n| `WATCH_DISABLED` | Watcher set stopped — INFO on user disable, WARNING with `reason` on degradation | `roots`, `reason` (degradation only) |\n| `WATCH_ERROR` | One root\'s watcher died; the others keep watching (WARNING) | `root`, `error`, `remaining` |\n| `FILE_OPEN_CONFIG` | User opened config file (INFO) | `path` |\n| `FILE_OPEN_LOG` | User opened log file (INFO) | `path` |\n| `FILE_NOT_FOUND` | Launch or delete target missing (WARNING) | `path` |\n| `FILE_NOT_A_FILE` | Delete target is not a file (WARNING) | `path` |\n| `FILE_LAUNCHED` | User launched a file — audit (INFO) | `path`, `version` (optional), `user` (optional), `args` (optional) |\n| `FILE_LAUNCH_FAILED` | Launch failed or raised (ERROR) | `path`, `error` |\n| `FILE_DELETED` | File removed (INFO) | `path` |\n| `FILE_DELETE_FAILED` | Delete raised (ERROR) | `path`, `error` |\n| `FILE_EXPORTED` | Server-side export written for the web UI (CSV / image) — INFO on success, ERROR on failure | `kind`, `path`, `status` (`ok` / `failed`), `error` (failures only) |\n| `WORKFLOW_STEP` | Workflow step ran (INFO) | `index`, `total`, `action`, `result`, `phase` |\n| `WORKFLOW_STEP_FAILED` | Step raised (`failmode=warn` / `skip`) (WARNING) | `failmode`, `action` |\n| `WORKFLOW_ABORTED` | Step raised (`failmode=abort` or `on_failure=stop`) (ERROR) | `reason` |\n| `PROCESSING_FAILED` | Per-file error during scan processing (ERROR) | `path`, `error` |\n| `COMMAND_TIMEOUT` | Exec timeout (WARNING) | `timeout_s`, `command` |\n| `COMMAND_EXIT` | Exec finished (DEBUG) | `code`, `command` |\n| `COMMAND_FAILED` | Exec exception (ERROR) | `error`, `command` |\n| `COMMAND_OUTPUT` | Blocking command finished — captured stdout+stderr, INFO on success / WARNING otherwise | `code`, `command`, `output` (line breaks escaped as `\\n`; capped at 2000 chars of escaped text), `truncated` (`true`, appended only when cut) |\n| `TRACE` | Internal debug note from a subsystem (DEBUG) — plain prose, no key-value splitting | `component`, `msg` (line breaks escaped as `\\n`) |\n| `DEGRADED` | A degradation the app survives (WARNING) — single-line reason; real tracebacks stay owned by the crash hook | `component`, `operation`, `error` (line breaks escaped as `\\n`) |\n| `ODOC_CAPTURE` | macOS open-document capture flow (#188) — armed with the pump window, done with the captured count (INFO); `pid` lives on `APP_STARTED` | `stage` (`armed` / `done`), `timeout_s` (`armed`, only when > 0), `count` (`done`, only when > 0) |\n| `FILE_REVEALED` | Right-click → Reveal (DEBUG) | `path`, `status` (`ok` / `failed`), `error` (failures only) |\n| `EXTERNAL_OPENED` | Right-click → Open folder / Open terminal (DEBUG) | `kind` (`folder` / `terminal`), `path`, `status`, `reason` (optional), `error` (optional) |\n| `HASH_COMPUTED` | Right-click → Hash computed — INFO on `ok`, DEBUG on `failed` / `rejected` | `algorithm`, `path`, `status` (`ok` / `failed` / `rejected`), `duration_ms` (`ok` only), `error` (`failed` only), `reason` (`rejected` only) |\n| `TOAST` | UI toast notification mirrored into the log (DEBUG) | `source` (`server` / `web`), `kind`, `applied` (optional, server handoff events only), `msg` |\n| `WEB_CLIENT` | Web UI client connected / reconnected after an idle gap / disconnected after going silent (INFO; dedup per client IP; idle threshold 120 s) | `event` (`connected` / `reconnected` / `disconnected`), `ip`, `path` (`connected` / `reconnected`), `ua` (`connected` only, capped at 80 chars), `idle_s` (`disconnected` only) |\n| `BIND_CHANGED` | Server rebound between LAN exposure and loopback — status-bar LAN toggle (INFO) | `host`, `lan` |\n| `BIND_CHANGE_FAILED` | Rebind request failed; the server reverted to the previous address (WARNING) | `host`, `error` |\n| `SERVER_STARTED` | Background server first reached the serving state — the initial bind of the process (INFO; rebinds stay silent, they emit `BIND_CHANGED`) | `host`, `port` |\n\n## Examples\n\n```\n2026-08-29 13:01:15 - INFO - MACBOOKFA.LOCAL: CONFIG_LOADED path=/Users/falbany/.profiles mode="launch resolution" release="2026.1"\n2026-08-29 13:01:15 - INFO - MACBOOKFA.LOCAL: APP_STARTED pid=4321 version="0.11.0-rc.2" headless=false\n2026-08-29 13:01:15 - INFO - MACBOOKFA.LOCAL: SERVER_STARTED host="127.0.0.1" port=8088\n2026-08-29 13:01:15 - INFO - MACBOOKFA.LOCAL: WEB_CLIENT event="connected" ip="127.0.0.1" path=/ ua="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)"\n2026-08-29 13:01:15 - INFO - MACBOOKFA.LOCAL: SCAN_COMPLETE dir=base filter="" ext=* depth=10 files=284 duration_ms=25.657 rate=11069.10 errors=0\n2026-08-29 13:01:22 - INFO - MACBOOKFA.LOCAL: SCAN_COMPLETE dir=base trigger=watch filter="" ext=* depth=10 files=285 duration_ms=19.420 rate=14675.59 errors=0\n2026-08-29 13:01:30 - INFO - MACBOOKFA.LOCAL: FILE_LAUNCHED path=/Users/falbany/docs/README.md version="0.11.0-rc.2" user="falbany" args="-"\n2026-08-29 13:01:40 - INFO - MACBOOKFA.LOCAL: COMMAND_OUTPUT code=0 command="run_tests.cmd" output="42 passed\\n0 failed"\n2026-08-29 13:01:45 - ERROR - MACBOOKFA.LOCAL: CONFIG_INVALID path=/Users/falbany/.profiles line=12 col=3 error="ScannerError: mapping values are not allowed here"\n2026-08-29 13:01:51 - INFO - MACBOOKFA.LOCAL: APP_CLOSED uptime_s=36\n```\n\n> With `scan_metrics: false` the `SCAN_COMPLETE` line is still emitted,\n> without the `duration_ms=`/`rate=` tail:\n> `SCAN_COMPLETE dir=base filter="" ext=* depth=10 files=284 errors=0`.\n\n> The app emits SemVer versions (e.g. `0.11.0-rc.2`) since v0.9.0; older logs may\n> show CalVer strings such as `2026.8.0`.\n\n## Useful Grep Examples\n\n**All failed scans:**\n```bash\ngrep \'SCAN_FAILED\' profiles.log\n```\n\n**Largest scans by file count:**\n```bash\ngrep \'SCAN_COMPLETE\' profiles.log | awk -F\'files=\' \'{print $2 " " $0}\' | sort -nr | head\n```\n\n**Slowest scans (metrics-enabled sessions only):**\n```bash\ngrep \'SCAN_COMPLETE\' profiles.log | awk -F\'duration_ms=\' \'{print $2}\' | sort -nr | head\n```\n\n**Audit trail (who launched what):**\n```bash\ngrep \'FILE_LAUNCHED\' profiles.log\n```\n\n**Client connections (who opened the web UI):**\n```bash\ngrep \'WEB_CLIENT\' profiles.log\n```\n\n**Watch degradation post-mortem (which root dropped, what survived):**\n```bash\ngrep -E \'(WATCH_ERROR|WATCH_DISABLED.*reason=|SCAN_ROOT_SKIPPED)\' profiles.log\n```\n\n**All right-click reveal/launch failures:**\n```bash\ngrep -E \'(FILE_REVEALED.*status="failed"|FILE_LAUNCH_FAILED)\' profiles.log\n```\n\n## See Also\n\n- `src/profiles/core/telemetry/events.py` — event helper source of truth\n- `tests/core/telemetry/test_events.py` — one test per event\n'},{path:"performance-metrics-guide.md",group:"operations",pairId:"performance-metrics-guide",lang:null,title:"Performance Metrics Guide",content:`# Performance Metrics Guide
 
 > 🏠 **[Documentation Home](./README.md)** | 
 > ⚙️ **[Configuration](./configuration-profile.en.md)** | 
@@ -7966,14 +7967,13 @@ Add the \`scan_metrics\` setting to your \`defaults\` section:
 \`\`\`yaml
 defaults:
   scan_metrics: true
-  verbose: DEBUG
 \`\`\`
 
 **Available values**:
-- \`true\` (or \`yes\`, \`1\`, \`on\`) - Enable metrics logging
-- \`false\` (or \`no\`, \`0\`, \`off\`) - Disable metrics logging (default)
+- \`true\` (or \`yes\`, \`1\`, \`on\`) - Append \`duration_ms\` and \`rate\` metrics to each \`SCAN_COMPLETE\` log line (and emit \`SLOW_SCAN\` at WARNING if a scan exceeds 5 s)
+- \`false\` (or \`no\`, \`0\`, \`off\`) - Emit \`SCAN_COMPLETE\` without timing metrics (default)
 
-> **Note**: Metrics are logged at **DEBUG** level. You must set \`verbose: DEBUG\` to see them.
+> **Note**: \`SCAN_COMPLETE\` (including \`duration_ms\` and \`rate\` when \`scan_metrics: true\`) is logged at **INFO** level — visible at the default verbosity (\`verbose: INFO\`). See [Log File Format](./operations/log-format.md) for the full event grammar.
 
 ### Via Code (Programmatic API)
 
@@ -8003,27 +8003,26 @@ results = scan_and_process(
 
 ## 📈 Metrics Output
 
-When enabled, ProFiles logs the following metrics after each scan operation:
+When enabled, ProFiles appends \`duration_ms\` and \`rate\` to the \`SCAN_COMPLETE\` event logged after each scan operation:
 
 \`\`\`
-DEBUG Scan metrics: {'directory': '/path/to/scan', 
-                     'file_count': 150, 
-                     'duration_ms': 245.6, 
-                     'files_per_second': 610.7, 
-                     'depth': 10, 
-                     'error_count': 0}
+2026-08-29 13:01:15 - INFO - MACBOOKFA.LOCAL: SCAN_COMPLETE dir=/path/to/scan filter="" ext=.mttl depth=10 files=150 duration_ms=245.600 rate=610.75 errors=0
 \`\`\`
 
 ### Metric Fields
 
 | Field | Type | Description |
 |-------|------|-------------|
-| \`directory\` | string | Absolute path of the scanned directory |
-| \`file_count\` | integer | Number of files found matching criteria |
-| \`duration_ms\` | float | Total scan duration in milliseconds |
-| \`files_per_second\` | float | Throughput (files processed per second) |
+| \`dir\` | string | Scanned directory path (or first root on multi-root scans, with \`roots=N\`) |
+| \`trigger\` | string | Optional cause (\`watch\`, \`barcode\`, \`auto\`; omitted for explicit user scans) |
+| \`filter\` | string | Active filter expression (\`""\` when empty) |
+| \`ext\` | string | Extension filter (\`*\` for all) |
 | \`depth\` | integer | Effective scan depth: 1 = selected directory only, N = N levels below it |
-| \`error_count\` | integer | Number of errors encountered during scan |
+| \`files\` | integer | Number of files found matching criteria |
+| \`duration_ms\` | float | Total scan duration in milliseconds (emitted when \`scan_metrics: true\`) |
+| \`rate\` | float | Throughput in files processed per second (emitted when \`scan_metrics: true\`) |
+| \`errors\` | integer | Number of errors encountered during scan |
+| \`skipped\` | integer | Number of skipped entries (emitted only when \`> 0\`) |
 
 ---
 
@@ -8036,14 +8035,13 @@ Track scan performance over time to establish baselines:
 \`\`\`yaml
 defaults:
   scan_metrics: true
-  verbose: DEBUG
 \`\`\`
 
 **Example log output**:
 \`\`\`
-2026-08-03 10:15:23 DEBUG Scan metrics: {'file_count': 150, 'duration_ms': 245.6, 'files_per_second': 610.7}
-2026-08-03 10:20:45 DEBUG Scan metrics: {'file_count': 152, 'duration_ms': 251.3, 'files_per_second': 604.8}
-2026-08-03 10:25:12 DEBUG Scan metrics: {'file_count': 148, 'duration_ms': 238.9, 'files_per_second': 619.5}
+2026-08-29 10:15:23 - INFO - HOST: SCAN_COMPLETE dir=/path/to/scan filter="" ext=.mttl depth=10 files=150 duration_ms=245.600 rate=610.75 errors=0
+2026-08-29 10:20:45 - INFO - HOST: SCAN_COMPLETE dir=/path/to/scan filter="" ext=.mttl depth=10 files=152 duration_ms=251.300 rate=604.85 errors=0
+2026-08-29 10:25:12 - INFO - HOST: SCAN_COMPLETE dir=/path/to/scan filter="" ext=.mttl depth=10 files=148 duration_ms=238.900 rate=619.51 errors=0
 \`\`\`
 
 **Analysis**: Consistent performance around 600-620 files/second.
@@ -8089,11 +8087,7 @@ defaults:
 Monitor scans of very large directory trees (10,000+ files):
 
 \`\`\`
-DEBUG Scan metrics: {'directory': 'D:\\\\Production\\\\Tests', 
-                     'file_count': 15420, 
-                     'duration_ms': 3245.8, 
-                     'files_per_second': 4751.2, 
-                     'depth': 10}
+2026-08-29 13:05:00 - INFO - HOST: SCAN_COMPLETE dir=D:\\Production\\Tests filter="" ext=* depth=10 files=15420 duration_ms=3245.800 rate=4750.75 errors=0
 \`\`\`
 
 **Insight**: ~4750 files/sec on large tree indicates healthy performance.
@@ -8104,22 +8098,22 @@ DEBUG Scan metrics: {'directory': 'D:\\\\Production\\\\Tests',
 
 ### Metrics Not Appearing
 
-**Problem**: \`scan_metrics: true\` but no metrics in logs.
+**Problem**: \`scan_metrics: true\` but no \`duration_ms=\`/\`rate=\` in logs.
 
 **Solutions**:
-1. Verify \`verbose: DEBUG\` is set
+1. Verify \`verbose\` is \`INFO\` (the default) or \`DEBUG\` — \`WARNING\` or higher suppresses \`SCAN_COMPLETE\`
 2. Check log file path and permissions
-3. Ensure you're scanning a directory (not an empty one)
+3. Verify \`scan_metrics: true\` is in the active configuration
 
 \`\`\`yaml
 defaults:
-  verbose: DEBUG
+  verbose: INFO
   scan_metrics: true
 \`\`\`
 
 ### Slow Scan Performance
 
-**Symptoms**: \`files_per_second\` < 100
+**Symptoms**: \`rate\` < 100 (or \`SLOW_SCAN\` WARNING entries for scans over 5 s)
 
 **Possible causes**:
 1. **Network drive** - Scanning over network is slower
@@ -8143,14 +8137,14 @@ defaults:
 
 ### High Error Count
 
-**Problem**: \`error_count\` > 0 in metrics
+**Problem**: \`errors\` > 0 (or \`skipped\` > 0) in \`SCAN_COMPLETE\`
 
 **Possible causes**:
 1. Permission denied on some directories
 2. File system errors
 3. Locked files
 
-**Action**: Check logs for specific error messages and adjust permissions or exclusions.
+**Action**: Check \`SCAN_SKIPPED\` / \`PROCESSING_FAILED\` entries in \`profiles.log\` for specific paths and adjust permissions or exclusions.
 
 ---
 

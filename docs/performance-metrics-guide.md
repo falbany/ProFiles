@@ -27,14 +27,13 @@ Add the `scan_metrics` setting to your `defaults` section:
 ```yaml
 defaults:
   scan_metrics: true
-  verbose: DEBUG
 ```
 
 **Available values**:
-- `true` (or `yes`, `1`, `on`) - Enable metrics logging
-- `false` (or `no`, `0`, `off`) - Disable metrics logging (default)
+- `true` (or `yes`, `1`, `on`) - Append `duration_ms` and `rate` metrics to each `SCAN_COMPLETE` log line (and emit `SLOW_SCAN` at WARNING if a scan exceeds 5 s)
+- `false` (or `no`, `0`, `off`) - Emit `SCAN_COMPLETE` without timing metrics (default)
 
-> **Note**: Metrics are logged at **DEBUG** level. You must set `verbose: DEBUG` to see them.
+> **Note**: `SCAN_COMPLETE` (including `duration_ms` and `rate` when `scan_metrics: true`) is logged at **INFO** level — visible at the default verbosity (`verbose: INFO`). See [Log File Format](./operations/log-format.md) for the full event grammar.
 
 ### Via Code (Programmatic API)
 
@@ -64,27 +63,26 @@ results = scan_and_process(
 
 ## 📈 Metrics Output
 
-When enabled, ProFiles logs the following metrics after each scan operation:
+When enabled, ProFiles appends `duration_ms` and `rate` to the `SCAN_COMPLETE` event logged after each scan operation:
 
 ```
-DEBUG Scan metrics: {'directory': '/path/to/scan', 
-                     'file_count': 150, 
-                     'duration_ms': 245.6, 
-                     'files_per_second': 610.7, 
-                     'depth': 10, 
-                     'error_count': 0}
+2026-08-29 13:01:15 - INFO - MACBOOKFA.LOCAL: SCAN_COMPLETE dir=/path/to/scan filter="" ext=.mttl depth=10 files=150 duration_ms=245.600 rate=610.75 errors=0
 ```
 
 ### Metric Fields
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `directory` | string | Absolute path of the scanned directory |
-| `file_count` | integer | Number of files found matching criteria |
-| `duration_ms` | float | Total scan duration in milliseconds |
-| `files_per_second` | float | Throughput (files processed per second) |
+| `dir` | string | Scanned directory path (or first root on multi-root scans, with `roots=N`) |
+| `trigger` | string | Optional cause (`watch`, `barcode`, `auto`; omitted for explicit user scans) |
+| `filter` | string | Active filter expression (`""` when empty) |
+| `ext` | string | Extension filter (`*` for all) |
 | `depth` | integer | Effective scan depth: 1 = selected directory only, N = N levels below it |
-| `error_count` | integer | Number of errors encountered during scan |
+| `files` | integer | Number of files found matching criteria |
+| `duration_ms` | float | Total scan duration in milliseconds (emitted when `scan_metrics: true`) |
+| `rate` | float | Throughput in files processed per second (emitted when `scan_metrics: true`) |
+| `errors` | integer | Number of errors encountered during scan |
+| `skipped` | integer | Number of skipped entries (emitted only when `> 0`) |
 
 ---
 
@@ -97,14 +95,13 @@ Track scan performance over time to establish baselines:
 ```yaml
 defaults:
   scan_metrics: true
-  verbose: DEBUG
 ```
 
 **Example log output**:
 ```
-2026-08-03 10:15:23 DEBUG Scan metrics: {'file_count': 150, 'duration_ms': 245.6, 'files_per_second': 610.7}
-2026-08-03 10:20:45 DEBUG Scan metrics: {'file_count': 152, 'duration_ms': 251.3, 'files_per_second': 604.8}
-2026-08-03 10:25:12 DEBUG Scan metrics: {'file_count': 148, 'duration_ms': 238.9, 'files_per_second': 619.5}
+2026-08-29 10:15:23 - INFO - HOST: SCAN_COMPLETE dir=/path/to/scan filter="" ext=.mttl depth=10 files=150 duration_ms=245.600 rate=610.75 errors=0
+2026-08-29 10:20:45 - INFO - HOST: SCAN_COMPLETE dir=/path/to/scan filter="" ext=.mttl depth=10 files=152 duration_ms=251.300 rate=604.85 errors=0
+2026-08-29 10:25:12 - INFO - HOST: SCAN_COMPLETE dir=/path/to/scan filter="" ext=.mttl depth=10 files=148 duration_ms=238.900 rate=619.51 errors=0
 ```
 
 **Analysis**: Consistent performance around 600-620 files/second.
@@ -150,11 +147,7 @@ defaults:
 Monitor scans of very large directory trees (10,000+ files):
 
 ```
-DEBUG Scan metrics: {'directory': 'D:\\Production\\Tests', 
-                     'file_count': 15420, 
-                     'duration_ms': 3245.8, 
-                     'files_per_second': 4751.2, 
-                     'depth': 10}
+2026-08-29 13:05:00 - INFO - HOST: SCAN_COMPLETE dir=D:\Production\Tests filter="" ext=* depth=10 files=15420 duration_ms=3245.800 rate=4750.75 errors=0
 ```
 
 **Insight**: ~4750 files/sec on large tree indicates healthy performance.
@@ -165,22 +158,22 @@ DEBUG Scan metrics: {'directory': 'D:\\Production\\Tests',
 
 ### Metrics Not Appearing
 
-**Problem**: `scan_metrics: true` but no metrics in logs.
+**Problem**: `scan_metrics: true` but no `duration_ms=`/`rate=` in logs.
 
 **Solutions**:
-1. Verify `verbose: DEBUG` is set
+1. Verify `verbose` is `INFO` (the default) or `DEBUG` — `WARNING` or higher suppresses `SCAN_COMPLETE`
 2. Check log file path and permissions
-3. Ensure you're scanning a directory (not an empty one)
+3. Verify `scan_metrics: true` is in the active configuration
 
 ```yaml
 defaults:
-  verbose: DEBUG
+  verbose: INFO
   scan_metrics: true
 ```
 
 ### Slow Scan Performance
 
-**Symptoms**: `files_per_second` < 100
+**Symptoms**: `rate` < 100 (or `SLOW_SCAN` WARNING entries for scans over 5 s)
 
 **Possible causes**:
 1. **Network drive** - Scanning over network is slower
@@ -204,14 +197,14 @@ defaults:
 
 ### High Error Count
 
-**Problem**: `error_count` > 0 in metrics
+**Problem**: `errors` > 0 (or `skipped` > 0) in `SCAN_COMPLETE`
 
 **Possible causes**:
 1. Permission denied on some directories
 2. File system errors
 3. Locked files
 
-**Action**: Check logs for specific error messages and adjust permissions or exclusions.
+**Action**: Check `SCAN_SKIPPED` / `PROCESSING_FAILED` entries in `profiles.log` for specific paths and adjust permissions or exclusions.
 
 ---
 

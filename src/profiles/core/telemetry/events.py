@@ -540,10 +540,13 @@ def trace(logger: logging.Logger, *, component: str, message: str) -> None:
     """Emit TRACE — an internal debug note shaped for the grammar (§8).
 
     Plain prose, no key-value splitting: ``component`` attributes the
-    subsystem and ``message`` carries the note verbatim. Replaces the
+    subsystem and ``message`` carries the note verbatim, with line
+    breaks escaped (same rule as :func:`degraded`) so notes like a
+    ``str(exc)`` summary stay a single grammar-valid line. Replaces the
     raw ``logger.debug`` calls that used to bypass the events layer.
     """
-    logger.debug('TRACE component="%s" msg="%s"', component, message)
+    escaped = message.replace("\r\n", "\n").replace("\r", "\n").replace("\n", "\\n")
+    logger.debug('TRACE component="%s" msg="%s"', component, escaped)
 
 
 def degraded(logger: logging.Logger, *, component: str, operation: str, error: str) -> None:
