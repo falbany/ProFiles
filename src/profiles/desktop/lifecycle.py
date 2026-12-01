@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import logging
 import os
 import secrets
 import socket
@@ -14,6 +15,7 @@ from pathlib import Path
 import uvicorn
 
 from profiles.core.config.models import AppConfig
+from profiles.core.telemetry import events
 from profiles.desktop.instance import (
     InstanceManifest,
     prune_stale_manifests,
@@ -22,6 +24,9 @@ from profiles.desktop.instance import (
 )
 from profiles.server.app import create_app
 from profiles.server.state import ServerState
+
+# Telemetry logger (the "profiles" logger writes profiles.log).
+_LOGGER = logging.getLogger("profiles")
 
 _STARTUP_TIMEOUT_S = 10.0
 _GRACEFUL_STOP_TIMEOUT_S = 3.0
@@ -112,6 +117,12 @@ class BackgroundServer:
         self._thread: threading.Thread | None = None
         self._startup_error: BaseException | None = None
         self._sock: socket.socket | None = None
+        # SERVER_STARTED is announced once per instance, on the FIRST
+        # successful start (issue #268 §9): rebind() goes through
+        # stop()+start() and must stay silent (host switches carry
+        # BIND_CHANGED instead). Deliberately NOT reset by _reset(),
+        # which runs on every stop().
+        self._server_started_announced = False
 
     @property
     def is_running(self) -> bool:
@@ -202,12 +213,25 @@ class BackgroundServer:
                 raise ServerStartError(msg)
             if self.is_running and self._server is not None and self._server.started:
                 self._publish_instance_manifest()
+                self._announce_server_started()
                 return
             time.sleep(0.05)
 
         self.stop()
         msg = f"ProFiles server did not start within {timeout}s on {self.host}:{self.port}"
         raise ServerStartError(msg)
+
+    def _announce_server_started(self) -> None:
+        """Emit SERVER_STARTED on the first successful start (issue #268 §9).
+
+        The instance flag keeps rebinds (``stop()`` + ``start()``) and
+        revert retries silent — only the initial bind is logged;
+        subsequent host switches carry ``BIND_CHANGED``.
+        """
+        if self._server_started_announced:
+            return
+        self._server_started_announced = True
+        events.server_started(_LOGGER, host=self.host, port=self.port)
 
     def _publish_instance_manifest(self) -> None:
         """Advertise this instance in the temp dir for config handoff.

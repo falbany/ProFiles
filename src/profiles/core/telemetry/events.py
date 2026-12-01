@@ -75,7 +75,13 @@ def app_started(
 
 
 def app_closed(logger: logging.Logger, *, uptime_s: float) -> None:
-    """Emit APP_CLOSED."""
+    """Emit APP_CLOSED — the process is shutting down (issue #268 §7).
+
+    Emitted exactly once per process, on every mode's exit path, with
+    the uptime measured from the APP_STARTED anchor. Callers stay
+    silent when APP_STARTED never fired (e.g. a configuration failure
+    exited first) — an uptime without a start event is meaningless.
+    """
     logger.info("APP_CLOSED uptime_s=%.0f", uptime_s)
 
 
@@ -136,6 +142,17 @@ def toast(
         parts.append(f"applied={_bool(applied)}")
     parts.append(f"msg={_quote(message)}")
     logger.debug("TOAST %s", " ".join(parts))
+
+
+def server_started(logger: logging.Logger, *, host: str, port: int) -> None:
+    """Emit SERVER_STARTED — the server first reached the serving state (§9).
+
+    Logged once, on the FIRST successful bind of the process; rebinds
+    (``stop()`` + ``start()`` through :meth:`BackgroundServer.rebind`)
+    stay silent — host switches carry their own ``BIND_CHANGED`` event.
+    Complements ``BIND_CHANGED``, which only fires on rebinds.
+    """
+    logger.info('SERVER_STARTED host="%s" port=%d', host, port)
 
 
 def bind_changed(logger: logging.Logger, *, host: str, lan: bool) -> None:
