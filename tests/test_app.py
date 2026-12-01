@@ -5,9 +5,11 @@ Also tests profiles.__init__ package metadata and __main__ entry point.
 
 from __future__ import annotations
 
+import os
 import sys
 from importlib.metadata import PackageNotFoundError
 from pathlib import Path
+from unittest.mock import MagicMock
 
 import pytest
 from packaging.version import Version
@@ -401,6 +403,109 @@ class TestRun:
         # The fix must be copy-pasteable, not a vague "stop the other instance"
         assert "kill $(lsof -ti:8099 -sTCP:LISTEN)" in err
         assert "another process is already using this port" in err.lower()
+
+
+class TestRunAppStarted:
+    """run() emits exactly one APP_STARTED per process, in every mode (#268 §5).
+
+    Today only headless-with-file emits it (gated inside run_headless);
+    the contract under #268 §5 is: pid first, emitted once from the
+    common path — GUI, server-only AND headless runs all get it.
+    """
+
+    @staticmethod
+    def _patch_run_environment(mocker) -> MagicMock:  # type: ignore[no-untyped-def]
+        """Make run() cheap and isolate its APP_STARTED emission."""
+        mocker.patch("profiles.app.configure_logger")
+        config = mocker.MagicMock()
+        config.verbose = "INFO"
+        mocker.patch("profiles.app.load_config", return_value=config)
+        return mocker.patch("profiles.app.events.app_started")
+
+    def test_gui_run_emits_once(self, mocker) -> None:  # type: ignore[no-untyped-def]
+        mocker.patch.object(ProFileApp, "_run_web_gui")
+        mock_app_started = self._patch_run_environment(mocker)
+
+        app = ProFileApp()
+        app.run()
+
+        assert mock_app_started.call_count == 1
+        kwargs = mock_app_started.call_args.kwargs
+        assert kwargs["pid"] == os.getpid()
+        assert kwargs["headless"] is False
+        assert kwargs["version"] is app._config.release
+        assert app._started_at is not None  # uptime anchor for APP_CLOSED
+
+    def test_server_only_run_emits_once(self, mocker) -> None:  # type: ignore[no-untyped-def]
+        mocker.patch.object(ProFileApp, "_run_server_only")
+        mock_app_started = self._patch_run_environment(mocker)
+
+        app = ProFileApp(server_only=True)
+        app.run()
+
+        assert mock_app_started.call_count == 1
+        kwargs = mock_app_started.call_args.kwargs
+        assert kwargs["pid"] == os.getpid()
+        assert kwargs["headless"] is False
+
+    def test_headless_run_emits_once(self, mocker) -> None:  # type: ignore[no-untyped-def]
+        mocker.patch.object(ProFileApp, "run_headless", return_value=0)
+        mock_app_started = self._patch_run_environment(mocker)
+
+        app = ProFileApp(headless=True)
+        with pytest.raises(SystemExit):
+            app.run()
+
+        assert mock_app_started.call_count == 1
+        kwargs = mock_app_started.call_args.kwargs
+        assert kwargs["pid"] == os.getpid()
+        assert kwargs["headless"] is True
+
+    def test_headless_with_file_emits_once(self, mocker, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+        """The historical headless-with-file path emits APP_STARTED exactly once."""
+        f = tmp_path / "test.mttl"
+        f.write_text("", encoding="utf-8")
+        mocker.patch("profiles.app.configure_logger")
+        mocker.patch("profiles.app.load_config")
+        mocker.patch(
+            "profiles.core.actions.launch_selected_file",
+            return_value=mocker.MagicMock(
+                status=profiles.core.actions.ActionStatus.SUCCESS,
+                message="ok",
+                path=f,
+            ),
+        )
+        mock_app_started = mocker.patch("profiles.app.events.app_started")
+
+        app = ProFileApp(headless=True)
+        with pytest.raises(SystemExit):
+            app.run(file=str(f))
+
+        assert mock_app_started.call_count == 1
+
+    def test_run_headless_direct_never_emits(self, mocker, tmp_path: Path) -> None:  # type: ignore[no-untyped-def]
+        """APP_STARTED is run()'s job — run_headless must not re-emit it."""
+        f = tmp_path / "test.mttl"
+        f.write_text("", encoding="utf-8")
+        mocker.patch("profiles.app.configure_logger")
+        mocker.patch("profiles.app.load_config")
+        mocker.patch(
+            "profiles.core.actions.launch_selected_file",
+            return_value=mocker.MagicMock(
+                status=profiles.core.actions.ActionStatus.SUCCESS,
+                message="ok",
+                path=f,
+            ),
+        )
+        mock_app_started = mocker.patch("profiles.app.events.app_started")
+
+        app = ProFileApp(headless=True)
+        app._logger = mocker.MagicMock()
+        app._config = mocker.MagicMock()
+        exit_code = app.run_headless(file_path=f)
+
+        assert exit_code == 0
+        mock_app_started.assert_not_called()
 
 
 class TestWebGuiBusyPortResolution:

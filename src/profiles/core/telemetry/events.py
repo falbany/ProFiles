@@ -45,13 +45,22 @@ def _quote(s: str) -> str:
 def app_started(
     logger: logging.Logger,
     *,
+    pid: int,
     version: str,
     headless: bool,
     python_version: str = "",
     os_name: str = "",
 ) -> None:
-    """Emit APP_STARTED, optionally with the running environment snapshot."""
-    parts = [f'version="{version}"', f"headless={_bool(headless)}"]
+    """Emit APP_STARTED — the per-process instance marker and uptime anchor.
+
+    ``pid`` is the first field, always present (issue #268 §5): it
+    disambiguates interleaved instances after a desktop handoff. The
+    emission itself lives on the common ``run()`` path in
+    ``profiles.app`` so every mode (GUI, server-only, headless) gets it
+    exactly once per process. ``python``/``os`` are the optional
+    environment snapshot, appended when provided.
+    """
+    parts = [f"pid={pid}", f'version="{version}"', f"headless={_bool(headless)}"]
     if python_version:
         parts.append(f'python="{python_version}"')
     if os_name:

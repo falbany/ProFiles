@@ -23,7 +23,7 @@ Every line follows this shape:
 
 | Event | When emitted | Fields |
 |---|---|---|
-| `APP_STARTED` | App startup | `version`, `headless` |
+| `APP_STARTED` | App startup — exactly once per process, from the common `run()` path (every mode: GUI, server-only, headless); anchors `APP_CLOSED` uptime | `pid`, `version`, `headless`, `python` (optional), `os` (optional) |
 | `APP_CLOSED` | App shutdown | `uptime_s` |
 | `APP_RESTARTING` | About to spawn new instance | — |
 | `APP_LAUNCHED` | New process spawned | `command` |
@@ -74,7 +74,7 @@ Every line follows this shape:
 ## Examples
 
 ```
-2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: APP_STARTED version="0.11.0-rc.2" headless=false
+2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: APP_STARTED pid=4321 version="0.11.0-rc.2" headless=false
 2026-08-29 13:01:15 - INFO  - MACBOOKFA.LOCAL: SCAN_COMPLETE dir="base" filter="" ext=* depth=10 files=284 duration_ms=25.657 rate=11069.10 errors=0
 2026-08-29 13:01:22 - INFO  - MACBOOKFA.LOCAL: THEME_SWITCHED value=dark warnings=2
 2026-08-29 13:01:22 - WARNING - MACBOOKFA.LOCAL: WCAG_CONTRAST_FAINT pair="border/surface" ratio=4.22 fg=#7A7680 bg=#121212

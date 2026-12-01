@@ -92,10 +92,13 @@ class TestQuote:
 
 class TestAppEvents:
     def test_started(self, caplog: pytest.LogCaptureFixture) -> None:
+        """pid is the first field of APP_STARTED (issue #268 §5)."""
         logger = logging.getLogger("test_started")
         with caplog.at_level(logging.INFO, logger=logger.name):
-            app_started(logger, version="1.0.0", headless=False)
-        assert 'APP_STARTED version="1.0.0" headless=false' in caplog.text
+            app_started(logger, pid=4242, version="1.0.0", headless=False)
+        assert (
+            caplog.records[0].getMessage() == 'APP_STARTED pid=4242 version="1.0.0" headless=false'
+        )
 
     def test_started_with_environment(self, caplog: pytest.LogCaptureFixture) -> None:
         """APP_STARTED carries the Python version and OS when provided."""
@@ -103,20 +106,22 @@ class TestAppEvents:
         with caplog.at_level(logging.INFO, logger=logger.name):
             app_started(
                 logger,
+                pid=7,
                 version="2026.8.0",
                 headless=False,
                 python_version="3.11.4",
                 os_name="Windows 11",
             )
-        assert 'APP_STARTED version="2026.8.0" headless=false' in caplog.text
-        assert 'python="3.11.4"' in caplog.text
-        assert 'os="Windows 11"' in caplog.text
+        assert (
+            caplog.records[0].getMessage() == 'APP_STARTED pid=7 version="2026.8.0" headless=false '
+            'python="3.11.4" os="Windows 11"'
+        )
 
     def test_started_headless(self, caplog: pytest.LogCaptureFixture) -> None:
         logger = logging.getLogger("test_started_headless")
         with caplog.at_level(logging.INFO, logger=logger.name):
-            app_started(logger, version="1.0.0", headless=True)
-        assert 'APP_STARTED version="1.0.0" headless=true' in caplog.text
+            app_started(logger, pid=99, version="1.0.0", headless=True)
+        assert caplog.records[0].getMessage() == 'APP_STARTED pid=99 version="1.0.0" headless=true'
 
     def test_closed(self, caplog: pytest.LogCaptureFixture) -> None:
         logger = logging.getLogger("test_closed")
@@ -763,7 +768,7 @@ class TestGrammarRegression:
         assert m.group(2) == "SCAN_COMPLETE"
 
     def test_app_started_parses(self) -> None:
-        line = '2026-08-29 13:01:15 - INFO  - HOST: APP_STARTED version="1.0.0" headless=false'
+        line = '2026-08-29 13:01:15 - INFO  - HOST: APP_STARTED pid=1234 version="1.0.0" headless=false'
         m = GRAMMAR_RE.match(line)
         assert m is not None, f"Grammar failed: {line}"
 

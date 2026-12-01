@@ -10,8 +10,10 @@ from __future__ import annotations
 import argparse
 import ipaddress
 import logging
+import os
 import platform
 import sys
+import time
 from pathlib import Path
 
 from profiles.core import AppConfig, actions, load_config
@@ -135,6 +137,9 @@ class ProFileApp:
         # known — a folder-search-resolved launch ("cwd"/"launcher") is
         # then never forwarded over a handoff (issue #188).
         self._launch_source = "explicit"
+        # Monotonic timestamp taken alongside the APP_STARTED emission in
+        # run() (issue #268 §5) — the uptime anchor for APP_CLOSED.
+        self._started_at: float | None = None
 
     @staticmethod
     def _parse_log_level(verbose: str) -> int:
@@ -283,6 +288,22 @@ class ProFileApp:
         # Step 3: Reconfigure logging with the determined level
         self._logger = self._setup_logging(log_level)
 
+        # Step 3b: APP_STARTED from the common path — exactly once per
+        # process, in every mode (GUI, server-only, headless; issue #268
+        # §5). pid disambiguates interleaved instances after a desktop
+        # handoff; the monotonic timestamp anchors APP_CLOSED uptime.
+        _config = self._config
+        assert _config is not None  # loaded in Step 1
+        self._started_at = time.monotonic()
+        events.app_started(
+            self._logger,
+            pid=os.getpid(),
+            version=_config.release,
+            headless=self._headless,
+            python_version=platform.python_version(),
+            os_name=f"{platform.system()} {platform.release()}",
+        )
+
         # Step 4: Branch to headless mode if requested
         if self._headless:
             try:
@@ -314,8 +335,6 @@ class ProFileApp:
             port: TCP port to serve on.
             host: Bind address; defaults to the ``--host`` CLI value.
         """
-        import time
-
         from profiles.desktop.lifecycle import (
             BackgroundServer,
             ServerStartError,
@@ -456,6 +475,9 @@ class ProFileApp:
     def run_headless(self, file_path: str | Path | None = None) -> int:
         """Run in headless/CLI mode for automated file launching.
 
+        APP_STARTED is not emitted here: run() emits it once per process
+        on the common path (issue #268 §5).
+
         Args:
             file_path: Path to file to launch. If None, scans directories
                 from config and launches files matching criteria.
@@ -469,15 +491,7 @@ class ProFileApp:
         assert _logger is not None
         assert _config is not None
 
-        if file_path:
-            events.app_started(
-                _logger,
-                version=_config.release,
-                headless=True,
-                python_version=platform.python_version(),
-                os_name=f"{platform.system()} {platform.release()}",
-            )
-        else:
+        if not file_path:
             events.scan_complete(
                 _logger,
                 directory="<headless-all>",
