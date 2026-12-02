@@ -40,6 +40,7 @@ _BENCHMARK_RUNS = 2
 #: Files each scenario must match on the planted tree, in ``SCENARIOS`` order.
 _EXPECTED_FILES = {
     "plain": _TOTAL_FILES,
+    "plain_multi_root": _TOTAL_FILES,
     "substring": _MEDIUM_FILES,
     "extension": _MEDIUM_FILES,
     "operators": _BIG_FILES + _MEDIUM_FILES,

@@ -740,44 +740,39 @@ class TestScanTriggerAttribution:
 class TestScanSkippedAttribution:
     """The pipeline counts SCAN_SKIPPED emissions into skipped=N (#268 §4)."""
 
-    def test_resolve_failure_logs_warning_and_skipped_1(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
+    def test_config_resolved_once_per_root(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A resolve-OSError skip emits a WARNING record and skipped=1 on SCAN_COMPLETE.
+        """``_resolve_scan_config`` runs once per root, not N+1 (#298.2).
 
-        Given: two disjoint roots (dedupe active), one file unresolvable
-        When: the scan runs
-        Then: exactly one SCAN_SKIPPED at WARNING and the scan line ends
-            with ``errors=0 skipped=1``
+        The pipeline pre-resolves the first root (shared by the log line and
+        the walk) and each later root resolves once inside its own error
+        scope. A two-root scan therefore resolves exactly twice — the old
+        code resolved three times (one for the log depth, one per root).
+        A single-root scan resolves once, not twice.
         """
         root_a = tmp_path / "a"
         root_b = tmp_path / "b"
         root_a.mkdir()
         root_b.mkdir()
-        (root_a / "good.pdf").write_text("x", encoding="utf-8")
-        (root_a / "bad.pdf").write_text("x", encoding="utf-8")
-        (root_b / "other.pdf").write_text("x", encoding="utf-8")
-        bad = root_a / "bad.pdf"
+        (root_a / "a.pdf").write_text("x", encoding="utf-8")
+        (root_b / "b.pdf").write_text("x", encoding="utf-8")
 
-        original_resolve = Path.resolve
+        original_resolve = scanner._resolve_scan_config
+        calls: list[str] = []
 
-        def flaky_resolve(self: Path, *args: object, **kwargs: object) -> Path:  # type: ignore[no-untyped-def]
-            if str(self) == str(bad):
-                raise OSError("resolved link out of scope")
-            return original_resolve(self)
+        def counting_resolve(directory: str, *args: object, **kwargs: object):  # type: ignore[no-untyped-def]
+            calls.append(directory)
+            return original_resolve(directory, *args, **kwargs)
 
-        monkeypatch.setattr(Path, "resolve", flaky_resolve)
+        monkeypatch.setattr(scanner, "_resolve_scan_config", counting_resolve)
 
-        with caplog.at_level(logging.DEBUG, logger="profiles"):
-            results = scan_and_process([str(root_a), str(root_b)], recursive=True)
+        scan_and_process([str(root_a), str(root_b)], recursive=True)
+        assert len(calls) == 2
 
-        assert [r.filename for r in results] == ["good.pdf", "other.pdf"]
-        skipped_records = [r for r in caplog.records if "SCAN_SKIPPED" in r.message]
-        assert len(skipped_records) == 1
-        assert skipped_records[0].levelno == logging.WARNING
-        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
-        assert len(complete) == 1
-        assert complete[0].endswith("errors=0 skipped=1")
+        calls.clear()
+        scan_and_process(str(root_a), recursive=True)
+        assert len(calls) == 1
 
     def test_three_skips_render_skipped_3(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog

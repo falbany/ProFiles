@@ -8,7 +8,11 @@ protect it).
 
 from __future__ import annotations
 
+import os
+import tempfile
 from pathlib import Path
+
+import pytest
 
 from profiles.core.processing.scanner import _scan_and_filter, scan_and_process
 
@@ -82,3 +86,55 @@ class TestOverlappingRootsDedupe:
         assert len(set(names_combined)) == len(names_combined)
         assert set(names_combined) == names_a | names_sub
         assert len(names_combined) == len(names_a | names_sub)
+
+
+def _can_symlink() -> bool:
+    """Best-effort probe: can this platform/user create a symlink here?"""
+    try:
+        probe = Path(tempfile.gettempdir()) / f"profiles_symlink_probe_{os.getpid()}"
+        os.symlink(str(probe.parent), str(probe))
+        probe.unlink()
+        return True
+    except OSError:
+        return False
+
+
+class TestRootAliasDedupe:
+    """Root spellings that name the same tree collapse to one dedupe key (#298.1).
+
+    The per-root canonical prefix rewrites every root to its resolved form,
+    so overlapping/duplicate/``.``/``..``/symlink spellings of the same tree
+    all yield each file exactly once — with no per-file ``resolve()``.
+    """
+
+    def test_dot_and_dotdot_roots_yield_each_file_once(self, tmp_path: Path) -> None:
+        """``[root, root/., root/sub/..]`` spell the same tree three ways."""
+        root = tmp_path / "a"
+        root.mkdir()
+        (root / "top.pdf").write_text("x", encoding="utf-8")
+        (root / "sub").mkdir()
+        (root / "sub" / "nested.pdf").write_text("x", encoding="utf-8")
+
+        results = scan_and_process(
+            [str(root), str(root / "."), str(root / "sub" / "..")], recursive=True
+        )
+
+        rel = lambda r: Path(r.path).relative_to(tmp_path).as_posix()  # noqa: E731
+        names = [rel(r) for r in results]
+        assert len(set(names)) == len(names)
+        assert set(names) == {"a/top.pdf", "a/sub/nested.pdf"}
+
+    @pytest.mark.skipif(not _can_symlink(), reason="no symlink support")
+    def test_symlink_root_alias_yields_each_file_once(self, tmp_path: Path) -> None:
+        """A symlink to a real root dedupes against the real root."""
+        real = tmp_path / "real"
+        real.mkdir()
+        (real / "x.pdf").write_text("x", encoding="utf-8")
+        (real / "y.pdf").write_text("x", encoding="utf-8")
+        link = tmp_path / "link"
+        os.symlink(str(real), str(link), target_is_directory=True)
+
+        results = scan_and_process([str(real), str(link)], recursive=True)
+
+        names = sorted(Path(r.path).name for r in results)
+        assert names == ["x.pdf", "y.pdf"]

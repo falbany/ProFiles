@@ -228,6 +228,13 @@ def effective_search_boundary(
     return (eff_depth if recursive else 0, eff_exclude_dirs)
 
 
+#: A resolved scan config: ``(effective_recursive, effective_depth,
+#: effective_exclude_dirs, effective_exclude_files)`` — the exact tuple
+#: :func:`_resolve_scan_config` returns. Pre-resolving the first root once
+#: (shared by the log line and the walk) is #298.2.
+ResolvedScanConfig = tuple[bool, int, tuple[str, ...], tuple[str, ...]]
+
+
 def _extension_filter(extension: str) -> Callable[[str], bool] | None:
     """Build a file-name predicate for *extension*, or ``None`` when not filtering.
 
@@ -245,33 +252,47 @@ def _extension_filter(extension: str) -> Callable[[str], bool] | None:
     return _predicate
 
 
-def _register_abs_path(
-    file_path: Path,
-    seen_paths: set[str],
-    on_skip: Callable[[], None] | None = None,
-) -> bool:
-    """Register the resolved absolute path of *file_path* in *seen_paths*.
+def _canonical_root(directory: str) -> Path:
+    """Resolve a scan root once; fall back to ``abspath`` if resolve fails.
 
-    Returns ``False`` when the file was skipped (unresolvable, logged via
-    ``SCAN_SKIPPED``) or already seen — so multi-root over-relapped scans
-    yield each physical file exactly once.
-
-    *on_skip* is invoked once per real skip — i.e. only in the
-    resolve-OSError branch — so the pipeline's ``skipped=N`` total counts
-    exactly the ``SCAN_SKIPPED`` emissions. A ``seen_paths`` dedupe hit
-    is NOT a skip: it emits no event and never counts (#268 §4, Review
-    Focus 5).
+    Multi-root dedupe (#298.1) canonicalizes each *root* once instead of
+    resolving every candidate file (a realpath walk with several syscalls
+    per file). Overlapping roots, duplicate roots, ``.``/``..`` spellings
+    and root-level symlink aliases all collapse to the same canonical
+    prefix. A root that cannot be resolved still scans via its absolute
+    path; it never emits ``SCAN_SKIPPED`` (per-file resolve skips are gone).
     """
     try:
-        abs_path = str(file_path.resolve())
-    except OSError as exc:
-        if on_skip is not None:
-            on_skip()
-        _events.scan_skipped(logger, path=str(file_path), error=str(exc))
+        return Path(directory).resolve()
+    except OSError:
+        return Path(os.path.abspath(directory))
+
+
+def _dedupe_key(path_str: str, root_prefix: str, canonical_prefix: str) -> str:
+    """Canonical, case-normalized key for a file under one scan root.
+
+    Rewrites the (unresolved) *root_prefix* to the *canonical_prefix* so
+    the same physical file reached through different root spellings yields
+    the same key, then ``os.path.normcase`` folds case (Windows) so
+    ``A/x`` and ``a/x`` dedupe. Files not under *root_prefix* key by their
+    own (normalized) path.
+    """
+    if path_str.startswith(root_prefix):
+        key = canonical_prefix + path_str[len(root_prefix) :]
+    else:
+        key = path_str
+    return os.path.normcase(key)
+
+
+def _register_canonical_path(key: str, seen_paths: set[str]) -> bool:
+    """Register *key*; return ``False`` on a dedupe collision (not a skip).
+
+    A collision is never a skip: it emits no event and never counts toward
+    ``skipped=N`` (#268 §4, Review Focus 5).
+    """
+    if key in seen_paths:
         return False
-    if abs_path in seen_paths:
-        return False
-    seen_paths.add(abs_path)
+    seen_paths.add(key)
     return True
 
 
@@ -286,6 +307,7 @@ def _iter_directory_files(
     recursive_override: bool | None = None,
     max_depth_override: int | None = None,
     count_skip: Callable[[], None] | None = None,
+    resolved: ResolvedScanConfig | None = None,
 ) -> list[Path]:
     """Scan one root directory and return file paths passing the scan config.
 
@@ -297,21 +319,28 @@ def _iter_directory_files(
     Both overrides thread straight into :func:`_resolve_scan_config`;
     *max_depth_override* is an explicit depth override; ``None`` = defer
     to config-entry/config/default precedence.
+
+    *resolved* (when provided) is the pre-resolved scan config for this
+    root, reused instead of calling :func:`_resolve_scan_config` again
+    (#298.2) — the pipeline resolves the first root once and shares the
+    tuple between the log line and the walk.
     """
+    if resolved is None:
+        resolved = _resolve_scan_config(
+            directory,
+            recursive,
+            exclude_dirs,
+            exclude_files,
+            config,
+            recursive_override=recursive_override,
+            max_depth_override=max_depth_override,
+        )
     (
         effective_recursive,
         effective_depth,
         effective_exclude_dirs,
         effective_exclude_files,
-    ) = _resolve_scan_config(
-        directory,
-        recursive,
-        exclude_dirs,
-        exclude_files,
-        config,
-        recursive_override=recursive_override,
-        max_depth_override=max_depth_override,
-    )
+    ) = resolved
 
     def _on_entry_skip(path: str, error: str) -> None:
         if count_skip is not None:
@@ -445,6 +474,7 @@ def _scan_and_filter(
     recursive_override: bool | None = None,
     max_depth_override: int | None = None,
     count_skip: Callable[[], None] | None = None,
+    first_resolved: ResolvedScanConfig | None = None,
 ) -> Iterator[tuple[Path, str, str, FileAttrs | None]]:
     """Shared scanning + filtering generator used by all ``scan_*`` functions.
 
@@ -476,6 +506,10 @@ def _scan_and_filter(
 emission (walk skips and resolve failures alike), so the caller can \
 total them into the scan line's ``skipped=N`` field (#268 §4). Dedupe \
 collisions are not skips and never invoke it. Must not raise.
+        first_resolved: Pre-resolved scan config for the **first non-empty** \
+root, threaded from the pipeline so the log line and the walk share one \
+resolution instead of resolving it twice (#298.2). ``None`` lets every root \
+resolve once inside its own per-root error scope.
 
     Yields:
         Tuples of (absolute Path, display path str, full suffix str, \
@@ -488,6 +522,26 @@ reached via different paths will only be yielded once).
     # Deduplicate only when several roots could yield the same file
     # (e.g. ``A`` and ``A/sub``); a single root cannot repeat itself.
     dedupe = len(directory_list) > 1
+
+    # Dedupe canonicalization (#298.1): each root is resolved ONCE (not per
+    # file), and a file's dedupe key is its root-relative path with the root
+    # rewritten to its canonical form, then normcase'd. Overlapping roots,
+    # duplicate roots, ``.``/``..`` spellings and root-level symlink aliases
+    # all collapse to the same key; there are no per-file syscalls.
+    canonical_prefixes = (
+        {
+            directory: os.path.normcase(str(_canonical_root(directory))) + os.sep
+            for directory in directory_list
+            if directory
+        }
+        if dedupe
+        else {}
+    )
+    # Track the first non-empty root: it is the one whose pre-resolved config
+    # (``first_resolved``) the pipeline shares with the log line (#298.2).
+    # Empty entries are skipped by the walk, so a literal index-0 check would
+    # misattribute the tuple when the first entry is empty.
+    first_root: str | None = None
 
     # The query is identical for every directory: decide once per scan
     # whether candidates need a stat snapshot (#227 zero-stat gate).
@@ -503,6 +557,8 @@ reached via different paths will only be yielded once).
         for directory in directory_list:
             if not directory:
                 continue
+            if first_root is None:
+                first_root = directory
             try:
                 base_path = Path(directory)
                 files = _iter_directory_files(
@@ -515,11 +571,17 @@ reached via different paths will only be yielded once).
                     recursive_override=recursive_override,
                     max_depth_override=max_depth_override,
                     count_skip=count_skip,
+                    resolved=first_resolved if directory == first_root else None,
                 )
                 for file_path in files:
                     full_suffix = "".join(file_path.suffixes)
 
-                    if dedupe and not _register_abs_path(file_path, seen_paths, on_skip=count_skip):
+                    if dedupe and not _register_canonical_path(
+                        _dedupe_key(
+                            str(file_path), str(base_path) + os.sep, canonical_prefixes[directory]
+                        ),
+                        seen_paths,
+                    ):
                         continue
 
                     display_path = _compute_display_path(file_path, base_path)
@@ -538,9 +600,12 @@ reached via different paths will only be yielded once).
         UNMATCHED — the match needs the stat snapshot, which
         :func:`_stat_candidates` collects and applies (#293).
         """
+        nonlocal first_root
         for directory in directory_list:
             if not directory:
                 continue
+            if first_root is None:
+                first_root = directory
             try:
                 base_path = Path(directory)
                 files = _iter_directory_files(
@@ -553,11 +618,17 @@ reached via different paths will only be yielded once).
                     recursive_override=recursive_override,
                     max_depth_override=max_depth_override,
                     count_skip=count_skip,
+                    resolved=first_resolved if directory == first_root else None,
                 )
                 for file_path in files:
                     full_suffix = "".join(file_path.suffixes)
 
-                    if dedupe and not _register_abs_path(file_path, seen_paths, on_skip=count_skip):
+                    if dedupe and not _register_canonical_path(
+                        _dedupe_key(
+                            str(file_path), str(base_path) + os.sep, canonical_prefixes[directory]
+                        ),
+                        seen_paths,
+                    ):
                         continue
 
                     yield file_path, _compute_display_path(file_path, base_path), full_suffix
@@ -712,15 +783,29 @@ candidates during collection. Must not raise.
     # included (#268 §1 amendment: metrics are always on).
     roots = [directories] if isinstance(directories, str) else [d for d in directories if d]
     timer = None
+    first_resolved: ResolvedScanConfig | None = None
     if roots:
-        # The log's depth (#253): the explicit override when the client
-        # sent one, else the resolved config depth of the first root
-        # (multi-root web scans carry one picked depth for every root).
-        log_depth = effective_search_boundary(
-            str(roots[0]), config, recursive=True, max_depth_override=max_depth_override
-        )[0]
+        # Resolve the first root ONCE and share the tuple between the log
+        # line and the walk (#298.2): previously the log depth called
+        # effective_search_boundary (→ _resolve_scan_config) and the walk
+        # resolved the same root again. The depth is independent of
+        # recursive/excludes/recursive_override, so first_resolved[1] equals
+        # the former effective_search_boundary(...)[0].
+        first_resolved = _resolve_scan_config(
+            str(roots[0]),
+            recursive,
+            exclude_dirs,
+            exclude_files,
+            config,
+            recursive_override=recursive_override,
+            max_depth_override=max_depth_override,
+        )
         timer = ScanTimer(
-            roots, depth=log_depth, extension=extension, filter_text=filter_text, trigger=trigger
+            roots,
+            depth=first_resolved[1],
+            extension=extension,
+            filter_text=filter_text,
+            trigger=trigger,
         )
     timer_cm = timer if timer is not None else contextlib.nullcontext()
 
@@ -749,6 +834,7 @@ candidates during collection. Must not raise.
                     # finish() renders skipped=N (#268 §4). No timer →
                     # no scan line → nothing to count.
                     count_skip=timer.record_skip if timer is not None else None,
+                    first_resolved=first_resolved,
                 ),
                 start=1,
             ):
