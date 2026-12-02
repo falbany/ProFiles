@@ -1324,3 +1324,92 @@ def test_effective_search_boundary_honors_max_depth_override(tmp_path: Path) -> 
         str(tmp_path), cfg, recursive=False, max_depth_override=2
     )
     assert nonrec_depth == 0  # non-recursive still forces root-only (existing contract)
+
+
+class TestComputeDisplayPath:
+    """String prefix-strip == Path.relative_to everywhere it succeeded (#291)."""
+
+    def test_under_base_returns_relative(self, tmp_path: Path) -> None:
+        base = tmp_path / "root"
+        deep = base / "sub" / "file.mttl"
+        assert scanner._compute_display_path(deep, base) == str(Path("sub") / "file.mttl")
+
+    def test_outside_base_falls_back_to_absolute(self, tmp_path: Path) -> None:
+        base = tmp_path / "root"
+        outside = tmp_path / "other" / "file.mttl"
+        assert scanner._compute_display_path(outside, base) == str(outside)
+
+    def test_prefix_sibling_not_treated_as_under_base(self, tmp_path: Path) -> None:
+        # /root vs /root-other: a bare-prefix match would wrongly relativize.
+        base = tmp_path / "root"
+        sibling = tmp_path / "root-other" / "file.mttl"
+        assert scanner._compute_display_path(sibling, base) == str(sibling)
+
+    def test_matches_relative_to_on_generated_trees(self, tmp_path: Path) -> None:
+        base = tmp_path / "root"
+        for sub in ("a", "b/c", "d/e/f"):
+            (base / sub).mkdir(parents=True)
+            (base / sub / "f.mttl").write_text("x", encoding="utf-8")
+        files = sorted(base.rglob("*.mttl"))
+        expected = [f.relative_to(base) for f in files]
+        got = [scanner._compute_display_path(f, base) for f in files]
+        assert got == [str(e) for e in expected]
+
+
+class TestChunkedDispatch:
+    """Chunked parallel dispatch keeps order and per-file failure semantics (#292)."""
+
+    @staticmethod
+    def _candidates(tmp_path: Path, count: int) -> list[tuple[Path, str, str, None]]:
+        return [
+            (tmp_path / f"f{i:05d}.mttl", f"f{i:05d}.mttl", ".mttl", None) for i in range(count)
+        ]
+
+    def test_order_preserved_across_chunk_boundaries(self, tmp_path: Path) -> None:
+        files = self._candidates(tmp_path, 500)
+        results, errors = scanner._process_files(files, lambda p, d, _s, _a: d, 8)
+        assert errors == 0
+        assert results == [d for _p, d, _s, _a in files]
+
+    def test_chunk_failure_does_not_abort_chunk_neighbors(self, tmp_path: Path) -> None:
+        files = self._candidates(tmp_path, 40)
+
+        # Fail every 3rd file: failures and survivors share a chunk
+        # (chunk_size = ceil(40 / 16) = 3), mirroring the inline branch.
+        def worker(p: Path, d: str, _s: str, _a: object) -> str:
+            if int(p.stem[1:]) % 3 == 0:
+                raise RuntimeError("boom")
+            return d
+
+        results, errors = scanner._process_files(files, worker, 8)  # type: ignore[arg-type]
+        assert errors == len([i for i in range(40) if i % 3 == 0])
+        assert set(results) == {f"f{i:05d}.mttl" for i in range(40) if i % 3 != 0}
+
+    def test_chunk_count_stays_bounded_on_large_inputs(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        files = self._candidates(tmp_path, 1000)
+        submitted: list[int] = []
+        real_executor = scanner.concurrent.futures.ThreadPoolExecutor
+
+        class SpyExecutor:
+            def __init__(self, max_workers: int) -> None:
+                self._real = real_executor(max_workers=max_workers)
+
+            def __enter__(self) -> TestChunkedDispatch.SpyExecutor:
+                self._real.__enter__()
+                return self
+
+            def __exit__(self, *args: object) -> object:
+                return self._real.__exit__(*args)
+
+            def submit(self, fn: object, /, *args: object, **kwargs: object) -> object:
+                submitted.append(1)
+                return self._real.submit(fn, *args, **kwargs)
+
+        monkeypatch.setattr(scanner.concurrent.futures, "ThreadPoolExecutor", SpyExecutor)
+        results, errors = scanner._process_files(files, lambda p, d, _s, _a: d, 8)
+        assert errors == 0
+        assert results == [d for _p, d, _s, _a in files]
+        # ~4 tasks per worker, not one future per file (was 1000).
+        assert len(submitted) <= 8 * 4
