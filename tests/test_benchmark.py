@@ -104,7 +104,14 @@ class TestBaselineRoundTrip:
         results = _run_benchmark(tree)
         baseline = _save_and_load(results, tmp_path / "baseline.json")
 
-        assert set(baseline) == {"created_utc", "python", "directory", "runs", "scenarios"}
+        assert set(baseline) == {
+            "created_utc",
+            "python",
+            "directory",
+            "runs",
+            "load_avg1",
+            "scenarios",
+        }
 
         comparisons = benchmark.compare(results, baseline)
 
@@ -167,3 +174,55 @@ class TestStaleTreeDetection:
         by_name = {comp.scenario: comp for comp in comparisons}
         assert by_name["plain"].delta_pct == pytest.approx(-100.0 / 3.0)
         assert by_name["operators"].delta_pct == pytest.approx(0.0)
+
+
+class TestLoadGuard:
+    """Machine-load guard added after the spurious -10% gate fire (#268 audit)."""
+
+    def test_default_runs_is_five(self) -> None:
+        """Median-of-3 could not resolve a ±10% gate under laptop noise."""
+        assert benchmark.DEFAULT_RUNS == 5
+
+    def test_load_average_returns_number_or_none(self) -> None:
+        """load_average() works here (macOS/Unix) or returns None on Windows."""
+        load1 = benchmark.load_average()
+        assert load1 is None or isinstance(load1, float)
+
+    def test_machine_under_load_predicate(self) -> None:
+        """None (unsupported platform) is never 'under load'; 1-min avg > cores is."""
+        assert benchmark.is_machine_under_load(None, cores=10) is False
+        assert benchmark.is_machine_under_load(3.0, cores=10) is False
+        assert benchmark.is_machine_under_load(17.0, cores=10) is True
+
+    def test_report_context_records_load(self, tree: Path) -> None:
+        """The report context line shows the 1-minute load average when known."""
+        results = _run_benchmark(tree)
+        report = benchmark.format_report(results, directory="x", load1=17.09)
+        assert "Load avg1 : 17.09" in report
+
+        report_without = benchmark.format_report(results)
+        assert "Load avg1" not in report_without
+
+    def test_baseline_records_load_average(self, tree: Path, tmp_path: Path) -> None:
+        """save_baseline(load1=...) round-trips so comparisons can caution."""
+        results = _run_benchmark(tree)
+        path = tmp_path / "baseline.json"
+        benchmark.save_baseline(path, results, load1=3.25)
+        baseline = benchmark.load_baseline(path)
+        assert baseline["load_avg1"] == pytest.approx(3.25)
+
+    def test_main_warns_when_machine_under_load(
+        self, tree: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys
+    ) -> None:
+        """main() prints an unreliability warning when the 1-min load > cores."""
+        monkeypatch.setattr(benchmark, "run_all", lambda *a, **k: [])
+        monkeypatch.setattr(benchmark, "load_average", lambda: 17.09)
+        monkeypatch.setattr(benchmark, "os", __import__("os"))
+        monkeypatch.setattr(benchmark.os, "cpu_count", lambda: 10)
+
+        exit_code = benchmark.main(["--directory", str(tree)])
+
+        assert exit_code == 0
+        err = capsys.readouterr().err
+        assert "machine under load" in err
+        assert "17.1" in err

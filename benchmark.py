@@ -38,6 +38,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import os
 import platform
 import statistics
 import sys
@@ -53,7 +54,7 @@ from profiles.core.processing.scanner import ScannedFileDynamic, scan_and_proces
 
 REPO_ROOT: Final[Path] = Path(__file__).resolve().parent
 DEFAULT_BASELINE: Final[Path] = REPO_ROOT / "benchmark-baseline.json"
-DEFAULT_RUNS: Final[int] = 3
+DEFAULT_RUNS: Final[int] = 5
 REGRESSION_THRESHOLD: Final[float] = 0.10  # ±10% median rate
 
 #: Verdict values used in :class:`Comparison`.
@@ -65,6 +66,39 @@ VERDICT_NEW: Final[str] = "NEW"
 #: Tree drift (relative difference in file count) above which a comparison is
 #: flagged STALE-TREE — a warning, not a failure.
 STALE_TREE_THRESHOLD: Final[float] = 0.01  # >1% difference
+
+
+def load_average() -> float | None:
+    """Return the 1-minute load average, or ``None`` where unavailable.
+
+    ``os.getloadavg`` exists on macOS/Unix but not on Windows, where the
+    guard silently disables itself instead of failing the benchmark.
+    """
+    try:
+        return float(os.getloadavg()[0])
+    except (AttributeError, OSError):
+        return None
+
+
+def is_machine_under_load(load1: float | None, cores: int | None = None) -> bool:
+    """Whether a 1-minute load average exceeds the machine's core count.
+
+    A benchmark recorded while the load average is above the CPU count is
+    contention evidence, not performance evidence — the ±10 % gate cannot
+    resolve real regressions from scheduler noise under that condition
+    (the guard exists because a spurious -10.1 % REGRESSION fired on an
+    idle-code, loaded-machine tree during the #268 audit).
+
+    Args:
+        load1: The 1-minute load average, or ``None`` when unavailable.
+        cores: Core count override; defaults to ``os.cpu_count()``.
+
+    Returns:
+        True only when *load1* is known and exceeds the core count.
+    """
+    if load1 is None:
+        return False
+    return load1 > (cores or os.cpu_count() or 1)
 
 
 @dataclass(frozen=True)
@@ -239,7 +273,11 @@ def run_all(directory: str, runs: int = DEFAULT_RUNS) -> list[ScenarioResult]:
     ]
 
 
-def format_report(results: Sequence[ScenarioResult], directory: str = "") -> str:
+def format_report(
+    results: Sequence[ScenarioResult],
+    directory: str = "",
+    load1: float | None = None,
+) -> str:
     """Format benchmark results as an aligned report table.
 
     Args:
@@ -256,6 +294,9 @@ def format_report(results: Sequence[ScenarioResult], directory: str = "") -> str
         f"Directory : {directory or '(not recorded)'}",
         f"Python    : {platform.python_version()}",
         f"Timestamp : {timestamp} (UTC)",
+        *(  # noqa: FURB123 — conditional context line, kept inline
+            [f"Load avg1 : {load1:.2f}"] if load1 is not None else []
+        ),
         "",
         f"{'scenario':<12} {'runs':>6} {'files':>8} {'median_ms':>12} {'median_files/s':>16}",
     ]
@@ -297,6 +338,7 @@ def save_baseline(
     path: Path | str,
     results: Sequence[ScenarioResult],
     directory: str = "",
+    load1: float | None = None,
 ) -> None:
     """Write benchmark results to a baseline JSON file.
 
@@ -304,6 +346,8 @@ def save_baseline(
         path: Destination file path.
         results: Results to serialize.
         directory: Scanned tree recorded for context (may be empty).
+        load1: 1-minute load average at save time, recorded so a loaded
+            baseline is self-documenting (comparisons caution on it).
 
     Note:
         Baselines are machine-local; ``benchmark-baseline.json`` is
@@ -314,6 +358,7 @@ def save_baseline(
         "python": platform.python_version(),
         "directory": directory,
         "runs": len(results[0].runs) if results else 0,
+        "load_avg1": load1,
         "scenarios": [
             {
                 "name": result.name,
@@ -464,6 +509,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     runs = max(1, args.runs)
     directory = str(Path(args.directory))
+    load1 = load_average()
+    if is_machine_under_load(load1):
+        cores = os.cpu_count() or 1
+        print(
+            f"WARNING: machine under load (1-min load {load1:.1f} > {cores} cores) — "
+            "scan timings are unreliable; re-run when idle for a trustworthy verdict.",
+            file=sys.stderr,
+        )
 
     # The scanner logger inherits the root WARNING level, so the
     # unconditional INFO SCAN_COMPLETE lines (with the duration/rate
@@ -473,7 +526,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     print(f"Scanning {directory} ({runs} measured run(s) per scenario)...")
     results = run_all(directory, runs)
-    print(format_report(results, directory=directory))
+    print(format_report(results, directory=directory, load1=load1))
 
     exit_code = 0
     if args.compare:
@@ -487,11 +540,20 @@ def main(argv: Sequence[str] | None = None) -> int:
             return 2
         comparisons = compare(results, baseline)
         print(format_comparisons(comparisons))
+        baseline_load = baseline.get("load_avg1")
+        if is_machine_under_load(
+            baseline_load if isinstance(baseline_load, (int, float)) else None
+        ) or is_machine_under_load(load1):
+            print(
+                "NOTE: this benchmark and/or its baseline was recorded while the "
+                "machine was under load — treat the verdict as unreliable.",
+                file=sys.stderr,
+            )
         if any(comp.verdict == VERDICT_REGRESSION for comp in comparisons):
             exit_code = 1
 
     if args.save:
-        save_baseline(args.baseline, results, directory=directory)
+        save_baseline(args.baseline, results, directory=directory, load1=load1)
         print(f"Baseline saved: {args.baseline}")
 
     return exit_code
