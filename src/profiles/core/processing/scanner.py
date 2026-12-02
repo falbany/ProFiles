@@ -333,17 +333,6 @@ def _iter_directory_files(
 # pylint: disable=too-many-arguments,too-many-locals
 # Shared pipeline: mirrors the kwargs of the public scan_* functions
 # (facade kwargs also count as pylint locals).
-def _stat_many(paths: list[Path]) -> list[FileAttrs | None]:
-    """Stat *paths* in order — the single pooled task of a stat batch (#293).
-
-    One future per batch, not per stat (the #292 chunking rule at the
-    stat stage): ``Executor.map`` would still create one future per
-    stat. Order is preserved, and a deleted-mid-scan file yields
-    ``None`` exactly like the inline path (#227).
-    """
-    return [collect_file_attrs(path) for path in paths]
-
-
 def _flush_stat_batch(
     batch: list[tuple[Path, str, str]],
     pool: concurrent.futures.ThreadPoolExecutor,
@@ -351,13 +340,20 @@ def _flush_stat_batch(
 ) -> Iterator[tuple[Path, str, str, FileAttrs | None]]:
     """Stat one buffered batch through *pool* and yield matches in order.
 
-    The whole batch goes through :func:`_stat_many` as ONE pooled task;
-    candidates yield in walk order. A candidate whose stat fails
-    (deleted mid-scan) carries ``attrs=None`` — its attribute terms
-    evaluate False, exactly like the inline path (#227).
+    Every stat in the batch is its own future, all submitted before the
+    first result is awaited — the whole batch is in flight across the
+    pool at once, which is the entire point of batch mode: per-future
+    overhead (~3-5µs) is noise against the ≥100µs-per-stat latency that
+    promoted this scan (a one-task-per-batch shape would stat the batch
+    serially inside the task and gain nothing over the inline path —
+    measured 0% on a simulated 1ms mount). Candidates yield in
+    submission order. A candidate whose stat fails (deleted mid-scan)
+    carries ``attrs=None`` — its attribute terms evaluate False, exactly
+    like the inline path (#227).
     """
-    attrs_list = pool.submit(_stat_many, [candidate[0] for candidate in batch]).result()
-    for (file_path, display_path, full_suffix), attrs in zip(batch, attrs_list, strict=True):
+    futures = [pool.submit(collect_file_attrs, candidate[0]) for candidate in batch]
+    for (file_path, display_path, full_suffix), future in zip(batch, futures, strict=True):
+        attrs = future.result()
         if not match_file(display_path, query, attrs):
             continue
         yield file_path, display_path, full_suffix, attrs
@@ -497,14 +493,13 @@ reached via different paths will only be yielded once).
     # whether candidates need a stat snapshot (#227 zero-stat gate).
     collect_attrs = bool(filter_text) and query_needs_attributes(filter_text)
 
-    def _collect_candidates() -> Iterator[tuple[Path, str, str]]:
-        """Walk every root, yielding extension-passing pre-stat candidates.
-
-        Attribute-operator queries yield triples UNMATCHED — the match
-        needs the stat snapshot, which :func:`_stat_candidates` collects
-        and applies (#293). Every other query applies its substring
-        filter here; a query-less scan yields everything.
-        """
+    if not collect_attrs:
+        # Fast path — plain and substring-only scans keep the original
+        # single-generator shape (walk → dedupe → display → filter →
+        # yield, #227 zero-stat gate). Routing them through the attr
+        # stage's extra generator hop cost ~5% on the plain scenario,
+        # so the two-stage structure below is reserved for queries that
+        # actually need a stat per candidate (#293).
         for directory in directory_list:
             if not directory:
                 continue
@@ -529,21 +524,47 @@ reached via different paths will only be yielded once).
 
                     display_path = _compute_display_path(file_path, base_path)
 
-                    if (
-                        filter_text
-                        and not collect_attrs
-                        and not match_filter(display_path, filter_text)
-                    ):
+                    if filter_text and not match_filter(display_path, filter_text):
                         continue
-                    yield file_path, display_path, full_suffix
+                    yield file_path, display_path, full_suffix, None
+            except Exception as e:
+                _events.scan_failed(logger, directory=directory, error=str(e))
+        return
+
+    def _collect_candidates() -> Iterator[tuple[Path, str, str]]:
+        """Walk every root, yielding extension-passing pre-stat candidates.
+
+        Feeder of the attribute-operator stage: triples are yielded
+        UNMATCHED — the match needs the stat snapshot, which
+        :func:`_stat_candidates` collects and applies (#293).
+        """
+        for directory in directory_list:
+            if not directory:
+                continue
+            try:
+                base_path = Path(directory)
+                files = _iter_directory_files(
+                    directory,
+                    extension=extension,
+                    recursive=recursive,
+                    exclude_dirs=exclude_dirs,
+                    exclude_files=exclude_files,
+                    config=config,
+                    recursive_override=recursive_override,
+                    max_depth_override=max_depth_override,
+                    count_skip=count_skip,
+                )
+                for file_path in files:
+                    full_suffix = "".join(file_path.suffixes)
+
+                    if dedupe and not _register_abs_path(file_path, seen_paths, on_skip=count_skip):
+                        continue
+
+                    yield file_path, _compute_display_path(file_path, base_path), full_suffix
             except Exception as e:
                 _events.scan_failed(logger, directory=directory, error=str(e))
 
-    if collect_attrs:
-        yield from _stat_candidates(_collect_candidates(), filter_text)
-    else:
-        for file_path, display_path, full_suffix in _collect_candidates():
-            yield file_path, display_path, full_suffix, None
+    yield from _stat_candidates(_collect_candidates(), filter_text)
 
 
 def _compute_display_path(file_path: Path, base_path: Path) -> str:

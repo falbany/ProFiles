@@ -1499,8 +1499,9 @@ class TestAdaptiveStatCollection:
 
         results = scan_and_process_dynamic(str(root), filter_text="size:>1kb", recursive=True)
 
-        # 32 sampled inline + 32 buffered, flushed as one tail task.
-        assert submitted == ["_stat_many"]
+        # 32 sampled inline + 32 buffered: each pooled stat is its own
+        # future (all submitted before the first result is awaited).
+        assert submitted == ["stat_stub"] * 32
         # Every candidate statted exactly once (#227 once-only guarantee).
         assert stat_calls["n"] == 64
         # Same results as the inline regime, in walk order.
@@ -1525,7 +1526,7 @@ class TestAdaptiveStatCollection:
         results = scan_and_process_dynamic(str(root), filter_text="size:>1kb", recursive=True)
 
         # 32 sampled inline + 32 buffered: two full 16-batches, empty tail.
-        assert submitted == ["_stat_many", "_stat_many"]
+        assert submitted == ["stat_stub"] * 32
         # Order must survive every flush boundary.
         assert [r.rel_path for r in results] == expected
 
@@ -1548,7 +1549,7 @@ class TestAdaptiveStatCollection:
 
         results = scan_and_process_dynamic(str(root), filter_text="size:>1kb", recursive=True)
 
-        assert submitted == ["_stat_many", "_stat_many"]
+        assert submitted == ["stat_stub"] * 32
         assert {r.rel_path for r in results} == {
             f"f{i:04d}.mttl" for i in range(64) if i % 2 == 0 and i % 4 != 0
         }
