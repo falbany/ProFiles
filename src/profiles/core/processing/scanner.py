@@ -10,6 +10,7 @@ import concurrent.futures
 import contextlib
 import logging
 import os
+import time
 from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from typing import NamedTuple, TypeVar
@@ -48,6 +49,17 @@ _PARALLEL_THRESHOLD = 100
 # threshold still spread across the pool while large scans create a few
 # dozen futures instead of one per file.
 _CHUNKS_PER_WORKER = 4
+
+# Adaptive stat strategy of attribute-operator queries (#293). The first
+# _STAT_SAMPLE_SIZE stats run inline while timing them; a per-stat
+# latency above _STAT_PROMOTE_S says the mount is high-latency (SMB/NFS,
+# ~0.5-2ms per stat — first-class per issue #223) and the rest of the
+# scan buffers candidates into _STAT_BATCH-sized groups statted through
+# a thread pool. Local disks stat at ~6µs and stay inline forever —
+# measured 2x FASTER than pooling there (thread dispatch dominates).
+_STAT_SAMPLE_SIZE = 32
+_STAT_PROMOTE_S = 100e-6
+_STAT_BATCH = 256
 
 logger = logging.getLogger(__name__)
 
@@ -321,6 +333,106 @@ def _iter_directory_files(
 # pylint: disable=too-many-arguments,too-many-locals
 # Shared pipeline: mirrors the kwargs of the public scan_* functions
 # (facade kwargs also count as pylint locals).
+def _flush_stat_batch(
+    batch: list[tuple[Path, str, str]],
+    pool: concurrent.futures.ThreadPoolExecutor,
+    query: str,
+) -> Iterator[tuple[Path, str, str, FileAttrs | None]]:
+    """Stat one buffered batch through *pool* and yield matches in order.
+
+    Every stat in the batch is its own future, all submitted before the
+    first result is awaited — the whole batch is in flight across the
+    pool at once, which is the entire point of batch mode: per-future
+    overhead (~3-5µs) is noise against the ≥100µs-per-stat latency that
+    promoted this scan (a one-task-per-batch shape would stat the batch
+    serially inside the task and gain nothing over the inline path —
+    measured 0% on a simulated 1ms mount). Candidates yield in
+    submission order. A candidate whose stat fails (deleted mid-scan)
+    carries ``attrs=None`` — its attribute terms evaluate False, exactly
+    like the inline path (#227).
+    """
+    futures = [pool.submit(collect_file_attrs, candidate[0]) for candidate in batch]
+    for (file_path, display_path, full_suffix), future in zip(batch, futures, strict=True):
+        attrs = future.result()
+        if not match_file(display_path, query, attrs):
+            continue
+        yield file_path, display_path, full_suffix, attrs
+
+
+def _stat_candidates(
+    candidates: Iterator[tuple[Path, str, str]],
+    query: str,
+) -> Iterator[tuple[Path, str, str, FileAttrs | None]]:
+    """Match attribute-operator candidates with adaptive stat collection (#293).
+
+    The zero-stat gate (#227) routes here only when *query* genuinely
+    needs a stat snapshot per candidate. The strategy adapts to the
+    filesystem's latency once per scan:
+
+    - **inline** (the default, and forever on local disks): one stat per
+      candidate on the walk thread — measured fastest where a stat costs
+      microseconds and thread dispatch would dominate;
+    - **parallel batches**: once the sampled per-stat latency crosses
+      ``_STAT_PROMOTE_S`` (network mounts: ~0.5–2ms per stat on
+      SMB/NFS), candidates buffer into ``_STAT_BATCH``-sized groups
+      statted through a thread pool. Yields stay in walk order.
+
+    Trailing candidates of a parallel-mode scan flush at end of walk, so
+    progress callbacks (fed from the pipeline's yield loop) advance in
+    batch-sized steps only in that mode — invisible at network-mount
+    scan rates, and never on local disks (inline mode yields per
+    candidate, unchanged).
+
+    Args:
+        candidates: Pre-stat ``(file_path, display_path, full_suffix)``
+            triples that passed the extension filter.
+        query: The attribute-operator filter expression.
+
+    Yields:
+        ``(file_path, display_path, full_suffix, attrs)`` for every
+        candidate matching *query*, in walk order.
+    """
+    pool: concurrent.futures.ThreadPoolExecutor | None = None
+    sampled = 0
+    sampled_elapsed = 0.0
+    batch: list[tuple[Path, str, str]] = []
+    try:
+        for candidate in candidates:
+            if pool is None and sampled < _STAT_SAMPLE_SIZE:
+                # Sampling phase: stat inline while timing the mount.
+                start = time.perf_counter()
+                attrs = collect_file_attrs(candidate[0])
+                sampled_elapsed += time.perf_counter() - start
+                sampled += 1
+                if sampled == _STAT_SAMPLE_SIZE and sampled_elapsed / sampled > _STAT_PROMOTE_S:
+                    pool = concurrent.futures.ThreadPoolExecutor(
+                        max_workers=_MAX_PROCESSING_WORKERS
+                    )
+                if not match_file(candidate[1], query, attrs):
+                    continue
+                yield candidate + (attrs,)
+                continue
+            if pool is None:
+                # Local-disk regime: stat inline, as before #293.
+                attrs = collect_file_attrs(candidate[0])
+                if not match_file(candidate[1], query, attrs):
+                    continue
+                yield candidate + (attrs,)
+            else:
+                # High-latency regime: buffer, stat through the pool.
+                batch.append(candidate)
+                if len(batch) < _STAT_BATCH:
+                    continue
+                yield from _flush_stat_batch(batch, pool, query)
+                batch.clear()
+        if pool is not None and batch:
+            yield from _flush_stat_batch(batch, pool, query)
+    finally:
+        if pool is not None:
+            # A generator abandoned mid-scan must not leak workers.
+            pool.shutdown(wait=False)
+
+
 def _scan_and_filter(
     directories: Sequence[str] | str,
     *,
@@ -341,9 +453,12 @@ def _scan_and_filter(
 
     When *filter_text* carries attribute operators (``size:>1mb`` …), each
     extension-passing candidate is statted **once** — via
-    :func:`collect_file_attrs`, the only stat path added by #227 — and the
-    snapshot rides along on the candidate tuple. Plain and substring-only
-    queries never stat (zero-stat gate: ``attrs`` is ``None`` everywhere).
+    :func:`collect_file_attrs`, the only stat path added by #227 — through
+    the latency-adaptive stage :func:`_stat_candidates` (inline on local
+    disks, parallel batches once the mount proves high-latency, #293),
+    and the snapshot rides along on the candidate tuple. Plain and
+    substring-only queries never stat (zero-stat gate: ``attrs`` is
+    ``None`` everywhere).
 
     Args:
         directories: Filesystem path(s) to scan.
@@ -378,46 +493,78 @@ reached via different paths will only be yielded once).
     # whether candidates need a stat snapshot (#227 zero-stat gate).
     collect_attrs = bool(filter_text) and query_needs_attributes(filter_text)
 
-    for directory in directory_list:
-        if not directory:
-            continue
-        try:
-            base_path = Path(directory)
-            files = _iter_directory_files(
-                directory,
-                extension=extension,
-                recursive=recursive,
-                exclude_dirs=exclude_dirs,
-                exclude_files=exclude_files,
-                config=config,
-                recursive_override=recursive_override,
-                max_depth_override=max_depth_override,
-                count_skip=count_skip,
-            )
-            for file_path in files:
-                full_suffix = "".join(file_path.suffixes)
+    if not collect_attrs:
+        # Fast path — plain and substring-only scans keep the original
+        # single-generator shape (walk → dedupe → display → filter →
+        # yield, #227 zero-stat gate). Routing them through the attr
+        # stage's extra generator hop cost ~5% on the plain scenario,
+        # so the two-stage structure below is reserved for queries that
+        # actually need a stat per candidate (#293).
+        for directory in directory_list:
+            if not directory:
+                continue
+            try:
+                base_path = Path(directory)
+                files = _iter_directory_files(
+                    directory,
+                    extension=extension,
+                    recursive=recursive,
+                    exclude_dirs=exclude_dirs,
+                    exclude_files=exclude_files,
+                    config=config,
+                    recursive_override=recursive_override,
+                    max_depth_override=max_depth_override,
+                    count_skip=count_skip,
+                )
+                for file_path in files:
+                    full_suffix = "".join(file_path.suffixes)
 
-                if dedupe and not _register_abs_path(file_path, seen_paths, on_skip=count_skip):
-                    continue
-
-                display_path = _compute_display_path(file_path, base_path)
-
-                if filter_text:
-                    # One stat per extension-passing candidate, only when the
-                    # query actually carries attribute operators; a deleted
-                    # file simply yields None (attr terms evaluate False).
-                    attrs = collect_file_attrs(file_path) if collect_attrs else None
-                    if collect_attrs:
-                        if not match_file(display_path, filter_text, attrs):
-                            continue
-                    elif not match_filter(display_path, filter_text):
+                    if dedupe and not _register_abs_path(file_path, seen_paths, on_skip=count_skip):
                         continue
-                else:
-                    attrs = None
 
-                yield file_path, display_path, full_suffix, attrs
-        except Exception as e:
-            _events.scan_failed(logger, directory=directory, error=str(e))
+                    display_path = _compute_display_path(file_path, base_path)
+
+                    if filter_text and not match_filter(display_path, filter_text):
+                        continue
+                    yield file_path, display_path, full_suffix, None
+            except Exception as e:
+                _events.scan_failed(logger, directory=directory, error=str(e))
+        return
+
+    def _collect_candidates() -> Iterator[tuple[Path, str, str]]:
+        """Walk every root, yielding extension-passing pre-stat candidates.
+
+        Feeder of the attribute-operator stage: triples are yielded
+        UNMATCHED — the match needs the stat snapshot, which
+        :func:`_stat_candidates` collects and applies (#293).
+        """
+        for directory in directory_list:
+            if not directory:
+                continue
+            try:
+                base_path = Path(directory)
+                files = _iter_directory_files(
+                    directory,
+                    extension=extension,
+                    recursive=recursive,
+                    exclude_dirs=exclude_dirs,
+                    exclude_files=exclude_files,
+                    config=config,
+                    recursive_override=recursive_override,
+                    max_depth_override=max_depth_override,
+                    count_skip=count_skip,
+                )
+                for file_path in files:
+                    full_suffix = "".join(file_path.suffixes)
+
+                    if dedupe and not _register_abs_path(file_path, seen_paths, on_skip=count_skip):
+                        continue
+
+                    yield file_path, _compute_display_path(file_path, base_path), full_suffix
+            except Exception as e:
+                _events.scan_failed(logger, directory=directory, error=str(e))
+
+    yield from _stat_candidates(_collect_candidates(), filter_text)
 
 
 def _compute_display_path(file_path: Path, base_path: Path) -> str:

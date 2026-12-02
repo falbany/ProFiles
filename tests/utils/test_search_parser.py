@@ -643,12 +643,17 @@ class TestParseAttrToken:
 
     def test_size_gt(self) -> None:
         term = _parse_attr_token("size:>10mb")
-        assert term == AttrTerm("size", (_Comparator("size_bytes", "gt", 10485760),))
+        assert term == AttrTerm("size", (_Comparator("size_bytes", "gt", 10485760, 10485760.0),))
 
     def test_created_maps_to_birthtime(self) -> None:
         term = _parse_attr_token("created:>2026-11-01")
         assert term == AttrTerm(
-            "created", (_Comparator("birthtime", "since_day_start", "2026-11-01"),)
+            "created",
+            (
+                _Comparator(
+                    "birthtime", "since_day_start", "2026-11-01", _local_midnight_ts(2026, 11, 1)
+                ),
+            ),
         )
 
     def test_bare_date_is_whole_day_window(self) -> None:
@@ -656,22 +661,37 @@ class TestParseAttrToken:
         assert term == AttrTerm(
             "modified",
             (
-                _Comparator("mtime", "since_day_start", "2026-11-01"),
-                _Comparator("mtime", "before_day_end", "2026-11-01"),
+                _Comparator(
+                    "mtime", "since_day_start", "2026-11-01", _local_midnight_ts(2026, 11, 1)
+                ),
+                _Comparator(
+                    "mtime", "before_day_end", "2026-11-01", _local_midnight_ts(2026, 11, 1)
+                ),
             ),
         )
 
     def test_lt_date_is_strict_before_midnight(self) -> None:
         term = _parse_attr_token("modified:<2026-11-01")
-        assert term == AttrTerm("modified", (_Comparator("mtime", "lt", "2026-11-01"),))
+        assert term == AttrTerm(
+            "modified",
+            (_Comparator("mtime", "lt", "2026-11-01", _local_midnight_ts(2026, 11, 1)),),
+        )
+
+    def test_today_stays_runtime_resolved(self) -> None:
+        # "today" anchors to the now of each match call: it must NOT
+        # pre-resolve (#294 — the resolved bound is the compile-time one).
+        term = _parse_attr_token("modified:>today")
+        assert term == AttrTerm(
+            "modified", (_Comparator("mtime", "since_day_start", "today", None),)
+        )
 
     def test_duration_range_uses_age_comparators(self) -> None:
         term = _parse_attr_token("modified:1d..7d")
         assert term == AttrTerm(
             "modified",
             (
-                _Comparator("mtime", "age_ge", 86400),
-                _Comparator("mtime", "age_le", 604800),
+                _Comparator("mtime", "age_ge", 86400, 86400.0),
+                _Comparator("mtime", "age_le", 604800, 604800.0),
             ),
         )
 
@@ -680,8 +700,8 @@ class TestParseAttrToken:
         assert term == AttrTerm(
             "size",
             (
-                _Comparator("size_bytes", "ge", 1024),
-                _Comparator("size_bytes", "le", 1048576),
+                _Comparator("size_bytes", "ge", 1024, 1024.0),
+                _Comparator("size_bytes", "le", 1048576, 1048576.0),
             ),
         )
 

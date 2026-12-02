@@ -298,11 +298,19 @@ class FileAttrsProtocol(Protocol):
 
 @dataclass(frozen=True)
 class _Comparator:
-    """One field comparison extracted from an attribute operator token."""
+    """One field comparison extracted from an attribute operator token.
+
+    ``resolved`` carries the operand pre-resolved to its numeric bound
+    at parse time (#294): float operands pass through, constant
+    ``YYYY-MM-DD`` dates to their local-midnight timestamp. ``None``
+    means runtime resolution is still required — the ``today`` operand,
+    which anchors to the ``now`` each match call is given.
+    """
 
     field: str
     op: str
     operand: float | str
+    resolved: float | None = None
 
 
 @dataclass(frozen=True)
@@ -429,6 +437,22 @@ def _local_midnight(operand: float | str, now: float) -> float:
     return datetime(int(year), int(month), int(day)).timestamp()
 
 
+def _comparator(field: str, op: str, operand: float | str) -> _Comparator:
+    """Build a comparator, pre-resolving its constant bound (#294).
+
+    Numeric operands resolve to their float value and constant
+    ``YYYY-MM-DD`` dates to their local-midnight timestamp at parse
+    time — re-resolving per candidate measured 0.81µs/file, 98% of a
+    two-operator attribute match. ``today`` keeps runtime resolution:
+    it anchors to the ``now`` each match call is given.
+    """
+    if not isinstance(operand, str):
+        return _Comparator(field, op, operand, float(operand))
+    if operand != "today" and _DATE_RE.fullmatch(operand):
+        return _Comparator(field, op, operand, _local_midnight(operand, 0.0))
+    return _Comparator(field, op, operand)
+
+
 def _date_comparators(operand: str, op_char: str) -> list[_Comparator]:
     """Build comparators for a date/today operand with optional prefix.
 
@@ -437,13 +461,13 @@ def _date_comparators(operand: str, op_char: str) -> list[_Comparator]:
     day (start inclusive, end exclusive).
     """
     if op_char == ">":
-        return [_Comparator("mtime", "since_day_start", operand)]
+        return [_comparator("mtime", "since_day_start", operand)]
     if op_char == "<":
         # ``<date`` excludes the entire day: t < midnight(date).
-        return [_Comparator("mtime", "lt", operand)]
+        return [_comparator("mtime", "lt", operand)]
     return [
-        _Comparator("mtime", "since_day_start", operand),
-        _Comparator("mtime", "before_day_end", operand),
+        _comparator("mtime", "since_day_start", operand),
+        _comparator("mtime", "before_day_end", operand),
     ]
 
 
@@ -472,10 +496,10 @@ def _parse_single(text: str) -> list[_Comparator] | None:
     size = _resolve_size(value)
     if size is not None:
         if op_char == ">":
-            return [_Comparator(_SIZE_FIELD, "gt", size)]
+            return [_comparator(_SIZE_FIELD, "gt", size)]
         if op_char == "<":
-            return [_Comparator(_SIZE_FIELD, "lt", size)]
-        return [_Comparator(_SIZE_FIELD, "eq", size)]
+            return [_comparator(_SIZE_FIELD, "lt", size)]
+        return [_comparator(_SIZE_FIELD, "eq", size)]
     date = _resolve_date(value)
     if date is not None:
         return _date_comparators(date, op_char)
@@ -484,9 +508,9 @@ def _parse_single(text: str) -> list[_Comparator] | None:
     duration = _resolve_duration(value)
     if duration is not None:
         if op_char == ">":
-            return [_Comparator("mtime", "age_gt", duration)]
+            return [_comparator("mtime", "age_gt", duration)]
         if op_char == "<":
-            return [_Comparator("mtime", "age_lt", duration)]
+            return [_comparator("mtime", "age_lt", duration)]
         return None  # bare duration is not a valid operand
     return None
 
@@ -508,17 +532,17 @@ def _parse_range_side(text: str, *, lower: bool) -> _Comparator | None:
     """
     size = _resolve_size(text)
     if size is not None:
-        return _Comparator(_SIZE_FIELD, "ge" if lower else "le", size)
+        return _comparator(_SIZE_FIELD, "ge" if lower else "le", size)
     date = _resolve_date(text)
     if date is not None:
         op = "since_day_start" if lower else "before_day_end"
-        return _Comparator("mtime", op, date)
+        return _comparator("mtime", op, date)
     if text.lower() == "today":
         op = "since_day_start" if lower else "before_day_end"
-        return _Comparator("mtime", op, "today")
+        return _comparator("mtime", op, "today")
     duration = _resolve_duration(text)
     if duration is not None:
-        return _Comparator("mtime", "age_ge" if lower else "age_le", duration)
+        return _comparator("mtime", "age_ge" if lower else "age_le", duration)
     return None
 
 
@@ -583,9 +607,12 @@ def _parse_attr_token(term: str) -> AttrTerm | None:
 def _comparator_matches(comparator: _Comparator, attrs: FileAttrsProtocol, now: float) -> bool:
     """Evaluate one comparator against *attrs* at time *now*.
 
-    Comparison ops resolve string operands (dates / ``today``) to local
-    midnight timestamps. Age ops follow the GNU-find reading: the operand
-    bounds the file's *age*, e.g. ``age_lt(x)`` ⇔ ``t > now - x`` (recent).
+    The bound comes pre-resolved on the comparator (#294): numeric
+    operands as their float value, constant dates as their local
+    midnight timestamp. Only ``today`` still resolves at match time,
+    anchored to *now*. Age ops follow the GNU-find reading: the operand
+    bounds the file's *age*, e.g. ``age_lt(x)`` ⇔ ``t > now - x``
+    (recent).
 
     Args:
         comparator: The comparator to evaluate.
@@ -596,29 +623,34 @@ def _comparator_matches(comparator: _Comparator, attrs: FileAttrsProtocol, now: 
         True if the attribute value satisfies the comparison.
     """
     value = float(getattr(attrs, comparator.field))
+    bound = (
+        comparator.resolved
+        if comparator.resolved is not None
+        else _local_midnight(comparator.operand, now)
+    )
     op = comparator.op
     if op == "gt":
-        return value > _local_midnight(comparator.operand, now)
+        return value > bound
     if op == "lt":
-        return value < _local_midnight(comparator.operand, now)
+        return value < bound
     if op == "ge":
-        return value >= _local_midnight(comparator.operand, now)
+        return value >= bound
     if op == "le":
-        return value <= _local_midnight(comparator.operand, now)
+        return value <= bound
     if op == "eq":
-        return value == _local_midnight(comparator.operand, now)
+        return value == bound
     if op == "since_day_start":
-        return value >= _local_midnight(comparator.operand, now)
+        return value >= bound
     if op == "before_day_end":
-        return value < _local_midnight(comparator.operand, now) + _DAY_SECONDS
+        return value < bound + _DAY_SECONDS
     if op == "age_lt":  # age < operand  ⇔  timestamp > now - operand
-        return value > now - float(comparator.operand)
+        return value > now - bound
     if op == "age_gt":  # age > operand  ⇔  timestamp < now - operand
-        return value < now - float(comparator.operand)
+        return value < now - bound
     if op == "age_le":  # age <= operand ⇔  timestamp >= now - operand
-        return value >= now - float(comparator.operand)
-    # op == "age_ge": age >= operand ⇔ timestamp <= now - operand
-    return value <= now - float(comparator.operand)
+        return value >= now - bound
+    # op == "age_ge": age >= operand ⇔ timestamp <= now - bound
+    return value <= now - bound
 
 
 @lru_cache(maxsize=256)
