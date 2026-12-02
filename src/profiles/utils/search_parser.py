@@ -129,49 +129,6 @@ def split_or_groups(tokens: Sequence[str]) -> list[list[str]]:
     return groups
 
 
-def _term_matches(text_lower: str, term: str) -> bool:
-    """Check whether *term* appears in *text_lower* (case-insensitive).
-
-    Args:
-        text_lower: The filename (already lowered).
-        term: The term to look for (will be lowered internally).
-
-    Returns:
-        True if the term is found as a substring.
-    """
-    return term.lower() in text_lower
-
-
-def _group_matches(text: str, group_tokens: Sequence[str]) -> bool:
-    """Evaluate an AND-group against *text*.
-
-    Every token in the group must match (AND logic).  Tokens prefixed
-    with ``-`` are negated (NOT).  Tokens prefixed with ``+`` behave
-    identically to plain tokens (explicit AND).
-
-    Args:
-        text: The filename to test.
-        group_tokens: Tokens belonging to one OR-alternative.
-
-    Returns:
-        True if the group (as a whole) matches.
-    """
-    text_lower = text.lower()
-    for token in group_tokens:
-        if not token:  # skip empties (consecutive OR, trailing OR, …)
-            continue
-        if token.startswith("-"):
-            term = token[1:]
-            if term and _term_matches(text_lower, term):
-                return False
-        else:
-            # Strip explicit + prefix if present
-            term = token[1:] if token.startswith("+") else token
-            if term and not _term_matches(text_lower, term):
-                return False
-    return True
-
-
 def match_filter(filename: str, query: str) -> bool:
     """Check whether *filename* matches the Google-style *query* filter.
 
@@ -202,13 +159,59 @@ def _match_all(_name: str) -> bool:
     return True
 
 
+def _compile_term(token: str) -> tuple[bool, str] | None:
+    """Compile one token into a ``(negated, term_lower)`` pair (#297).
+
+    The term is lowered once at compile time so the per-file matcher only
+    ever does substring tests on pre-lowered text. Empty tokens (e.g. bare
+    ``"-"`` or ``"+"``) compile to ``None`` and are dropped.
+
+    Args:
+        token: A single token from :func:`split_or_groups`.
+
+    Returns:
+        ``(negated, lowered_term)``, or ``None`` for an empty term.
+    """
+    if not token:
+        return None
+    negated = token.startswith("-")
+    term = token[1:] if token[:1] in ("-", "+") else token
+    return (negated, term.lower()) if term else None
+
+
+def _compiled_group_matches(text_lower: str, group: Sequence[tuple[bool, str]]) -> bool:
+    """Evaluate one AND-group of pre-lowered terms (#297).
+
+    Every token in the group must match (AND logic); negated terms reject
+    a match (NOT). The filename is lowered once by the caller and each term
+    is a plain substring test on pre-lowered text.
+
+    Args:
+        text_lower: The filename, already lowered.
+        group: Compiled ``(negated, term_lower)`` pairs for one OR-alternative.
+
+    Returns:
+        True if the group (as a whole) matches.
+    """
+    for negated, term in group:
+        found = term in text_lower
+        if negated:
+            if found:
+                return False
+        elif not found:
+            return False
+    return True
+
+
 @lru_cache(maxsize=256)
 def compile_query(query: str) -> Callable[[str], bool]:
     """Compile *query* into a reusable ``name -> bool`` predicate.
 
-    Tokenization and OR-group splitting run once per distinct query;
-    repeated calls with the same query reuse the compiled closure
-    (memoized via :func:`functools.lru_cache`, 256 entries).
+    Tokenization, OR-group splitting and per-term lowercasing run once per
+    distinct query; repeated calls with the same query reuse the compiled
+    closure (memoized via :func:`functools.lru_cache`, 256 entries). The
+    matcher lowers the filename once and tests pre-lowered terms (#297),
+    so the per-file path is substring tests only.
 
     Args:
         query: The filter expression.
@@ -222,10 +225,21 @@ def compile_query(query: str) -> Callable[[str], bool]:
         return _match_all
 
     or_groups = split_or_groups(tokens)
+    # Compile each OR-group into pre-lowered (negated, term) pairs, dropping
+    # empty terms (#297).
+    compiled_groups: list[list[tuple[bool, str]]] = []
+    for group in or_groups:
+        compiled: list[tuple[bool, str]] = []
+        for token in group:
+            pair = _compile_term(token)
+            if pair is not None:
+                compiled.append(pair)
+        compiled_groups.append(compiled)
 
     def matcher(name: str) -> bool:
-        # OR semantics: at least one group must match
-        return any(_group_matches(name, group) for group in or_groups)
+        # Lower the filename once; OR semantics: at least one group matches.
+        text_lower = name.lower()
+        return any(_compiled_group_matches(text_lower, group) for group in compiled_groups)
 
     return matcher
 
@@ -326,11 +340,17 @@ class AttrTerm:
 
 @dataclass(frozen=True)
 class _AttrGroupTerm:
-    """One token of an AND-group in operator mode."""
+    """One token of an AND-group in operator mode.
+
+    ``text_lower`` is the substring term pre-lowered at compile time (#297);
+    the per-file matcher tests it against the already-lowered filename
+    instead of re-lowering *text* on every call.
+    """
 
     negated: bool
     text: str
     attr_term: AttrTerm | None
+    text_lower: str = ""
 
 
 def _tokenize_spans(query: str) -> list[tuple[str, bool]]:
@@ -681,7 +701,14 @@ def _compile_attr_groups(query: str) -> list[list[_AttrGroupTerm]]:
         elif text.startswith("+"):
             text = text[1:]
         attr_term = None if quoted else _parse_attr_token(text)
-        current.append(_AttrGroupTerm(negated=negated, text=text, attr_term=attr_term))
+        current.append(
+            _AttrGroupTerm(
+                negated=negated,
+                text=text,
+                attr_term=attr_term,
+                text_lower=text.lower(),
+            )
+        )
     groups.append(current)
     return groups
 
@@ -692,7 +719,7 @@ def _attr_group_matches(
     attrs: FileAttrsProtocol | None,
     now: float,
 ) -> bool:
-    """Evaluate one AND-group in operator mode (mirrors ``_group_matches``).
+    """Evaluate one AND-group in operator mode (mirrors ``_compiled_group_matches``).
 
     Attribute terms require *attrs* (they evaluate to ``False`` without
     data); every other token is a case-insensitive substring test.
@@ -719,7 +746,9 @@ def _attr_group_matches(
                     for comparator in term.attr_term.comparators
                 )
         else:
-            outcome = _term_matches(filename_lower, term.text)
+            # Substring test on the pre-lowered term (#297): the filename
+            # arrives already lowered, so no per-call term.lower().
+            outcome = term.text_lower in filename_lower
         if term.negated:
             if outcome:
                 return False

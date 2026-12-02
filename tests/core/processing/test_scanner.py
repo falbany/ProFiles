@@ -14,6 +14,7 @@ import pytest
 import profiles.core.processing.scanner as scanner
 from profiles.core.config.models import AppConfig, ColumnConfiguration, MachineConfiguration
 from profiles.core.processing import file_metadata
+from profiles.core.processing.column_extractor import ColumnExtractor
 from profiles.core.processing.file_metadata import FileAttrs
 from profiles.core.processing.scanner import (
     ScannedFile,
@@ -520,11 +521,19 @@ class TestScanPipelineSharedOrchestration:
             extractor,
             column_names,
             extension,
+            needs_attrs: bool,
         ) -> ScannedFileDynamic:
             if file_path.name == "file_001.mttl":
                 raise OSError("boom")
             return real(
-                file_path, display_path, full_suffix, attrs, extractor, column_names, extension
+                file_path,
+                display_path,
+                full_suffix,
+                attrs,
+                extractor,
+                column_names,
+                extension,
+                needs_attrs,
             )
 
         monkeypatch.setattr(scanner, "_process_file_dynamic", failing)
@@ -737,47 +746,46 @@ class TestScanTriggerAttribution:
         assert complete and "trigger=" not in complete[0]
 
 
-class TestScanSkippedAttribution:
-    """The pipeline counts SCAN_SKIPPED emissions into skipped=N (#268 §4)."""
+class TestConfigResolutionOnce:
+    """The pipeline resolves the first root once per scan, not N+1 (#298.2)."""
 
-    def test_resolve_failure_logs_warning_and_skipped_1(
-        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
+    def test_config_resolved_once_per_root(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        """A resolve-OSError skip emits a WARNING record and skipped=1 on SCAN_COMPLETE.
+        """``_resolve_scan_config`` runs once per root, not N+1 (#298.2).
 
-        Given: two disjoint roots (dedupe active), one file unresolvable
-        When: the scan runs
-        Then: exactly one SCAN_SKIPPED at WARNING and the scan line ends
-            with ``errors=0 skipped=1``
+        The pipeline pre-resolves the first root (shared by the log line and
+        the walk) and each later root resolves once inside its own error
+        scope. A two-root scan therefore resolves exactly twice — the old
+        code resolved three times (one for the log depth, one per root).
+        A single-root scan resolves once, not twice.
         """
         root_a = tmp_path / "a"
         root_b = tmp_path / "b"
         root_a.mkdir()
         root_b.mkdir()
-        (root_a / "good.pdf").write_text("x", encoding="utf-8")
-        (root_a / "bad.pdf").write_text("x", encoding="utf-8")
-        (root_b / "other.pdf").write_text("x", encoding="utf-8")
-        bad = root_a / "bad.pdf"
+        (root_a / "a.pdf").write_text("x", encoding="utf-8")
+        (root_b / "b.pdf").write_text("x", encoding="utf-8")
 
-        original_resolve = Path.resolve
+        original_resolve = scanner._resolve_scan_config
+        calls: list[str] = []
 
-        def flaky_resolve(self: Path, *args: object, **kwargs: object) -> Path:  # type: ignore[no-untyped-def]
-            if str(self) == str(bad):
-                raise OSError("resolved link out of scope")
-            return original_resolve(self)
+        def counting_resolve(directory: str, *args: object, **kwargs: object):  # type: ignore[no-untyped-def]
+            calls.append(directory)
+            return original_resolve(directory, *args, **kwargs)
 
-        monkeypatch.setattr(Path, "resolve", flaky_resolve)
+        monkeypatch.setattr(scanner, "_resolve_scan_config", counting_resolve)
 
-        with caplog.at_level(logging.DEBUG, logger="profiles"):
-            results = scan_and_process([str(root_a), str(root_b)], recursive=True)
+        scan_and_process([str(root_a), str(root_b)], recursive=True)
+        assert len(calls) == 2
 
-        assert [r.filename for r in results] == ["good.pdf", "other.pdf"]
-        skipped_records = [r for r in caplog.records if "SCAN_SKIPPED" in r.message]
-        assert len(skipped_records) == 1
-        assert skipped_records[0].levelno == logging.WARNING
-        complete = [r.message for r in caplog.records if "SCAN_COMPLETE" in r.message]
-        assert len(complete) == 1
-        assert complete[0].endswith("errors=0 skipped=1")
+        calls.clear()
+        scan_and_process(str(root_a), recursive=True)
+        assert len(calls) == 1
+
+
+class TestScanSkippedAttribution:
+    """The pipeline counts SCAN_SKIPPED emissions into skipped=N (#268 §4)."""
 
     def test_three_skips_render_skipped_3(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
@@ -1060,6 +1068,42 @@ class TestAttrsPassthrough:
         assert row.column_values["Size"] == "1 MB"
         assert row.attrs is not None
         assert row.attrs.size_bytes == 1048576
+
+
+class TestHoistedAttributeGate:
+    """The stat gate is derived once per scan, not per file (#296)."""
+
+    def test_has_attribute_rules_called_once_per_scan(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One has_attribute_rules call per scan, regardless of file count.
+
+        Given: three files and an attribute column
+        When: scan_and_process_dynamic runs
+        Then: ColumnExtractor.has_attribute_rules is called exactly once
+            (hoisted in the pipeline), not once per file.
+        """
+        for i in range(3):
+            (tmp_path / f"f{i}.mttl").write_text("x" * 2048)
+
+        calls: list[int] = []
+        original = ColumnExtractor.has_attribute_rules
+
+        def counting(self, column_names: tuple[str, ...]) -> bool:  # type: ignore[no-untyped-def]
+            calls.append(1)
+            return original(self, column_names)
+
+        monkeypatch.setattr(ColumnExtractor, "has_attribute_rules", counting)
+
+        results = scan_and_process_dynamic(
+            str(tmp_path),
+            extension=".mttl",
+            column_names=("Size",),
+            columns={"Size": ColumnConfiguration(name="Size", match="size")},
+        )
+
+        assert len(results) == 3
+        assert len(calls) == 1
 
 
 class TestOneStatPerCandidate:

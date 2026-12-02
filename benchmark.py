@@ -10,11 +10,15 @@ Scenarios (all run with ``recursive=True``):
 
 1. ``plain``     — no filter, no columns: the zero-cost invariant. The
    ±10% regression gate applies to THIS scenario.
-2. ``substring`` — ``test`` keyword filter: the zero-stat substring path
+2. ``plain_multi_root`` — the same tree scanned twice (``.`` extra root):
+   every second-root file is a dedupe collision, isolating the multi-root
+   dedupe path (#298.1). Its rate denominator includes two walks; it is
+   diagnostic, not gated.
+3. ``substring`` — ``test`` keyword filter: the zero-stat substring path
    (the fast path that skips attribute collection entirely).
-3. ``extension`` — ``.py`` extension filter: the name-filter pushdown
+4. ``extension`` — ``.py`` extension filter: the name-filter pushdown
    inside the walk (``scan_directory``'s ``name_filter``).
-4. ``operators`` — ``size:>100kb`` filter: the collection-loop stat path
+5. ``operators`` — ``size:>100kb`` filter: the collection-loop stat path
    (latency-adaptive, #293). Rate semantics: matched-files per
    scan-second — the numerator is the files passing the filter (e.g.
    ~500 on the current repo tree), not the whole tree — so use its
@@ -23,17 +27,17 @@ Scenarios (all run with ``recursive=True``):
    hundreds of files: a handful of matches made the rate numerator
    drift on any single file addition/removal and drowned the signal in
    tree churn.
-5. ``operators_range`` — ``size:100kb..1mb`` range filter: two
+6. ``operators_range`` — ``size:100kb..1mb`` range filter: two
    comparators per term, covering the pre-resolved bounds of #294.
-6. ``columns_file`` — template-default column mirrors with only ``File``
+7. ``columns_file`` — template-default column mirrors with only ``File``
    requested: the column-extraction machinery with zero stats. Its delta
    against ``columns`` is the stat-stage cost.
-7. ``columns``   — template-default column mirrors with the attribute
+8. ``columns``   — template-default column mirrors with the attribute
    columns requested (``File``, ``Size``, ``Modified``): the worker-pool
    stat path. The workers stat only when a REQUESTED column is
    attribute-backed, so this scenario must ask for them (#295 — with
    only ``File`` requested it performed zero stats).
-8. ``columns_all`` — every template-default column (``File``, ``Path``,
+9. ``columns_all`` — every template-default column (``File``, ``Path``,
    ``FileName``, ``Size``, ``Modified``): regex extraction alongside the
    attribute columns.
 
@@ -300,6 +304,8 @@ class Scenario:
         extension: Extension filter expression passed to the scan.
         description: One-line explanation of what the scenario exercises,
             rendered in the report's ``tests`` column.
+        extra_roots: Relative extra roots appended to the scanned directory
+            (multi-root dedupe scenarios, #298.1); empty = single root.
     """
 
     name: str
@@ -308,6 +314,7 @@ class Scenario:
     column_names: tuple[str, ...] = ("File",)
     extension: str = "All"
     description: str = ""
+    extra_roots: tuple[str, ...] = ()
 
 
 def scenario_fingerprint(scenario: Scenario) -> dict[str, object]:
@@ -340,12 +347,18 @@ def scenario_fingerprint(scenario: Scenario) -> dict[str, object]:
             }
             for name, config in sorted(scenario.columns.items())
         }
-    return {
+    fingerprint: dict[str, object] = {
         "extension": scenario.extension,
         "filter_text": scenario.filter_text,
         "column_names": list(scenario.column_names),
         "columns": columns,
     }
+    # extra_roots changes the scan work (a second walk), so it belongs in the
+    # fingerprint — but only when set, so existing single-root scenario
+    # fingerprints and local baselines stay valid (#298.1).
+    if scenario.extra_roots:
+        fingerprint["extra_roots"] = list(scenario.extra_roots)
+    return fingerprint
 
 
 @dataclass(frozen=True)
@@ -414,7 +427,8 @@ def _template_default_columns() -> dict[str, ColumnConfiguration]:
 
 
 #: Scenarios measured by :func:`run_all`, ordered by pipeline stage:
-#: walk-only (``plain``, ``extension``), zero-stat filter (``substring``),
+#: walk-only (``plain``, ``plain_multi_root``, ``extension``), zero-stat
+#: filter (``substring``),
 #: stat-backed filter (``operators``, ``operators_range``), then column
 #: extraction with and without stats (``columns_file``, ``columns``,
 #: ``columns_all``). ``column_names`` selects which configured columns
@@ -423,6 +437,11 @@ def _template_default_columns() -> dict[str, ColumnConfiguration]:
 #: attribute columns (#295).
 SCENARIOS: Final[tuple[Scenario, ...]] = (
     Scenario("plain", description="zero-cost walk: no filter, no columns"),
+    Scenario(
+        "plain_multi_root",
+        extra_roots=(".",),
+        description="multi-root dedupe: same tree twice",
+    ),
     Scenario(
         "substring",
         filter_text="test",
@@ -507,10 +526,17 @@ def run_scenario(scenario: Scenario, directory: str, *, runs: int) -> ScenarioRe
             tree changed mid-benchmark (results would not be comparable).
     """
 
+    # Multi-root scenarios (#298.1) scan the directory plus its extra roots
+    # (e.g. ``.`` = the same tree twice, so every second-root file is a
+    # dedupe collision). Single-root scenarios pass the bare directory.
+    directories: str | list[str] = directory
+    if scenario.extra_roots:
+        directories = [directory, *(os.path.join(directory, r) for r in scenario.extra_roots)]
+
     def _scan() -> list[ScannedFileDynamic]:
         """Run one scan with the fixed benchmark parameters for this scenario."""
         return scan_and_process_dynamic(
-            directory,
+            directories,
             extension=scenario.extension,
             filter_text=scenario.filter_text,
             recursive=True,

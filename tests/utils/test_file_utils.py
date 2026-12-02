@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import pytest
@@ -133,6 +134,27 @@ class TestScanDirectory:
         files = scan_directory(tmp_path, extension="mttl")
         assert files[0].name == "a.mttl"
         assert files[1].name == "z.mttl"
+
+    def test_sort_matches_normcase_key(self, tmp_path: Path) -> None:
+        """The recursive result is ordered by the platform normcase key (#298.3).
+
+        Given: A tree with mixed-case and nested names (stems distinct even on
+            a case-insensitive filesystem, so the file count is stable)
+        When: scan_directory runs recursively
+        Then: The result equals ``sorted(paths, key=normcase str)`` — the order
+            is platform-correct (Windows case-insensitive, POSIX case-sensitive)
+            without hardcoding an OS-specific case order
+        """
+        for rel in ("Zed.mttl", "alpha.mttl", "Gamma.mttl", "sub/Delta.mttl", "sub/epsilon.mttl"):
+            p = tmp_path / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("", encoding="utf-8")
+
+        files = scan_directory(tmp_path, extension="mttl", recursive=True)
+
+        expected = sorted(files, key=lambda p: os.path.normcase(str(p)))
+        assert files == expected
+        assert len(files) == 5
 
     def test_non_recursive_glob(self, tmp_path: Path) -> None:
         """With a non-empty extension and non-recursive, uses glob for speed."""

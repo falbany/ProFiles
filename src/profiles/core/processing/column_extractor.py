@@ -21,6 +21,7 @@ import logging
 import re
 from dataclasses import dataclass
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import ClassVar
 
@@ -50,6 +51,18 @@ DEFAULT_ATTR_DATETIME_FORMAT = "%Y-%m-%d %H:%M:%S"
 # The `path` keyword resolves the containing directory of the display path
 # (string-derived, never stats).  Kept separate from ATTRIBUTE_KEYWORDS.
 _PATH_KEYWORD = "path"
+
+
+@lru_cache(maxsize=256)
+def _translate_transform(transform: str) -> str:
+    """Translate ``{group:N}`` to ``\\g<N>`` once per distinct transform string.
+
+    The ``{group:N}`` user-friendly syntax is a pure function of the transform
+    text, so the translation is memoized (#296): a column with a fixed
+    transform pays the ``re.sub`` once, not once per file. Cleared via
+    :meth:`ColumnRule.clear_cache` for test isolation.
+    """
+    return re.sub(r"\{group:(\d+)\}", lambda m: r"\g<" + m.group(1) + ">", transform)
 
 
 def format_human_size(n: int) -> str:
@@ -121,6 +134,7 @@ class ColumnRule:
         """
         cls._compiled.clear()
         cls._warned.clear()
+        _translate_transform.cache_clear()
 
     def _resolve_pattern(self) -> str:
         """Return the built-in pattern for a keyword, else the raw regex."""
@@ -167,7 +181,7 @@ class ColumnRule:
                 ColumnRule._compiled[pattern] = ColumnRule._BROKEN_SENTINEL
         return ColumnRule._compiled[pattern]
 
-    def extract(self, filename: str) -> str:
+    def extract(self, filename: str, translated_transform: str | None = None) -> str:
         """Extract value from filename using match and transform.
 
         If ``transform`` is set, uses Python's ``match.expand()`` with group
@@ -180,6 +194,11 @@ class ColumnRule:
 
         Args:
             filename: The filename to extract value from.
+            translated_transform: The ``{group:N}`` → ``\\g<N>`` translation
+                of ``self.transform``, pre-computed by the caller (the
+                extractor's dispatch snapshot) so the per-file path skips the
+                ``re.sub`` (#296). ``None`` translates on demand via the
+                memoized :func:`_translate_transform`.
 
         Returns:
             Extracted value or default if no match / group is missing.
@@ -191,10 +210,10 @@ class ColumnRule:
         try:
             if self.transform:
                 # Translate {group:N} syntax to \g<N> for re.Pattern.expand()
-                transform = re.sub(
-                    r"\{group:(\d+)\}",
-                    lambda m: r"\g<" + m.group(1) + ">",
-                    self.transform,
+                transform = (
+                    translated_transform
+                    if translated_transform is not None
+                    else _translate_transform(self.transform)
                 )
                 return match.expand(transform)
             if self.group != 1:
@@ -254,6 +273,38 @@ class ColumnExtractor:
     def __init__(self) -> None:
         """Initialize the column extractor with no rules."""
         self._rules: tuple[ColumnRule, ...] = ()
+        self._dispatch: dict[str, tuple[str, ColumnRule, str | None]] = {}
+        self._attribute_names: frozenset[str] = frozenset()
+        self._rebuild_dispatch()
+
+    def _rebuild_dispatch(self) -> None:
+        """Rebuild the dispatch snapshot atomically from ``self._rules`` (#296).
+
+        The name → (kind, rule, translated) table and the attribute-name set
+        are derived once per mutation instead of per file. Both are replaced
+        as complete snapshots; a concurrent reader sees either the old or the
+        new pair, never a partial one (the extractor is built before the
+        worker pool starts, so the normal scan path is read-only). *kind* is
+        ``"attribute"``, ``"path"`` or ``"regex"``; *translated* is the
+        pre-translated ``{group:N}`` transform for regex rules (``None`` when
+        the rule has no transform or does not use one).
+        """
+        dispatch: dict[str, tuple[str, ColumnRule, str | None]] = {}
+        for rule in self._rules:
+            if rule.is_attribute:
+                kind = "attribute"
+                translated = None
+            elif rule.match.lower() == _PATH_KEYWORD:
+                kind = "path"
+                translated = None
+            else:
+                kind = "regex"
+                translated = _translate_transform(rule.transform) if rule.transform else None
+            dispatch[rule.name] = (kind, rule, translated)
+        self._dispatch = dispatch
+        self._attribute_names = frozenset(
+            name for name, (kind, _, _) in dispatch.items() if kind == "attribute"
+        )
 
     def add_rule(
         self,
@@ -283,6 +334,7 @@ class ColumnExtractor:
             group=group,
         )
         self._rules = tuple(sorted(self._rules + (rule,), key=lambda r: r.priority, reverse=True))
+        self._rebuild_dispatch()
 
     def remove_rule(self, name: str) -> bool:
         """Remove a rule by name.
@@ -296,6 +348,7 @@ class ColumnExtractor:
         for i, rule in enumerate(self._rules):
             if rule.name == name:
                 self._rules = self._rules[:i] + self._rules[i + 1 :]
+                self._rebuild_dispatch()
                 return True
         return False
 
@@ -331,25 +384,27 @@ class ColumnExtractor:
         """
         result: dict[str, str] = {}
 
-        # Immutable snapshot: safe to read concurrently even if a
-        # mutation reassigns self._rules in another thread.
-        rules = self._rules
-        rules_by_name: dict[str, ColumnRule] = {rule.name: rule for rule in rules}
+        # Immutable snapshot: safe to read concurrently even if a mutation
+        # reassigns self._dispatch in another thread (#296). The name →
+        # (kind, rule, translated) table is read once per extract_all call
+        # instead of rebuilding a dict per file.
+        dispatch = self._dispatch
 
         for col_name in column_names:
-            if col_name in rules_by_name:
-                rule = rules_by_name[col_name]
-                if rule.is_attribute:
+            entry = dispatch.get(col_name)
+            if entry is not None:
+                kind, rule, translated = entry
+                if kind == "attribute":
                     # Attribute keyword: value comes from the stat snapshot,
                     # short-circuiting before the regex machinery.
                     result[col_name] = rule.extract_attr(attrs)
-                elif rule.match.lower() == _PATH_KEYWORD:
+                elif kind == "path":
                     # `path` keyword: parent directory of the display path,
                     # string-derived (no stat); transform is ignored.
                     result[col_name] = str(Path(filename).parent)
                 else:
-                    # Use configured rule
-                    result[col_name] = rule.extract(filename)
+                    # Regex rule with its pre-translated transform (#296).
+                    result[col_name] = rule.extract(filename, translated)
             elif col_name == "File":
                 # Special case: File column always returns the full filename
                 result[col_name] = filename
@@ -374,11 +429,15 @@ class ColumnExtractor:
             True only if a rule whose name is in ``column_names`` is an
             attribute rule.
         """
-        return any(rule.name in column_names and rule.is_attribute for rule in self._rules)
+        # Snapshot lookup (#296): the attribute-name set is maintained in
+        # _rebuild_dispatch, so this is a set membership test per name —
+        # no per-rule scan.
+        return any(name in self._attribute_names for name in column_names)
 
     def clear_rules(self) -> None:
         """Remove all extraction rules."""
         self._rules = ()
+        self._rebuild_dispatch()
 
 
 def load_column_rules_from_config(column_config: str) -> ColumnExtractor:
