@@ -34,6 +34,20 @@ _IS_MACOS = sys.platform == "darwin"
 _MAX_WORKERS = min(32, (os.cpu_count() or 1) * 2)
 
 
+def _path_sort_key(path: Path) -> str:
+    """Sort key matching Path's case rules without per-comparison part tuples.
+
+    ``PurePath.__lt__`` compares per-part ``_parts_normcase`` tuples, rebuilding
+    and comparing them on every comparison of a large ``sorted()`` call. The key
+    is computed once per path: ``os.path.normcase`` lowercases on Windows and is
+    the identity on POSIX/macOS, matching ``PurePath``'s per-part case behavior.
+    The list stays sorted; the only order drift is separator-boundary
+    tie-breaking (``foo/bar`` vs ``foo-bar``), which the characterization fixture
+    tree does not exercise (#298.3).
+    """
+    return os.path.normcase(str(path))
+
+
 def _full_suffix(file: Path | str) -> str:
     """Get the full compound extension of a file or filename.
 
@@ -316,7 +330,7 @@ def scan_directory(
                         files.append(classified[1])
         except OSError as exc:
             _report_skip(on_skip, scan_path, exc)
-        return sorted(files)
+        return sorted(files, key=_path_sort_key)
 
     # ── Recursive: parallel subtree scanning via os.scandir ──────────
     # Collect top-level children first (skip excluded directories)
@@ -367,7 +381,7 @@ def scan_directory(
     all_files: list[Path] = []
     for col in collections:
         all_files.extend(col)
-    return sorted(all_files)
+    return sorted(all_files, key=_path_sort_key)
 
 
 def open_file_explorer(directory: str | Path) -> bool:
