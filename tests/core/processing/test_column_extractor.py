@@ -133,6 +133,70 @@ class TestColumnExtractor:
         assert extractor.get_rules() == []
 
 
+class TestDispatchInvalidation:
+    """The dispatch snapshot is rebuilt on every mutation (#296).
+
+    These are the regression tests the issue asks for: a rule added, removed
+    or cleared after a first extract_all must be visible to the next call.
+    """
+
+    def test_add_rule_after_extract_is_visible(self) -> None:
+        extractor = ColumnExtractor()
+        extractor.add_rule("Version", r"_V(.+)", group=1)
+        assert extractor.extract_all("file_V1.mttl", ("Version",)) == {"Version": "1.mttl"}
+
+        extractor.add_rule("Device", r"Device_([A-Z0-9]+)", group=1)
+        result = extractor.extract_all("Device_ABC_V1.mttl", ("Version", "Device"))
+        assert result["Device"] == "ABC"
+        assert result["Version"] == "1.mttl"
+
+    def test_remove_rule_after_extract_is_visible(self) -> None:
+        extractor = ColumnExtractor()
+        extractor.add_rule("Device", r"Device_([A-Z0-9]+)", group=1)
+        assert extractor.extract_all("Device_ABC.mttl", ("Device",)) == {"Device": "ABC"}
+
+        assert extractor.remove_rule("Device") is True
+        # The removed column no longer resolves to its rule value.
+        assert extractor.extract_all("Device_ABC.mttl", ("Device",)) == {"Device": ""}
+
+    def test_clear_rules_after_extract_is_visible(self) -> None:
+        extractor = ColumnExtractor()
+        extractor.add_rule("Version", r"_V(.+)", group=1)
+        assert extractor.extract_all("file_V1.mttl", ("Version",))["Version"] == "1.mttl"
+
+        extractor.clear_rules()
+        assert extractor.extract_all("file_V1.mttl", ("Version",)) == {"Version": ""}
+
+
+class TestTransformTranslation:
+    """``{group:N}`` is translated once per distinct transform string (#296)."""
+
+    def test_transform_translated_once_per_distinct_string(self, monkeypatch) -> None:
+        import profiles.core.processing.column_extractor as ce
+
+        calls: list[str] = []
+        real_sub = ce.re.sub
+
+        def counting_sub(pattern, repl, string, *args, **kwargs):
+            calls.append(string)
+            return real_sub(pattern, repl, string, *args, **kwargs)
+
+        monkeypatch.setattr(ce.re, "sub", counting_sub)
+        ce._translate_transform.cache_clear()
+
+        rule = ColumnRule(name="X", match=r"(.+)", transform="{group:1}", group=1)
+        try:
+            first = rule.extract("hello.mttl")
+            second = rule.extract("world.mttl")
+        finally:
+            ce._translate_transform.cache_clear()
+
+        assert first == "hello.mttl"
+        assert second == "world.mttl"
+        # The transform is translated once (memoized), not once per extract.
+        assert calls == ["{group:1}"]
+
+
 class TestLoadColumnRulesFromConfig:
     """load_column_rules_from_config() parsing."""
 

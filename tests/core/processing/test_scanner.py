@@ -14,6 +14,7 @@ import pytest
 import profiles.core.processing.scanner as scanner
 from profiles.core.config.models import AppConfig, ColumnConfiguration, MachineConfiguration
 from profiles.core.processing import file_metadata
+from profiles.core.processing.column_extractor import ColumnExtractor
 from profiles.core.processing.file_metadata import FileAttrs
 from profiles.core.processing.scanner import (
     ScannedFile,
@@ -520,11 +521,19 @@ class TestScanPipelineSharedOrchestration:
             extractor,
             column_names,
             extension,
+            needs_attrs: bool,
         ) -> ScannedFileDynamic:
             if file_path.name == "file_001.mttl":
                 raise OSError("boom")
             return real(
-                file_path, display_path, full_suffix, attrs, extractor, column_names, extension
+                file_path,
+                display_path,
+                full_suffix,
+                attrs,
+                extractor,
+                column_names,
+                extension,
+                needs_attrs,
             )
 
         monkeypatch.setattr(scanner, "_process_file_dynamic", failing)
@@ -1055,6 +1064,42 @@ class TestAttrsPassthrough:
         assert row.column_values["Size"] == "1 MB"
         assert row.attrs is not None
         assert row.attrs.size_bytes == 1048576
+
+
+class TestHoistedAttributeGate:
+    """The stat gate is derived once per scan, not per file (#296)."""
+
+    def test_has_attribute_rules_called_once_per_scan(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """One has_attribute_rules call per scan, regardless of file count.
+
+        Given: three files and an attribute column
+        When: scan_and_process_dynamic runs
+        Then: ColumnExtractor.has_attribute_rules is called exactly once
+            (hoisted in the pipeline), not once per file.
+        """
+        for i in range(3):
+            (tmp_path / f"f{i}.mttl").write_text("x" * 2048)
+
+        calls: list[int] = []
+        original = ColumnExtractor.has_attribute_rules
+
+        def counting(self, column_names: tuple[str, ...]) -> bool:  # type: ignore[no-untyped-def]
+            calls.append(1)
+            return original(self, column_names)
+
+        monkeypatch.setattr(ColumnExtractor, "has_attribute_rules", counting)
+
+        results = scan_and_process_dynamic(
+            str(tmp_path),
+            extension=".mttl",
+            column_names=("Size",),
+            columns={"Size": ColumnConfiguration(name="Size", match="size")},
+        )
+
+        assert len(results) == 3
+        assert len(calls) == 1
 
 
 class TestOneStatPerCandidate:

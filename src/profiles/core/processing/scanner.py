@@ -686,13 +686,16 @@ def _process_file_dynamic(
     extractor: ColumnExtractor,
     column_names: tuple[str, ...],
     extension: str,
+    needs_attrs: bool,
 ) -> ScannedFileDynamic:
     """Process a single file for dynamic columns (thread-safe worker).
 
     The stat snapshot arrives pre-computed when the query carries attribute
     operators (collected once per candidate in the scan loop). When absent
     and a rendered column is attribute-backed, the worker collects it here —
-    the only worker-side stat site (#227).
+    the only worker-side stat site (#227). *needs_attrs* is the hoisted
+    :meth:`ColumnExtractor.has_attribute_rules` verdict, computed once per
+    scan by the caller so the worker never re-derives it per file (#296).
 
     Args:
         file_path: Absolute path to the file.
@@ -704,12 +707,14 @@ def _process_file_dynamic(
         extractor: Pre-built ColumnExtractor instance.
         column_names: Ordered list of column names to extract.
         extension: File extension for version stripping.
+        needs_attrs: Whether any requested column is attribute-backed —
+            the hoisted stat-collection gate (#296).
 
     Returns:
         ScannedFileDynamic with extracted column values and the stat
         snapshot actually used (``None`` when none was needed).
     """
-    if attrs is None and extractor.has_attribute_rules(column_names):
+    if attrs is None and needs_attrs:
         attrs = collect_file_attrs(file_path)
 
     full_path_str = str(display_path)
@@ -1033,12 +1038,22 @@ candidates during collection. Must not raise.
         that fail per-file processing are logged and skipped).
     """
     extractor = _build_column_extractor(columns, column_names)
+    # Hoist the stat-collection gate once per scan (#296): the worker no
+    # longer re-derives has_attribute_rules for every file.
+    needs_attrs = extractor.has_attribute_rules(column_names)
 
     def dynamic_worker(
         file_path: Path, display_path: str, full_suffix: str, attrs: FileAttrs | None
     ) -> ScannedFileDynamic:
         return _process_file_dynamic(
-            file_path, display_path, full_suffix, attrs, extractor, column_names, extension
+            file_path,
+            display_path,
+            full_suffix,
+            attrs,
+            extractor,
+            column_names,
+            extension,
+            needs_attrs,
         )
 
     return _run_scan_pipeline(
