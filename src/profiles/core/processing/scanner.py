@@ -32,8 +32,8 @@ from profiles.utils.file_utils import (
     suffix_of_name,
 )
 from profiles.utils.search_parser import (
+    compile_query,
     match_file,
-    match_filter,
     query_needs_attributes,
     tokenize,
 )
@@ -239,15 +239,19 @@ def _extension_filter(extension: str) -> Callable[[str], bool] | None:
     """Build a file-name predicate for *extension*, or ``None`` when not filtering.
 
     ``"all"`` (case-insensitive) and an empty expression mean "no extension
-    filter": everything is a candidate.
+    filter": everything is a candidate. The query is compiled once (#297) so
+    the per-name predicate is a substring test on pre-lowered terms rather
+    than a ``lru_cache`` lookup + ``match_filter`` re-dispatch per file.
     """
     stripped = extension.strip()
     if not stripped or stripped.lower() == "all":
         return None
 
+    predicate = compile_query(extension)
+
     def _predicate(name: str) -> bool:
         # Substring (D1) matching on the file name's full compound suffix.
-        return match_filter(suffix_of_name(name), extension)
+        return predicate(suffix_of_name(name))
 
     return _predicate
 
@@ -547,6 +551,12 @@ reached via different paths will only be yielded once).
     # whether candidates need a stat snapshot (#227 zero-stat gate).
     collect_attrs = bool(filter_text) and query_needs_attributes(filter_text)
 
+    # The display filter is compiled once per scan (#297): the per-file check
+    # is then a substring test on pre-lowered terms, not a lru_cache lookup
+    # + match_filter re-dispatch. ``None`` when there is no display filter
+    # (attribute-only queries still match in the attr stage below).
+    compiled_filter = compile_query(filter_text) if filter_text else None
+
     if not collect_attrs:
         # Fast path — plain and substring-only scans keep the original
         # single-generator shape (walk → dedupe → display → filter →
@@ -586,7 +596,7 @@ reached via different paths will only be yielded once).
 
                     display_path = _compute_display_path(file_path, base_path)
 
-                    if filter_text and not match_filter(display_path, filter_text):
+                    if compiled_filter is not None and not compiled_filter(display_path):
                         continue
                     yield file_path, display_path, full_suffix, None
             except Exception as e:
