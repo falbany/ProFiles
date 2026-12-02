@@ -6,22 +6,45 @@ procedure used for #227's performance gate (see PR #235): it measures
 ``scan_and_process_dynamic`` throughput on a fixed tree, saves the numbers as
 a machine-local JSON baseline, and compares future runs against it.
 
-Scenarios (all run with ``extension="All"``, ``recursive=True``,
-``column_names=("File",)``):
+Scenarios (all run with ``recursive=True``):
 
 1. ``plain``     — no filter, no columns: the zero-cost invariant. The
    ±10% regression gate applies to THIS scenario.
-2. ``operators`` — ``size:>10mb`` filter: the collection-loop stat path
+2. ``substring`` — ``test`` keyword filter: the zero-stat substring path
+   (the fast path that skips attribute collection entirely).
+3. ``extension`` — ``.py`` extension filter: the name-filter pushdown
+   inside the walk (``scan_directory``'s ``name_filter``).
+4. ``operators`` — ``size:>100kb`` filter: the collection-loop stat path
    (latency-adaptive, #293). Rate semantics: matched-files per
-   scan-second — the numerator is the files passing the filter (e.g. 4
-   on the current repo tree), not the whole tree — so use its
+   scan-second — the numerator is the files passing the filter (e.g.
+   ~500 on the current repo tree), not the whole tree — so use its
    ``duration_ms`` for throughput comparisons; the ±10% gate applies to
-   ``plain`` only.
-3. ``columns``   — template-default column mirrors with the attribute
+   ``plain`` only. The threshold is deliberately low enough to match
+   hundreds of files: a handful of matches made the rate numerator
+   drift on any single file addition/removal and drowned the signal in
+   tree churn.
+5. ``operators_range`` — ``size:100kb..1mb`` range filter: two
+   comparators per term, covering the pre-resolved bounds of #294.
+6. ``columns_file`` — template-default column mirrors with only ``File``
+   requested: the column-extraction machinery with zero stats. Its delta
+   against ``columns`` is the stat-stage cost.
+7. ``columns``   — template-default column mirrors with the attribute
    columns requested (``File``, ``Size``, ``Modified``): the worker-pool
    stat path. The workers stat only when a REQUESTED column is
    attribute-backed, so this scenario must ask for them (#295 — with
    only ``File`` requested it performed zero stats).
+8. ``columns_all`` — every template-default column (``File``, ``Path``,
+   ``FileName``, ``Size``, ``Modified``): regex extraction alongside the
+   attribute columns.
+
+Each scenario runs one discarded warm-up scan before its measured runs
+(page cache and lazy imports), so ``--runs N`` performs N+1 scans per
+scenario; the report counts only the N measured runs.
+
+Baselines record each scenario's workload fingerprint (extension,
+filter, requested columns and column rules). A changed definition is
+reported as ``STALE-SCENARIO`` instead of compared — re-save the
+baseline after editing a scenario.
 
 Usage::
 
@@ -63,10 +86,18 @@ DEFAULT_BASELINE: Final[Path] = REPO_ROOT / "benchmark-baseline.json"
 DEFAULT_RUNS: Final[int] = 5
 REGRESSION_THRESHOLD: Final[float] = 0.10  # ±10% median rate
 
+#: The only scenario the ±10% gate can fail: the zero-cost invariant.
+#: Diagnostic scenarios still show their delta, but never fail the run —
+#: their rates are workload-dependent (matched-file numerators, smaller
+#: trees) and noisier than the plain walk.
+GATED_SCENARIO: Final[str] = "plain"
+
 #: Verdict values used in :class:`Comparison`.
 VERDICT_PASS: Final[str] = "PASS"
 VERDICT_REGRESSION: Final[str] = "REGRESSION"
+VERDICT_DIAGNOSTIC: Final[str] = "DIAGNOSTIC"
 VERDICT_STALE_TREE: Final[str] = "STALE-TREE"
+VERDICT_STALE_SCENARIO: Final[str] = "STALE-SCENARIO"
 VERDICT_NEW: Final[str] = "NEW"
 
 #: Tree drift (relative difference in file count) above which a comparison is
@@ -93,7 +124,9 @@ _RED_BOLD: Final[str] = "\033[31;1m"
 _VERDICT_CODES: Final[dict[str, tuple[str, ...]]] = {
     VERDICT_PASS: (_GREEN,),
     VERDICT_REGRESSION: (_RED_BOLD,),
+    VERDICT_DIAGNOSTIC: (_YELLOW,),
     VERDICT_STALE_TREE: (_YELLOW,),
+    VERDICT_STALE_SCENARIO: (_YELLOW,),
     VERDICT_NEW: (_CYAN,),
 }
 
@@ -188,7 +221,10 @@ def _render_table(
     table_width = sum(widths) + 2 * last
     lines = [
         style.rule(table_width),
-        "  ".join(h.ljust(w) for h, w in zip(headers, widths, strict=True)),
+        "  ".join(
+            header if index == last else header.ljust(width)
+            for index, (header, width) in enumerate(zip(headers, widths, strict=True))
+        ),
     ]
     lines.append(style.rule(table_width))
     lines.extend(
@@ -252,15 +288,80 @@ class RunResult:
 
 
 @dataclass(frozen=True)
+class Scenario:
+    """One benchmark workload definition.
+
+    Attributes:
+        name: Scenario name shown in reports and used as the baseline key.
+        filter_text: Keyword filter expression (supports operators).
+        columns: Column configurations, or ``None`` for none.
+        column_names: Columns the scan renders (drives the worker-pool
+            stat path — see :data:`SCENARIOS`, #295).
+        extension: Extension filter expression passed to the scan.
+        description: One-line explanation of what the scenario exercises,
+            rendered in the report's ``tests`` column.
+    """
+
+    name: str
+    filter_text: str = ""
+    columns: dict[str, ColumnConfiguration] | None = None
+    column_names: tuple[str, ...] = ("File",)
+    extension: str = "All"
+    description: str = ""
+
+
+def scenario_fingerprint(scenario: Scenario) -> dict[str, object]:
+    """Return the workload definition a baseline rate depends on.
+
+    Stored in the baseline so :func:`compare` can refuse to compare rates
+    across changed workloads: a scenario that starts requesting attribute
+    columns stats every file, and its rate legitimately drops. That is a
+    workload change, not a regression (the stale-baseline trap that
+    produced a false -55.9% on the ``columns`` scenario).
+
+    The fingerprint is order-independent (column rules are sorted) and
+    covers only parameters that change the scan work — display-only
+    fields such as column width are excluded.
+
+    Args:
+        scenario: The scenario definition.
+
+    Returns:
+        A JSON-serializable description of the workload parameters.
+    """
+    columns = None
+    if scenario.columns:
+        columns = {
+            name: {
+                "match": config.match,
+                "transform": config.transform,
+                "priority": config.priority,
+                "default": config.default,
+            }
+            for name, config in sorted(scenario.columns.items())
+        }
+    return {
+        "extension": scenario.extension,
+        "filter_text": scenario.filter_text,
+        "column_names": list(scenario.column_names),
+        "columns": columns,
+    }
+
+
+@dataclass(frozen=True)
 class ScenarioResult:
     """Aggregated result of one benchmark scenario.
 
     Attributes:
-        name: Scenario name (``plain``, ``operators`` or ``columns``).
+        name: Scenario name (``plain``, ``substring``, ``operators`` …).
         runs: The individual measured runs (warm-up excluded).
         median_rate: Median throughput in files per second.
         median_duration_ms: Median scan duration in milliseconds.
         files: File count shared by every measured run.
+        fingerprint: Workload definition the rate was measured under, as
+            returned by :func:`scenario_fingerprint`.
+        description: One-line explanation of what the scenario exercises,
+            rendered in the report's ``tests`` column.
     """
 
     name: str
@@ -268,6 +369,8 @@ class ScenarioResult:
     median_rate: float
     median_duration_ms: float
     files: int
+    fingerprint: dict[str, object]
+    description: str = ""
 
 
 @dataclass(frozen=True)
@@ -279,7 +382,9 @@ class Comparison:
         base_rate: Baseline median rate (files/s); 0.0 for NEW scenarios.
         new_rate: Current median rate (files/s).
         delta_pct: Percentage change of the rate (negative = slower).
-        verdict: ``PASS``, ``REGRESSION``, ``STALE-TREE`` or ``NEW``.
+        verdict: ``PASS``, ``REGRESSION`` (gated scenario only),
+            ``DIAGNOSTIC`` (below the gate on a non-gated scenario),
+            ``STALE-TREE``, ``STALE-SCENARIO`` or ``NEW``.
     """
 
     scenario: str
@@ -308,44 +413,90 @@ def _template_default_columns() -> dict[str, ColumnConfiguration]:
     }
 
 
-#: (name, filter_text, columns, column_names) scenarios measured by
-#: :func:`run_all`. ``column_names`` selects which configured columns
+#: Scenarios measured by :func:`run_all`, ordered by pipeline stage:
+#: walk-only (``plain``, ``extension``), zero-stat filter (``substring``),
+#: stat-backed filter (``operators``, ``operators_range``), then column
+#: extraction with and without stats (``columns_file``, ``columns``,
+#: ``columns_all``). ``column_names`` selects which configured columns
 #: render — the worker pool stats only when a REQUESTED column is
-#: attribute-backed, so the ``columns`` scenario must ask for the
+#: attribute-backed, so the ``columns`` scenarios must ask for the
 #: attribute columns (#295).
-SCENARIOS: Final[
-    tuple[tuple[str, str, dict[str, ColumnConfiguration] | None, tuple[str, ...]], ...]
-] = (
-    ("plain", "", None, ("File",)),
-    ("operators", "size:>10mb", None, ("File",)),
-    ("columns", "", _template_default_columns(), ("File", "Size", "Modified")),
+SCENARIOS: Final[tuple[Scenario, ...]] = (
+    Scenario("plain", description="zero-cost walk: no filter, no columns"),
+    Scenario(
+        "substring",
+        filter_text="test",
+        description="zero-stat substring filter fast path",
+    ),
+    Scenario(
+        "extension",
+        extension=".py",
+        description="extension/name-filter pushdown in the walk",
+    ),
+    Scenario(
+        "operators",
+        filter_text="size:>100kb",
+        description="single size comparator, one stat per candidate",
+    ),
+    Scenario(
+        "operators_range",
+        filter_text="size:100kb..1mb",
+        description="range comparator: two bounds per term",
+    ),
+    Scenario(
+        "columns_file",
+        columns=_template_default_columns(),
+        description="column extraction with zero stats",
+    ),
+    Scenario(
+        "columns",
+        columns=_template_default_columns(),
+        column_names=("File", "Size", "Modified"),
+        description="attribute columns: stat + Size/Modified",
+    ),
+    Scenario(
+        "columns_all",
+        columns=_template_default_columns(),
+        column_names=("File", "Path", "FileName", "Size", "Modified"),
+        description="all template columns: regex + attribute",
+    ),
 )
 
 
-def run_scenario(
-    name: str,
-    directory: str,
-    *,
-    filter_text: str,
-    columns: dict[str, ColumnConfiguration] | None,
-    column_names: tuple[str, ...],
-    runs: int,
-) -> ScenarioResult:
+def _run_warmup(scan: Callable[[], list[ScannedFileDynamic]]) -> None:
+    """Run one discarded warm-up scan with INFO scan lines suppressed.
+
+    The warm-up stabilizes the page cache and lazy imports. Its
+    ``SCAN_COMPLETE`` line would otherwise look like a measured run —
+    ``--runs 1`` produced two indistinguishable lines per scenario — so
+    the root level is raised to WARNING for its duration. Warnings and
+    errors still surface; the level is always restored.
+
+    Args:
+        scan: Zero-argument callable performing one scan.
+    """
+    root = logging.getLogger()
+    previous_level = root.level
+    root.setLevel(max(previous_level, logging.WARNING))
+    try:
+        scan()
+    finally:
+        root.setLevel(previous_level)
+
+
+def run_scenario(scenario: Scenario, directory: str, *, runs: int) -> ScenarioResult:
     """Run one benchmark scenario and aggregate the measured runs.
 
     One warm-up run is executed and discarded (page cache, lazy imports),
     then ``runs`` measured runs are timed with ``time.perf_counter()``.
-    Every run emits the unconditional
-    ``SCAN_COMPLETE`` INFO line carries the ``duration_ms``/``rate``
-    timing tail (the metrics-gated fields, #268 §1).
+    Each measured run emits the unconditional ``SCAN_COMPLETE`` INFO line
+    carrying the ``duration_ms``/``rate`` timing tail (the metrics-gated
+    fields, #268 §1); the warm-up's line is suppressed so one scenario
+    logs exactly ``runs`` lines.
 
     Args:
-        name: Scenario name for the report.
+        scenario: The workload definition to run.
         directory: Filesystem path to scan.
-        filter_text: Keyword filter expression (supports operators).
-        columns: Column configurations, or ``None`` for none.
-        column_names: Columns the scan renders (drives the worker-pool
-            stat path — see :data:`SCENARIOS`, #295).
         runs: Number of measured runs (warm-up excluded).
 
     Returns:
@@ -360,16 +511,16 @@ def run_scenario(
         """Run one scan with the fixed benchmark parameters for this scenario."""
         return scan_and_process_dynamic(
             directory,
-            extension="All",
-            filter_text=filter_text,
+            extension=scenario.extension,
+            filter_text=scenario.filter_text,
             recursive=True,
             config=None,
-            column_names=column_names,
-            columns=columns,
+            column_names=scenario.column_names,
+            columns=scenario.columns,
         )
 
     # Warm-up run, discarded: stabilizes caches and lazy imports.
-    _scan()
+    _run_warmup(_scan)
 
     measured: list[RunResult] = []
     for _ in range(runs):
@@ -388,16 +539,18 @@ def run_scenario(
     file_counts = {run.files for run in measured}
     if len(file_counts) > 1:
         raise ValueError(
-            f"Scenario {name!r}: unstable tree mid-benchmark — measured runs "
+            f"Scenario {scenario.name!r}: unstable tree mid-benchmark — measured runs "
             f"reported different file counts: {sorted(file_counts)}"
         )
 
     return ScenarioResult(
-        name=name,
+        name=scenario.name,
         runs=tuple(measured),
         median_rate=statistics.median(run.rate for run in measured),
         median_duration_ms=statistics.median(run.duration_ms for run in measured),
         files=measured[0].files,
+        fingerprint=scenario_fingerprint(scenario),
+        description=scenario.description,
     )
 
 
@@ -411,17 +564,7 @@ def run_all(directory: str, runs: int = DEFAULT_RUNS) -> list[ScenarioResult]:
     Returns:
         One :class:`ScenarioResult` per scenario, in :data:`SCENARIOS` order.
     """
-    return [
-        run_scenario(
-            name,
-            directory,
-            filter_text=filter_text,
-            columns=columns,
-            column_names=column_names,
-            runs=runs,
-        )
-        for name, filter_text, columns, column_names in SCENARIOS
-    ]
+    return [run_scenario(scenario, directory, runs=runs) for scenario in SCENARIOS]
 
 
 def format_report(
@@ -434,8 +577,9 @@ def format_report(
     """Format benchmark results as an aligned report table.
 
     Context block (directory, Python, UTC timestamp, load when known)
-    above a table of medians per scenario, framed by light rules. A
-    scenario that matched no files renders its rate as an em dash — its
+    above a table of medians per scenario, framed by light rules. The
+    final ``tests`` column carries each scenario's one-line description.
+    A scenario that matched no files renders its rate as an em dash — its
     numerator is the matched-file count, so the ``duration_ms`` column
     is the throughput signal there — with a dim footnote explaining it.
 
@@ -459,7 +603,7 @@ def format_report(
     ]
     if load1 is not None:
         context.append(f"Load avg1 : {load1:.2f}")
-    headers = ("scenario", "runs", "files", "median ms", "median files/s")
+    headers = ("scenario", "runs", "files", "median ms", "median files/s", "tests")
     rows = [
         (
             result.name,
@@ -467,6 +611,7 @@ def format_report(
             f"{result.files:,}",
             _thousands(result.median_duration_ms),
             _thousands(result.median_rate) if result.files else _NO_RATE_CELL,
+            result.description,
         )
         for result in results
     ]
@@ -538,6 +683,20 @@ def format_comparisons(
     lines.append(
         style.footnote(f"gate: ±{threshold:.0%} median rate (applies to the 'plain' scenario)")
     )
+    if any(comp.verdict == VERDICT_DIAGNOSTIC for comp in comparisons):
+        lines.append(
+            style.footnote(
+                "DIAGNOSTIC: below the gate on a non-gated scenario — review, "
+                "but it does not fail the run"
+            )
+        )
+    if any(comp.verdict == VERDICT_STALE_SCENARIO for comp in comparisons):
+        lines.append(
+            style.footnote(
+                "STALE-SCENARIO: workload changed since the baseline — rates are "
+                "not comparable; re-save the baseline"
+            )
+        )
     return "\n".join(lines)
 
 
@@ -545,8 +704,12 @@ def overall_verdict(comparisons: Sequence[Comparison], style: Style) -> str:
     """Render the one-line outcome the exit code encodes.
 
     Green check with the scenario count when nothing regressed; bold red
-    cross naming the regressed scenarios otherwise. Verdict strings stay
-    greppable — the glyphs carry the at-a-glance reading only.
+    cross naming the regressed scenarios otherwise. Diagnostic drift and
+    stale scenario definitions (fingerprint mismatch) turn the line
+    yellow and name the scenarios — neither fails the run: the former is
+    outside the gate, the latter is not comparable and needs a re-save.
+    Verdict strings stay greppable — the glyphs carry the at-a-glance
+    reading only.
 
     Args:
         comparisons: Comparisons to summarize.
@@ -562,6 +725,21 @@ def overall_verdict(comparisons: Sequence[Comparison], style: Style) -> str:
             f"{', '.join(regressed)} (exit 1)",
             _RED_BOLD,
         )
+    stale = [comp.scenario for comp in comparisons if comp.verdict == VERDICT_STALE_SCENARIO]
+    diagnostic = [comp.scenario for comp in comparisons if comp.verdict == VERDICT_DIAGNOSTIC]
+    if stale or diagnostic:
+        parts = [
+            f"✓ PASS — {len(comparisons) - len(stale) - len(diagnostic)} "
+            "scenario(s) within the gate"
+        ]
+        if diagnostic:
+            parts.append(f"{len(diagnostic)} diagnostic drift: {', '.join(diagnostic)}")
+        if stale:
+            parts.append(
+                f"{len(stale)} scenario definition(s) changed since the baseline: "
+                f"{', '.join(stale)} — re-save the baseline"
+            )
+        return style.paint("; ".join(parts) + " (exit 0)", _YELLOW)
     return style.paint(f"✓ PASS — {len(comparisons)} scenario(s) within the gate (exit 0)", _GREEN)
 
 
@@ -607,7 +785,10 @@ def save_baseline(
 
     Note:
         Baselines are machine-local; ``benchmark-baseline.json`` is
-        git-ignored and must never be committed.
+        git-ignored and must never be committed. Each scenario entry
+        carries its workload fingerprint (see
+        :func:`scenario_fingerprint`) so a later comparison can detect
+        that the scenario definition changed.
     """
     payload: dict[str, object] = {
         "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
@@ -618,6 +799,7 @@ def save_baseline(
         "scenarios": [
             {
                 "name": result.name,
+                "fingerprint": result.fingerprint,
                 "median_rate": result.median_rate,
                 "median_duration_ms": result.median_duration_ms,
                 "files": result.files,
@@ -661,13 +843,19 @@ def compare(
     """Compare current results against a loaded baseline.
 
     For each scenario present in both: the rate delta is
-    ``(new - base) / base * 100``; the verdict is ``PASS`` when
-    ``delta_pct >= -threshold * 100`` (improvements pass), ``REGRESSION``
-    below it, and ``STALE-TREE`` (warning, delta still shown) when the
-    baseline file count differs from the current one by more than 1% — the
-    trees are not comparable. Scenarios missing from the baseline get
-    verdict ``NEW`` with ``base_rate = 0.0`` and ``delta_pct = 0.0``.
-    Baseline-only scenarios are ignored.
+    ``(new - base) / base * 100``. The verdict is ``STALE-SCENARIO``
+    (warning, delta still shown) when the stored workload fingerprint
+    differs from the current one — or when the baseline predates
+    fingerprints — because the rates measure different work. Otherwise
+    ``STALE-TREE`` (warning, delta still shown) when the baseline file
+    count differs from the current one by more than 1% — the trees are
+    not comparable. With a comparable baseline, the hard gate applies to
+    :data:`GATED_SCENARIO` only: below ``-threshold * 100`` it is
+    ``REGRESSION``; every other scenario is diagnostic and gets
+    ``DIAGNOSTIC`` instead (delta shown, run still passes). Everything
+    at/above the gate is ``PASS`` (improvements pass). Scenarios missing
+    from the baseline get verdict ``NEW`` with ``base_rate = 0.0`` and
+    ``delta_pct = 0.0``. Baseline-only scenarios are ignored.
 
     Args:
         results: Current benchmark results.
@@ -702,15 +890,19 @@ def compare(
         base_files = int(entry.get("files", result.files))
         delta_pct = ((result.median_rate - base_rate) / base_rate * 100.0) if base_rate > 0 else 0.0
 
-        stale_tree = (
-            base_files > 0 and abs(result.files - base_files) / base_files > STALE_TREE_THRESHOLD
-        )
-        if stale_tree:
+        # Fingerprint first: a changed workload makes both the rate and
+        # the file count meaningless as regression evidence.
+        below_gate = delta_pct < -threshold * 100.0
+        if entry.get("fingerprint") != result.fingerprint:
+            verdict = VERDICT_STALE_SCENARIO
+        elif base_files > 0 and abs(result.files - base_files) / base_files > STALE_TREE_THRESHOLD:
             verdict = VERDICT_STALE_TREE
-        elif delta_pct >= -threshold * 100.0:
+        elif not below_gate:
             verdict = VERDICT_PASS
-        else:
+        elif result.name == GATED_SCENARIO:
             verdict = VERDICT_REGRESSION
+        else:
+            verdict = VERDICT_DIAGNOSTIC
 
         comparisons.append(
             Comparison(
@@ -800,7 +992,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     log_level = logging.WARNING if args.quiet else logging.DEBUG
     logging.basicConfig(level=log_level, format="%(asctime)s - %(levelname)s - %(message)s")
 
-    print(style.footnote(f"Scanning {directory} ({runs} measured run(s) per scenario)..."))
+    print(
+        style.footnote(
+            f"Scanning {directory} ({runs} measured run(s) per scenario, "
+            "plus one discarded warm-up each)..."
+        )
+    )
     results = run_all(directory, runs)
     print(format_report(results, directory=directory, load1=load1, style=style))
 
