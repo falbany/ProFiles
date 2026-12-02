@@ -290,12 +290,10 @@ class ColumnExtractor:
         the rule has no transform or does not use one).
         """
         dispatch: dict[str, tuple[str, ColumnRule, str | None]] = {}
-        attribute_names: set[str] = set()
         for rule in self._rules:
             if rule.is_attribute:
                 kind = "attribute"
                 translated = None
-                attribute_names.add(rule.name)
             elif rule.match.lower() == _PATH_KEYWORD:
                 kind = "path"
                 translated = None
@@ -304,7 +302,9 @@ class ColumnExtractor:
                 translated = _translate_transform(rule.transform) if rule.transform else None
             dispatch[rule.name] = (kind, rule, translated)
         self._dispatch = dispatch
-        self._attribute_names = frozenset(attribute_names)
+        self._attribute_names = frozenset(
+            name for name, (kind, _, _) in dispatch.items() if kind == "attribute"
+        )
 
     def add_rule(
         self,

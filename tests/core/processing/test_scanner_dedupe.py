@@ -124,6 +124,28 @@ class TestRootAliasDedupe:
         assert len(set(names)) == len(names)
         assert set(names) == {"a/top.pdf", "a/sub/nested.pdf"}
 
+    def test_relative_dot_root_dedupes_against_subdir_and_abs_root(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """``"."`` dedupes against ``"sub"`` and the absolute cwd path (#298.1).
+
+        ``Path(".")`` normalizes ``./sub/nested.pdf`` to ``sub/nested.pdf``
+        (no leading ``./``), so the root prefix is empty and files must still
+        attach to the canonical cwd prefix rather than keying by their
+        relative path.
+        """
+        (tmp_path / "top.pdf").write_text("x", encoding="utf-8")
+        (tmp_path / "sub").mkdir()
+        (tmp_path / "sub" / "nested.pdf").write_text("x", encoding="utf-8")
+
+        monkeypatch.chdir(tmp_path)
+
+        rel_sub = scan_and_process([".", "sub"], recursive=True)
+        assert sorted(Path(r.path).name for r in rel_sub) == ["nested.pdf", "top.pdf"]
+
+        rel_abs = scan_and_process([".", str(tmp_path)], recursive=True)
+        assert sorted(Path(r.path).name for r in rel_abs) == ["nested.pdf", "top.pdf"]
+
     @pytest.mark.skipif(not _can_symlink(), reason="no symlink support")
     def test_symlink_root_alias_yields_each_file_once(self, tmp_path: Path) -> None:
         """A symlink to a real root dedupes against the real root."""

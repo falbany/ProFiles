@@ -272,16 +272,38 @@ def _canonical_root(directory: str) -> Path:
         return Path(os.path.abspath(directory))
 
 
+def _root_prefix(base_path: Path) -> str:
+    """Prefix that :func:`scan_directory` prepends to files under *base_path*.
+
+    ``Path(".")`` normalizes ``./x`` to ``x`` (empty prefix); filesystem roots
+    (``/``, ``C:\\``) already end with ``os.sep``; every other root joins with
+    one ``os.sep``.
+    """
+    base_str = str(base_path)
+    if base_str == ".":
+        return ""
+    return base_str if base_str.endswith(os.sep) else base_str + os.sep
+
+
+def _canonical_prefix(directory: str) -> str:
+    """Case-normalized canonical prefix with a single trailing ``os.sep``."""
+    canon = os.path.normcase(str(_canonical_root(directory)))
+    return canon if canon.endswith(os.sep) else canon + os.sep
+
+
 def _dedupe_key(path_str: str, root_prefix: str, canonical_prefix: str) -> str:
     """Canonical, case-normalized key for a file under one scan root.
 
     Rewrites the (unresolved) *root_prefix* to the *canonical_prefix* so
     the same physical file reached through different root spellings yields
     the same key, then ``os.path.normcase`` folds case (Windows) so
-    ``A/x`` and ``a/x`` dedupe. Files not under *root_prefix* key by their
-    own (normalized) path.
+    ``A/x`` and ``a/x`` dedupe. Relative paths from ``Path(".")`` carry an
+    empty *root_prefix* and attach directly to *canonical_prefix*. Files
+    not under *root_prefix* key by their own (normalized) path.
     """
-    if path_str.startswith(root_prefix):
+    if not root_prefix:
+        key = path_str if os.path.isabs(path_str) else canonical_prefix + path_str
+    elif path_str.startswith(root_prefix):
         key = canonical_prefix + path_str[len(root_prefix) :]
     else:
         key = path_str
@@ -300,6 +322,8 @@ def _register_canonical_path(key: str, seen_paths: set[str]) -> bool:
     return True
 
 
+# pylint: disable=too-many-arguments
+# Mirrors the scan_* configuration kwargs plus the pre-resolved first-root tuple (#298.2).
 def _iter_directory_files(
     directory: str,
     *,
@@ -507,9 +531,9 @@ def _scan_and_filter(
         max_depth_override: Explicit depth override; \
 ``None`` = defer to config-entry/config/default precedence.
         count_skip: Zero-arg callback invoked once per ``SCAN_SKIPPED`` \
-emission (walk skips and resolve failures alike), so the caller can \
-total them into the scan line's ``skipped=N`` field (#268 §4). Dedupe \
-collisions are not skips and never invoke it. Must not raise.
+emission during the walk, so the caller can total them into the scan \
+line's ``skipped=N`` field (#268 §4). Dedupe collisions are not skips \
+and never invoke it. Must not raise.
         first_resolved: Pre-resolved scan config for the **first non-empty** \
 root, threaded from the pipeline so the log line and the walk share one \
 resolution instead of resolving it twice (#298.2). ``None`` lets every root \
@@ -533,11 +557,7 @@ reached via different paths will only be yielded once).
     # duplicate roots, ``.``/``..`` spellings and root-level symlink aliases
     # all collapse to the same key; there are no per-file syscalls.
     canonical_prefixes = (
-        {
-            directory: os.path.normcase(str(_canonical_root(directory))) + os.sep
-            for directory in directory_list
-            if directory
-        }
+        {directory: _canonical_prefix(directory) for directory in directory_list if directory}
         if dedupe
         else {}
     )
@@ -551,13 +571,11 @@ reached via different paths will only be yielded once).
     # whether candidates need a stat snapshot (#227 zero-stat gate).
     collect_attrs = bool(filter_text) and query_needs_attributes(filter_text)
 
-    # The display filter is compiled once per scan (#297): the per-file check
-    # is then a substring test on pre-lowered terms, not a lru_cache lookup
-    # + match_filter re-dispatch. ``None`` when there is no display filter
-    # (attribute-only queries still match in the attr stage below).
-    compiled_filter = compile_query(filter_text) if filter_text else None
-
     if not collect_attrs:
+        # The display filter is compiled once per scan (#297): the per-file
+        # check is then a substring test on pre-lowered terms, not a lru_cache
+        # lookup + match_filter re-dispatch.
+        compiled_filter = compile_query(filter_text) if filter_text else None
         # Fast path — plain and substring-only scans keep the original
         # single-generator shape (walk → dedupe → display → filter →
         # yield, #227 zero-stat gate). Routing them through the attr
@@ -571,6 +589,8 @@ reached via different paths will only be yielded once).
                 first_root = directory
             try:
                 base_path = Path(directory)
+                root_prefix = _root_prefix(base_path) if dedupe else ""
+                canon_prefix = canonical_prefixes[directory] if dedupe else ""
                 files = _iter_directory_files(
                     directory,
                     extension=extension,
@@ -587,9 +607,7 @@ reached via different paths will only be yielded once).
                     full_suffix = "".join(file_path.suffixes)
 
                     if dedupe and not _register_canonical_path(
-                        _dedupe_key(
-                            str(file_path), str(base_path) + os.sep, canonical_prefixes[directory]
-                        ),
+                        _dedupe_key(str(file_path), root_prefix, canon_prefix),
                         seen_paths,
                     ):
                         continue
@@ -618,6 +636,8 @@ reached via different paths will only be yielded once).
                 first_root = directory
             try:
                 base_path = Path(directory)
+                root_prefix = _root_prefix(base_path) if dedupe else ""
+                canon_prefix = canonical_prefixes[directory] if dedupe else ""
                 files = _iter_directory_files(
                     directory,
                     extension=extension,
@@ -634,9 +654,7 @@ reached via different paths will only be yielded once).
                     full_suffix = "".join(file_path.suffixes)
 
                     if dedupe and not _register_canonical_path(
-                        _dedupe_key(
-                            str(file_path), str(base_path) + os.sep, canonical_prefixes[directory]
-                        ),
+                        _dedupe_key(str(file_path), root_prefix, canon_prefix),
                         seen_paths,
                     ):
                         continue

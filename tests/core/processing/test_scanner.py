@@ -746,8 +746,8 @@ class TestScanTriggerAttribution:
         assert complete and "trigger=" not in complete[0]
 
 
-class TestScanSkippedAttribution:
-    """The pipeline counts SCAN_SKIPPED emissions into skipped=N (#268 §4)."""
+class TestConfigResolutionOnce:
+    """The pipeline resolves the first root once per scan, not N+1 (#298.2)."""
 
     def test_config_resolved_once_per_root(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -782,6 +782,10 @@ class TestScanSkippedAttribution:
         calls.clear()
         scan_and_process(str(root_a), recursive=True)
         assert len(calls) == 1
+
+
+class TestScanSkippedAttribution:
+    """The pipeline counts SCAN_SKIPPED emissions into skipped=N (#268 §4)."""
 
     def test_three_skips_render_skipped_3(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
