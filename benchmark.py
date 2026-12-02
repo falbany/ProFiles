@@ -11,13 +11,17 @@ Scenarios (all run with ``extension="All"``, ``recursive=True``,
 
 1. ``plain``     — no filter, no columns: the zero-cost invariant. The
    ±10% regression gate applies to THIS scenario.
-2. ``operators`` — ``size:>10mb`` filter: the collection-loop stat path.
-   Rate semantics: matched-files per scan-second — the numerator is the
-   files passing the filter (e.g. 4 on the current repo tree), not the
-   whole tree — so use its ``duration_ms`` for throughput comparisons;
-   the ±10% gate applies to ``plain`` only.
-3. ``columns``   — template-default column mirrors: the worker-pool stat
-   path.
+2. ``operators`` — ``size:>10mb`` filter: the collection-loop stat path
+   (latency-adaptive, #293). Rate semantics: matched-files per
+   scan-second — the numerator is the files passing the filter (e.g. 4
+   on the current repo tree), not the whole tree — so use its
+   ``duration_ms`` for throughput comparisons; the ±10% gate applies to
+   ``plain`` only.
+3. ``columns``   — template-default column mirrors with the attribute
+   columns requested (``File``, ``Size``, ``Modified``): the worker-pool
+   stat path. The workers stat only when a REQUESTED column is
+   attribute-backed, so this scenario must ask for them (#295 — with
+   only ``File`` requested it performed zero stats).
 
 Usage::
 
@@ -304,11 +308,17 @@ def _template_default_columns() -> dict[str, ColumnConfiguration]:
     }
 
 
-#: (name, filter_text, columns) triples measured by :func:`run_all`.
-SCENARIOS: Final[tuple[tuple[str, str, dict[str, ColumnConfiguration] | None], ...]] = (
-    ("plain", "", None),
-    ("operators", "size:>10mb", None),
-    ("columns", "", _template_default_columns()),
+#: (name, filter_text, columns, column_names) scenarios measured by
+#: :func:`run_all`. ``column_names`` selects which configured columns
+#: render — the worker pool stats only when a REQUESTED column is
+#: attribute-backed, so the ``columns`` scenario must ask for the
+#: attribute columns (#295).
+SCENARIOS: Final[
+    tuple[tuple[str, str, dict[str, ColumnConfiguration] | None, tuple[str, ...]], ...]
+] = (
+    ("plain", "", None, ("File",)),
+    ("operators", "size:>10mb", None, ("File",)),
+    ("columns", "", _template_default_columns(), ("File", "Size", "Modified")),
 )
 
 
@@ -318,6 +328,7 @@ def run_scenario(
     *,
     filter_text: str,
     columns: dict[str, ColumnConfiguration] | None,
+    column_names: tuple[str, ...],
     runs: int,
 ) -> ScenarioResult:
     """Run one benchmark scenario and aggregate the measured runs.
@@ -333,6 +344,8 @@ def run_scenario(
         directory: Filesystem path to scan.
         filter_text: Keyword filter expression (supports operators).
         columns: Column configurations, or ``None`` for none.
+        column_names: Columns the scan renders (drives the worker-pool
+            stat path — see :data:`SCENARIOS`, #295).
         runs: Number of measured runs (warm-up excluded).
 
     Returns:
@@ -351,7 +364,7 @@ def run_scenario(
             filter_text=filter_text,
             recursive=True,
             config=None,
-            column_names=("File",),
+            column_names=column_names,
             columns=columns,
         )
 
@@ -399,8 +412,15 @@ def run_all(directory: str, runs: int = DEFAULT_RUNS) -> list[ScenarioResult]:
         One :class:`ScenarioResult` per scenario, in :data:`SCENARIOS` order.
     """
     return [
-        run_scenario(name, directory, filter_text=filter_text, columns=columns, runs=runs)
-        for name, filter_text, columns in SCENARIOS
+        run_scenario(
+            name,
+            directory,
+            filter_text=filter_text,
+            columns=columns,
+            column_names=column_names,
+            runs=runs,
+        )
+        for name, filter_text, columns, column_names in SCENARIOS
     ]
 
 
@@ -657,8 +677,10 @@ def compare(
     Returns:
         One :class:`Comparison` per current scenario, in result order.
     """
+    raw_scenarios = baseline.get("scenarios", [])
+    scenarios: list[object] = raw_scenarios if isinstance(raw_scenarios, list) else []
     baseline_scenarios = {
-        entry["name"]: entry for entry in baseline.get("scenarios", []) if "name" in entry
+        entry["name"]: entry for entry in scenarios if isinstance(entry, dict) and "name" in entry
     }
 
     comparisons: list[Comparison] = []

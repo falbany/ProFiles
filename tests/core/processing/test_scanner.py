@@ -1413,3 +1413,142 @@ class TestChunkedDispatch:
         assert results == [d for _p, d, _s, _a in files]
         # ~4 tasks per worker, not one future per file (was 1000).
         assert len(submitted) <= 8 * 4
+
+
+class TestAdaptiveStatCollection:
+    """Attribute-operator scans adapt the stat strategy to mount latency (#293).
+
+    Deterministic by construction: the fast/slow stat behavior comes from
+    stubbing ``scanner.collect_file_attrs``, never from real disk timing.
+    Trees stay below ``_PARALLEL_THRESHOLD`` so the only pool submits
+    observable through the spy come from the stat stage's
+    ``_flush_stat_batch`` maps (the recursive walk pool submits nothing
+    on a flat tree).
+    """
+
+    @staticmethod
+    def _attr_tree(root: Path, count: int = 64) -> Path:
+        """Tree of *count* files alternating above/below a ``size:>1kb`` filter."""
+        tree = root / "tree"
+        tree.mkdir()
+        for i in range(count):
+            (tree / f"f{i:04d}.mttl").write_bytes(b"x" * (2048 if i % 2 == 0 else 8))
+        return tree
+
+    @staticmethod
+    def _spy_executor(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+        """Return the list of submit targets across every pool built in-scan."""
+        submitted: list[str] = []
+        real_executor = scanner.concurrent.futures.ThreadPoolExecutor
+
+        class SpyExecutor:
+            def __init__(self, max_workers: int) -> None:
+                self._real = real_executor(max_workers=max_workers)
+
+            def __enter__(self) -> TestAdaptiveStatCollection.SpyExecutor:
+                self._real.__enter__()
+                return self
+
+            def __exit__(self, *args: object) -> object:
+                return self._real.__exit__(*args)
+
+            def submit(self, fn: object, /, *args: object, **kwargs: object) -> object:
+                submitted.append(getattr(fn, "__name__", str(fn)))
+                return self._real.submit(fn, *args, **kwargs)
+
+            def shutdown(self, wait: bool = True, *, cancel_futures: bool = False) -> None:
+                self._real.shutdown(wait=wait, cancel_futures=cancel_futures)
+
+        monkeypatch.setattr(scanner.concurrent.futures, "ThreadPoolExecutor", SpyExecutor)
+        return submitted
+
+    @staticmethod
+    def _parity_stat(path: Path) -> FileAttrs:
+        """Deterministic stat: size follows the tree's even/odd file parity."""
+        return FileAttrs(2048 if int(path.stem[1:]) % 2 == 0 else 8, 0.0, 0.0)
+
+    def test_fast_stats_stay_inline_without_pool(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Local-disk latency keeps the scan inline: no pool work, per-file yields."""
+        submitted = self._spy_executor(monkeypatch)
+        # Deterministic fast stat: no syscall, far below the promote bar.
+        monkeypatch.setattr(scanner, "collect_file_attrs", self._parity_stat)
+        root = self._attr_tree(tmp_path)
+
+        results = scan_and_process_dynamic(str(root), filter_text="size:>1kb", recursive=True)
+
+        assert submitted == []  # inline regime: nothing ever dispatched
+        assert [r.rel_path for r in results] == [f"f{i:04d}.mttl" for i in range(64) if i % 2 == 0]
+
+    def test_slow_stats_promote_to_parallel_batches(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """High per-stat latency promotes the scan to pooled batch stats (#293)."""
+        submitted = self._spy_executor(monkeypatch)
+        stat_calls = {"n": 0}
+        real_collect = scanner.collect_file_attrs
+
+        def stat_stub(path: Path) -> object:
+            stat_calls["n"] += 1
+            time.sleep(0.001)  # 1ms >> the 100µs promote bar
+            return real_collect(path)
+
+        monkeypatch.setattr(scanner, "collect_file_attrs", stat_stub)
+        root = self._attr_tree(tmp_path)
+
+        results = scan_and_process_dynamic(str(root), filter_text="size:>1kb", recursive=True)
+
+        # 32 sampled inline + 32 buffered, flushed as one tail task.
+        assert submitted == ["_stat_many"]
+        # Every candidate statted exactly once (#227 once-only guarantee).
+        assert stat_calls["n"] == 64
+        # Same results as the inline regime, in walk order.
+        assert [r.rel_path for r in results] == [f"f{i:04d}.mttl" for i in range(64) if i % 2 == 0]
+
+    def test_parallel_mode_flushes_batches_and_tail_in_order(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """More than one stat batch: mid-walk flushes keep strict walk order."""
+        submitted = self._spy_executor(monkeypatch)
+        monkeypatch.setattr(scanner, "_STAT_BATCH", 16)  # multiple full batches
+        real_collect = scanner.collect_file_attrs
+
+        def stat_stub(path: Path) -> object:
+            time.sleep(0.0005)
+            return real_collect(path)
+
+        monkeypatch.setattr(scanner, "collect_file_attrs", stat_stub)
+        root = self._attr_tree(tmp_path)
+        expected = [f"f{i:04d}.mttl" for i in range(64) if i % 2 == 0]
+
+        results = scan_and_process_dynamic(str(root), filter_text="size:>1kb", recursive=True)
+
+        # 32 sampled inline + 32 buffered: two full 16-batches, empty tail.
+        assert submitted == ["_stat_many", "_stat_many"]
+        # Order must survive every flush boundary.
+        assert [r.rel_path for r in results] == expected
+
+    def test_failed_stat_in_parallel_mode_excludes_candidate(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A stat returning None (deleted mid-scan) excludes the row, no crash."""
+        submitted = self._spy_executor(monkeypatch)
+        monkeypatch.setattr(scanner, "_STAT_BATCH", 16)
+        real_collect = scanner.collect_file_attrs
+
+        def stat_stub(path: Path) -> object:
+            attrs = real_collect(path)
+            time.sleep(0.0005)
+            # Every 4th candidate "vanishes" mid-scan.
+            return None if int(path.stem[1:]) % 4 == 0 else attrs
+
+        monkeypatch.setattr(scanner, "collect_file_attrs", stat_stub)
+        root = self._attr_tree(tmp_path)
+
+        results = scan_and_process_dynamic(str(root), filter_text="size:>1kb", recursive=True)
+
+        assert submitted == ["_stat_many", "_stat_many"]
+        assert {r.rel_path for r in results} == {
+            f"f{i:04d}.mttl" for i in range(64) if i % 2 == 0 and i % 4 != 0
+        }
