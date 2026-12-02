@@ -27,6 +27,8 @@ Usage::
     uv run python benchmark.py --compare          # vs baseline; exit 1 on regression
     uv run python benchmark.py --directory /path  # measure another tree
     uv run python benchmark.py --save --compare   # compare pre-run file, then save
+    uv run python benchmark.py --quiet            # hide the per-scan SCAN_COMPLETE lines
+    uv run python benchmark.py --no-color         # plain ASCII output (also auto when piped)
 
 Baselines are machine-local (git-ignored): only compare numbers recorded on
 the same machine, Python version and tree. Exit codes: 0 = pass/no regression,
@@ -43,7 +45,7 @@ import platform
 import statistics
 import sys
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -66,6 +68,135 @@ VERDICT_NEW: Final[str] = "NEW"
 #: Tree drift (relative difference in file count) above which a comparison is
 #: flagged STALE-TREE — a warning, not a failure.
 STALE_TREE_THRESHOLD: Final[float] = 0.01  # >1% difference
+
+# ── Terminal styling ─────────────────────────────────────────────────────
+#
+# The report colors verdicts (PASS green, REGRESSION bold red, STALE-TREE
+# yellow, NEW cyan) and draws light box rules. Styling degrades to plain
+# ASCII unless stdout is a TTY — piped output (CI logs, grep, redirects)
+# stays byte-clean — and honors the NO_COLOR convention and --no-color.
+
+_RESET: Final[str] = "\033[0m"
+_BOLD: Final[str] = "\033[1m"
+_DIM: Final[str] = "\033[2m"
+_GREEN: Final[str] = "\033[32m"
+_YELLOW: Final[str] = "\033[33m"
+_CYAN: Final[str] = "\033[36m"
+_RED_BOLD: Final[str] = "\033[31;1m"
+
+#: Verdict → ANSI codes. Verdict STRINGS stay uncolored-parseable; only the
+#: rendering carries color, so grepping a piped report keeps working.
+_VERDICT_CODES: Final[dict[str, tuple[str, ...]]] = {
+    VERDICT_PASS: (_GREEN,),
+    VERDICT_REGRESSION: (_RED_BOLD,),
+    VERDICT_STALE_TREE: (_YELLOW,),
+    VERDICT_NEW: (_CYAN,),
+}
+
+#: Cell rendered when a scenario matched no files: its rate numerator is 0,
+#: so a bare "0.0" would read as a measurement, not an absence.
+_NO_RATE_CELL: Final[str] = "—"
+
+
+@dataclass(frozen=True)
+class Style:
+    """Terminal styling switch for the report renderers.
+
+    Attributes:
+        enabled: When False every ``paint``/``rule`` call returns its text
+            unchanged — the plain-ASCII contract for pipes and CI logs.
+    """
+
+    enabled: bool = False
+
+    def paint(self, text: str, *codes: str) -> str:
+        """Wrap *text* in the ANSI *codes* (no-op unless enabled)."""
+        if not self.enabled or not codes:
+            return text
+        return "".join(codes) + text + _RESET
+
+    def verdict(self, verdict: str) -> str:
+        """Paint *verdict* in its color (uncolored for unknown verdicts)."""
+        return self.paint(verdict, *_VERDICT_CODES.get(verdict, ()))
+
+    def rule(self, width: int) -> str:
+        """A light box rule *width* characters wide (dimmed when enabled)."""
+        return self.paint("─" * width, _DIM)
+
+    def footnote(self, text: str) -> str:
+        """A dimmed explanatory line under a table."""
+        return self.paint(text, _DIM)
+
+
+def auto_style(*, no_color: bool = False) -> Style:
+    """Build the :class:`Style` for this run.
+
+    Styling is on only when stdout is a terminal, ``--no-color`` was not
+    passed and ``NO_COLOR`` is not set (the no-color.org convention).
+
+    Args:
+        no_color: The ``--no-color`` flag value.
+
+    Returns:
+        The effective :class:`Style`.
+    """
+    is_tty = hasattr(sys.stdout, "isatty") and sys.stdout.isatty()
+    enabled = is_tty and not no_color and not os.environ.get("NO_COLOR")
+    return Style(enabled=enabled)
+
+
+def _render_table(
+    headers: Sequence[str],
+    rows: Sequence[Sequence[str]],
+    style: Style,
+    *,
+    cell_style: Callable[[int, int, str], str] | None = None,
+) -> str:
+    """Render a two-space-gutter table with dynamic column widths.
+
+    Widths are computed from the RAW cell text; padding is applied
+    before painting, so ANSI escapes never skew the alignment. The last
+    column is not padded (no trailing whitespace), and ``cell_style``
+    may recolor an already-padded cell — it receives ``(row_index,
+    column_index, padded_cell)`` and returns the rendered text.
+
+    Args:
+        headers: Column header texts.
+        rows: Row cell texts (uncolored).
+        style: Styling for the rules.
+        cell_style: Optional per-cell painter over padded text.
+
+    Returns:
+        The multi-line table: rule, header, rule, rows, rule.
+    """
+    widths = [
+        max(len(header), max((len(row[i]) for row in rows), default=0))
+        for i, header in enumerate(headers)
+    ]
+    last = len(widths) - 1
+
+    def _fmt(row_index: int, col_index: int, cell: str) -> str:
+        padded = cell if col_index == last else cell.ljust(widths[col_index])
+        if cell_style is not None:
+            return cell_style(row_index, col_index, padded)
+        return padded
+
+    table_width = sum(widths) + 2 * last
+    lines = [
+        style.rule(table_width),
+        "  ".join(h.ljust(w) for h, w in zip(headers, widths, strict=True)),
+    ]
+    lines.append(style.rule(table_width))
+    lines.extend(
+        "  ".join(_fmt(r, c, cell) for c, cell in enumerate(row)) for r, row in enumerate(rows)
+    )
+    lines.append(style.rule(table_width))
+    return "\n".join(lines)
+
+
+def _thousands(value: float, *, decimals: int = 1) -> str:
+    """Format *value* with thousands separators and *decimals* places."""
+    return f"{value:,.{decimals}f}"
 
 
 def load_average() -> float | None:
@@ -277,61 +408,166 @@ def format_report(
     results: Sequence[ScenarioResult],
     directory: str = "",
     load1: float | None = None,
+    *,
+    style: Style | None = None,
 ) -> str:
     """Format benchmark results as an aligned report table.
+
+    Context block (directory, Python, UTC timestamp, load when known)
+    above a table of medians per scenario, framed by light rules. A
+    scenario that matched no files renders its rate as an em dash — its
+    numerator is the matched-file count, so the ``duration_ms`` column
+    is the throughput signal there — with a dim footnote explaining it.
 
     Args:
         results: Results to render, in display order.
         directory: Scanned tree, shown in the context line (may be empty).
+        load1: 1-minute load average, shown when known (None omits the
+            line).
+        style: Terminal styling; ``None`` renders plain ASCII (the
+            piped-output contract).
 
     Returns:
-        Multi-line report: context line (directory, Python version, UTC
-        timestamp) followed by an aligned table of medians per scenario.
+        Multi-line report.
     """
+    style = style or Style()
     timestamp = datetime.now(UTC).isoformat(timespec="seconds")
-    lines = [
-        "Scan benchmark",
+    context = [
         f"Directory : {directory or '(not recorded)'}",
         f"Python    : {platform.python_version()}",
         f"Timestamp : {timestamp} (UTC)",
-        *(  # noqa: FURB123 — conditional context line, kept inline
-            [f"Load avg1 : {load1:.2f}"] if load1 is not None else []
-        ),
-        "",
-        f"{'scenario':<12} {'runs':>6} {'files':>8} {'median_ms':>12} {'median_files/s':>16}",
     ]
-    for result in results:
+    if load1 is not None:
+        context.append(f"Load avg1 : {load1:.2f}")
+    headers = ("scenario", "runs", "files", "median ms", "median files/s")
+    rows = [
+        (
+            result.name,
+            str(len(result.runs)),
+            f"{result.files:,}",
+            _thousands(result.median_duration_ms),
+            _thousands(result.median_rate) if result.files else _NO_RATE_CELL,
+        )
+        for result in results
+    ]
+
+    lines = [
+        style.paint("Scan benchmark", _BOLD),
+        *context,
+        _render_table(headers, rows, style),
+    ]
+    if any(result.files == 0 for result in results):
         lines.append(
-            f"{result.name:<12} {len(result.runs):>6} {result.files:>8} "
-            f"{result.median_duration_ms:>12.1f} {result.median_rate:>16.1f}"
+            style.footnote(
+                "— rate: the scenario matched no files; judge it by median ms "
+                "(the rate numerator is matched files only)"
+            )
         )
     return "\n".join(lines)
 
 
 def format_comparisons(
-    comparisons: Sequence[Comparison], threshold: float = REGRESSION_THRESHOLD
+    comparisons: Sequence[Comparison],
+    threshold: float = REGRESSION_THRESHOLD,
+    *,
+    style: Style | None = None,
+    origin: str = "",
 ) -> str:
     """Format baseline comparisons as an aligned table.
+
+    Verdicts and their deltas are colored by outcome (PASS green,
+    REGRESSION bold red, STALE-TREE yellow, NEW cyan). An *origin* line
+    (dimmed) names what the numbers are being compared against — file,
+    save time, Python and recorded load.
 
     Args:
         comparisons: Comparisons to render.
         threshold: Regression threshold shown in the footer (fraction).
+        style: Terminal styling; ``None`` renders plain ASCII.
+        origin: Baseline provenance line (may be empty).
 
     Returns:
         Multi-line table with scenario, baseline and current rates, delta
-        percentage and verdict per scenario.
+        percentage and verdict per scenario, gate footer included.
     """
-    lines = [
-        "Comparison vs baseline",
-        f"{'scenario':<12} {'base_files/s':>14} {'new_files/s':>14} {'delta_%':>9}  verdict",
-    ]
-    for comp in comparisons:
-        lines.append(
-            f"{comp.scenario:<12} {comp.base_rate:>14.1f} {comp.new_rate:>14.1f} "
-            f"{comp.delta_pct:>+9.1f}  {comp.verdict}"
+    style = style or Style()
+    headers = ("scenario", "base files/s", "new files/s", "delta", "verdict")
+    rows = [
+        (
+            comp.scenario,
+            _thousands(comp.base_rate) if comp.base_rate else _NO_RATE_CELL,
+            _thousands(comp.new_rate) if comp.new_rate else _NO_RATE_CELL,
+            f"{comp.delta_pct:+.1f}%",
+            comp.verdict,
         )
-    lines.append(f"threshold: ±{threshold:.0%} median rate (gate applies to the 'plain' scenario)")
+        for comp in comparisons
+    ]
+    verdicts = [comp.verdict for comp in comparisons]
+
+    def _paint_by_verdict(row_index: int, col_index: int, padded: str) -> str:
+        # Delta and verdict columns carry the row's outcome color; the
+        # numeric columns stay neutral.
+        if col_index < 3:
+            return padded
+        return style.paint(padded, *_VERDICT_CODES.get(verdicts[row_index], ()))
+
+    lines = [style.paint("Comparison vs baseline", _BOLD)]
+    if origin:
+        lines.append(style.footnote(origin))
+    lines.append(_render_table(headers, rows, style, cell_style=_paint_by_verdict))
+    lines.append(
+        style.footnote(f"gate: ±{threshold:.0%} median rate (applies to the 'plain' scenario)")
+    )
     return "\n".join(lines)
+
+
+def overall_verdict(comparisons: Sequence[Comparison], style: Style) -> str:
+    """Render the one-line outcome the exit code encodes.
+
+    Green check with the scenario count when nothing regressed; bold red
+    cross naming the regressed scenarios otherwise. Verdict strings stay
+    greppable — the glyphs carry the at-a-glance reading only.
+
+    Args:
+        comparisons: Comparisons to summarize.
+        style: Terminal styling.
+
+    Returns:
+        The summary line.
+    """
+    regressed = [comp.scenario for comp in comparisons if comp.verdict == VERDICT_REGRESSION]
+    if regressed:
+        return style.paint(
+            f"✗ REGRESSION — {len(regressed)} scenario(s) below the gate: "
+            f"{', '.join(regressed)} (exit 1)",
+            _RED_BOLD,
+        )
+    return style.paint(f"✓ PASS — {len(comparisons)} scenario(s) within the gate (exit 0)", _GREEN)
+
+
+def format_baseline_origin(baseline: dict[str, object], path: Path | str) -> str:
+    """Describe what a comparison is measured against (dimmed origin line).
+
+    Composes the baseline file name, save timestamp, Python version and
+    recorded load — the fields that make a comparison trustworthy (the
+    same-machine/same-Python contract). Missing optional fields are
+    skipped; the file name is always shown.
+
+    Args:
+        baseline: Payload as returned by :func:`load_baseline`.
+        path: Baseline file path the payload came from.
+
+    Returns:
+        The origin line text (uncolored; the caller paints it).
+    """
+    parts = [f"{Path(path).name} · saved {baseline.get('created_utc', '?')}"]
+    python = baseline.get("python")
+    if python:
+        parts.append(f"py {python}")
+    load = baseline.get("load_avg1")
+    if isinstance(load, (int, float)):
+        parts.append(f"load {load:.2f}")
+    return " · ".join(parts)
 
 
 def save_baseline(
@@ -471,9 +707,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     The benchmark always runs and its report is printed. ``--save`` adds a
     baseline write (path printed). ``--compare`` loads the baseline file,
-    prints a comparison table and returns 1 if any verdict is REGRESSION.
-    Combining ``--save --compare`` compares against the pre-run file, then
-    saves the fresh numbers.
+    prints a comparison table with an overall verdict line and returns 1
+    if any verdict is REGRESSION. Combining ``--save --compare`` compares
+    against the pre-run file, then saves the fresh numbers. ``--quiet``
+    keeps the per-scan SCAN_COMPLETE lines off the terminal (they still
+    emit — the emission path stays exercised); ``--no-color`` forces the
+    plain-ASCII rendering (also automatic when stdout is not a TTY).
 
     Args:
         argv: Command-line arguments (defaults to ``sys.argv[1:]``).
@@ -505,28 +744,43 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=DEFAULT_BASELINE,
         help="Baseline file path (default: benchmark-baseline.json).",
     )
+    parser.add_argument(
+        "--no-color", action="store_true", help="Plain ASCII output even on a terminal."
+    )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Hide the per-scan SCAN_COMPLETE log lines (they still emit).",
+    )
     args = parser.parse_args(argv)
 
+    style = auto_style(no_color=args.no_color)
     runs = max(1, args.runs)
     directory = str(Path(args.directory))
     load1 = load_average()
     if is_machine_under_load(load1):
         cores = os.cpu_count() or 1
         print(
-            f"WARNING: machine under load (1-min load {load1:.1f} > {cores} cores) — "
-            "scan timings are unreliable; re-run when idle for a trustworthy verdict.",
+            style.paint(
+                f"WARNING: machine under load (1-min load {load1:.1f} > {cores} cores) — "
+                "scan timings are unreliable; re-run when idle for a trustworthy verdict.",
+                _YELLOW,
+            ),
             file=sys.stderr,
         )
 
     # The scanner logger inherits the root WARNING level, so the
     # unconditional INFO SCAN_COMPLETE lines (with the duration/rate
     # tail) would be dropped before events.py ever emits them; raise
-    # the root level so they actually print.
-    logging.basicConfig(level=logging.DEBUG, format="%(asctime)s - %(levelname)s - %(message)s")
+    # the root level so they actually print. --quiet drops it back to
+    # WARNING for a clean table: the emission path is still exercised
+    # (INFO records are built and gated, just not shown).
+    log_level = logging.WARNING if args.quiet else logging.DEBUG
+    logging.basicConfig(level=log_level, format="%(asctime)s - %(levelname)s - %(message)s")
 
-    print(f"Scanning {directory} ({runs} measured run(s) per scenario)...")
+    print(style.footnote(f"Scanning {directory} ({runs} measured run(s) per scenario)..."))
     results = run_all(directory, runs)
-    print(format_report(results, directory=directory, load1=load1))
+    print(format_report(results, directory=directory, load1=load1, style=style))
 
     exit_code = 0
     if args.compare:
@@ -539,14 +793,24 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"Baseline file is not valid JSON: {args.baseline} ({exc})", file=sys.stderr)
             return 2
         comparisons = compare(results, baseline)
-        print(format_comparisons(comparisons))
+        print(
+            format_comparisons(
+                comparisons,
+                style=style,
+                origin=format_baseline_origin(baseline, args.baseline),
+            )
+        )
+        print(overall_verdict(comparisons, style))
         baseline_load = baseline.get("load_avg1")
         if is_machine_under_load(
             baseline_load if isinstance(baseline_load, (int, float)) else None
         ) or is_machine_under_load(load1):
             print(
-                "NOTE: this benchmark and/or its baseline was recorded while the "
-                "machine was under load — treat the verdict as unreliable.",
+                style.paint(
+                    "NOTE: this benchmark and/or its baseline was recorded while the "
+                    "machine was under load — treat the verdict as unreliable.",
+                    _YELLOW,
+                ),
                 file=sys.stderr,
             )
         if any(comp.verdict == VERDICT_REGRESSION for comp in comparisons):
