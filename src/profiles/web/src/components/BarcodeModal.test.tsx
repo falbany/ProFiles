@@ -34,6 +34,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   document.body.innerHTML = "";
 });
 
@@ -107,5 +109,39 @@ describe("BarcodeModal", () => {
     await waitFor(() => expect(screen.queryByAltText("QR Code")).toBeNull());
     expect(screen.queryByRole("alert")).toBeNull();
     expect(generateSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("reports failed content copies and confirms a successful retry", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new DOMException("Clipboard unavailable", "NotAllowedError"))
+      .mockResolvedValueOnce(undefined);
+    generateSpy.mockResolvedValue({ image: "data:image/png;base64,AA==", content: "file=sample" });
+    renderModal({ initialFilePath: "sample" });
+    await screen.findByAltText("QR Code");
+
+    const copy = screen.getByRole("button", { name: "Copy Content" });
+    await user.click(copy);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not copy the QR code content");
+    await user.click(copy);
+    expect(await screen.findByRole("status")).toHaveTextContent("QR code content copied");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(writeText).toHaveBeenCalledWith("file=sample");
+  });
+
+  it("reports failed image copies", async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal("ClipboardItem", class ClipboardItem {
+      constructor(readonly data: Record<string, Blob>) {}
+    });
+    const write = vi.spyOn(navigator.clipboard, "write")
+      .mockRejectedValueOnce(new DOMException("Clipboard unavailable", "NotAllowedError"));
+    generateSpy.mockResolvedValue({ image: "data:image/png;base64,AA==", content: "file=sample" });
+    renderModal({ initialFilePath: "sample" });
+    await screen.findByAltText("QR Code");
+
+    await user.click(screen.getByRole("button", { name: "Copy Image" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not copy the QR code image");
+    expect(write).toHaveBeenCalledTimes(1);
   });
 });

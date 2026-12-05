@@ -48,6 +48,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   document.body.innerHTML = "";
 });
 
@@ -164,5 +165,21 @@ describe("LogViewerModal", () => {
     expect(writeText).toHaveBeenCalledWith(
       "2026-11-07 10:00:00 - INFO - test: SCAN_COMPLETE dir=\"base\" files=284",
     );
+  });
+
+  it("reports failed copies and confirms a successful retry", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new DOMException("Clipboard unavailable", "NotAllowedError"))
+      .mockResolvedValueOnce(undefined);
+    renderModal();
+    await screen.findByText("fresh");
+
+    const copy = screen.getByRole("button", { name: "Copy visible lines" });
+    await user.click(copy);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not copy the visible lines");
+    await user.click(copy);
+    expect(await screen.findByText("Visible lines copied.")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   ArrowDown,
   Bug,
+  Check,
   Copy,
   ExternalLink,
   FileText,
@@ -57,12 +58,14 @@ export function LogViewerModal({ isOpen, onClose, onOpenExternally }: LogViewerM
   const [loading, setLoading] = useState<boolean>(false);
   const [live, setLive] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [copyResult, setCopyResult] = useState<"copied" | "failed" | null>(null);
   /** When true, the newest entry stays pinned to the bottom on refresh. */
   const [followTail, setFollowTail] = useState<boolean>(true);
 
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const copySeqRef = useRef(0);
   const searchInputRef = useRef<HTMLInputElement>(null);
   /** Kept in a ref so the poll effect can re-read it without re-subscribing. */
   const liveRef = useRef(live);
@@ -196,11 +199,25 @@ export function LogViewerModal({ isOpen, onClose, onOpenExternally }: LogViewerM
     setFollowTail(atBottom);
   };
 
+  useEffect(() => {
+    if (!isOpen) {
+      copySeqRef.current += 1;
+      setCopyResult(null);
+      return;
+    }
+    if (copyResult !== "copied") return;
+    const timer = window.setTimeout(() => setCopyResult(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, copyResult]);
+
   const handleCopy = async () => {
+    const seq = ++copySeqRef.current;
+    setCopyResult(null);
     try {
       await navigator.clipboard.writeText(entries.map(rawOf).join("\n"));
+      if (copySeqRef.current === seq) setCopyResult("copied");
     } catch {
-      /* clipboard unavailable — the external-open fallback still applies */
+      if (copySeqRef.current === seq) setCopyResult("failed");
     }
   };
 
@@ -303,7 +320,11 @@ export function LogViewerModal({ isOpen, onClose, onOpenExternally }: LogViewerM
 
               className="rounded-lg border border-line bg-elevated p-2 text-ink-muted hover:text-ink disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
             >
-              <Copy className="h-4 w-4" aria-hidden="true" />
+              {copyResult === "copied" ? (
+                <Check className="h-4 w-4 text-status-success-text" aria-hidden="true" />
+              ) : (
+                <Copy className="h-4 w-4" aria-hidden="true" />
+              )}
             </button>
             </Tooltip>
 
@@ -333,6 +354,17 @@ export function LogViewerModal({ isOpen, onClose, onOpenExternally }: LogViewerM
             </button>
             </Tooltip>
           </div>
+          {copyResult === "copied" && (
+            <p role="status" className="basis-full text-right text-xs text-status-success-text">
+              Visible lines copied.
+            </p>
+          )}
+          {copyResult === "failed" && (
+            <p role="alert" className="basis-full text-right text-xs text-status-danger-text">
+              Could not copy the visible lines to the clipboard.
+              {onOpenExternally && " You can open the log file externally."}
+            </p>
+          )}
         </div>
 
         {/* Log body */}
