@@ -15,6 +15,8 @@ interface KeyValuePair {
   value: string;
 }
 
+type CopyTarget = "content" | "image";
+
 export function BarcodeModal({ isOpen, onClose, initialFilePath, md5 }: BarcodeModalProps) {
   const [barcodeImage, setBarcodeImage] = useState<string | null>(null);
   const [rawContent, setRawContent] = useState<string>("");
@@ -23,15 +25,28 @@ export function BarcodeModal({ isOpen, onClose, initialFilePath, md5 }: BarcodeM
   const [error, setError] = useState<string | null>(null);
   /** Failure of the *live* regenerate — shown inline without tearing down the editor. */
   const [generateError, setGenerateError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [copiedImage, setCopiedImage] = useState(false);
+  const [copyResult, setCopyResult] = useState<{ target: CopyTarget; copied: boolean } | null>(null);
   const [saveStatus, setSaveStatus] = useState<string | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
+  const copySeqRef = useRef(0);
   /** Monotonic tag per generate call — a slow response for older content must
    *  never overwrite the image of a newer edit (issue #140). */
   const barcodeSeqRef = useRef(0);
   const barcodeTimerRef = useRef<number | null>(null);
   const handleDialogKeyDown = useModalA11y({ isOpen, onClose, dialogRef: modalRef });
+  const copied = copyResult?.target === "content" && copyResult.copied;
+  const copiedImage = copyResult?.target === "image" && copyResult.copied;
+
+  useEffect(() => {
+    if (!isOpen) {
+      copySeqRef.current += 1;
+      setCopyResult(null);
+      return;
+    }
+    if (!copyResult?.copied) return;
+    const timer = window.setTimeout(() => setCopyResult(null), 2000);
+    return () => window.clearTimeout(timer);
+  }, [isOpen, copyResult]);
 
   // Drop a pending debounced generate when the modal closes.
   useEffect(() => {
@@ -150,28 +165,22 @@ export function BarcodeModal({ isOpen, onClose, initialFilePath, md5 }: BarcodeM
     }
   };
 
-  const copyText = async () => {
+  const copy = async (target: CopyTarget) => {
+    const seq = ++copySeqRef.current;
+    setCopyResult(null);
     try {
-      await navigator.clipboard.writeText(rawContent);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error("Copy failed", err);
-    }
-  };
-
-  const copyImage = async () => {
-    if (!barcodeImage) return;
-    try {
-      const res = await fetch(barcodeImage);
-      const blob = await res.blob();
-      await navigator.clipboard.write([
-        new ClipboardItem({ [blob.type]: blob })
-      ]);
-      setCopiedImage(true);
-      setTimeout(() => setCopiedImage(false), 2000);
-    } catch (err) {
-      console.error("Image copy failed", err);
+      if (target === "image") {
+        if (!barcodeImage) return;
+        const res = await fetch(barcodeImage);
+        const blob = await res.blob();
+        if (copySeqRef.current !== seq) return;
+        await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+      } else {
+        await navigator.clipboard.writeText(rawContent);
+      }
+      if (copySeqRef.current === seq) setCopyResult({ target, copied: true });
+    } catch {
+      if (copySeqRef.current === seq) setCopyResult({ target, copied: false });
     }
   };
 
@@ -220,7 +229,7 @@ export function BarcodeModal({ isOpen, onClose, initialFilePath, md5 }: BarcodeM
                 {barcodeImage && (
                   <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/20 rounded-lg">
                     <button 
-                      onClick={copyImage}
+                      onClick={() => void copy("image")}
                       className="focus-ring flex items-center gap-2 rounded-md bg-white/90 p-2 text-xs font-medium text-slate-900 shadow-sm hover:bg-white"
                     >
                       {copiedImage ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -232,7 +241,7 @@ export function BarcodeModal({ isOpen, onClose, initialFilePath, md5 }: BarcodeM
               
               <div className="flex w-full gap-2">
                 <button
-                  onClick={copyText}
+                  onClick={() => void copy("content")}
                   className="btn btn-secondary flex-1 px-3 py-1.5"
                 >
                   {copied ? <Check className="h-3.5 w-3.5 text-status-success-text" /> : <Copy className="h-3.5 w-3.5" />}
@@ -250,6 +259,18 @@ export function BarcodeModal({ isOpen, onClose, initialFilePath, md5 }: BarcodeM
               {saveStatus && (
                 <p className="break-all text-center text-[11px] text-ink-muted" role="status">
                   {saveStatus}
+                </p>
+              )}
+              {copyResult?.copied && (
+                <p role="status" className="text-center text-[11px] text-status-success-text">
+                  {copyResult.target === "image" ? "QR code image copied." : "QR code content copied."}
+                </p>
+              )}
+              {copyResult && !copyResult.copied && (
+                <p role="alert" className="text-center text-[11px] text-status-danger-text">
+                  {copyResult.target === "image"
+                    ? "Could not copy the QR code image to the clipboard. You can save it instead."
+                    : "Could not copy the QR code content to the clipboard."}
                 </p>
               )}
               {generateError && (
