@@ -170,6 +170,21 @@ afterEach(() => {
 });
 
 describe("App scan flow (characterization)", () => {
+  it("shows and clears the timer's static active status", async () => {
+    render(<App />);
+    await waitFor(() => expect(executeScanSpy).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Configure timer / auto-rescan" }));
+    fireEvent.click(screen.getByRole("button", { name: "5 minutes" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Auto-Rescan Timer" });
+    expect(screen.getByText("Auto-rescan every 300s")).toBeVisible();
+    expect(dialog.querySelector(".animate-pulse")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Stop Auto-Rescan" }));
+    expect(screen.getByText("Auto-rescan is disabled")).toBeVisible();
+  });
+
   it("initial load scans with config-derived params and renders results", async () => {
     fetchConfigSpy.mockResolvedValue(makeAppConfig({ filters: ["all"] }));
     scanResultsSpy.mockResolvedValue({

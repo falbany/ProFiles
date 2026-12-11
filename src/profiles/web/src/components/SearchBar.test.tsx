@@ -170,13 +170,28 @@ describe("SearchBar watch toggle", () => {
 
     const button = screen.getByRole("button", { name: "Disable watch mode" });
     expect(button).toBeEnabled();
-    // Active chip styling, exactly like the Timer button's active state.
-    expect(button.className).toContain("bg-chip-indigo-bg");
-    // The Eye icon pulses while watching.
-    expect(button.querySelector(".animate-pulse")).not.toBeNull();
     // The tooltip advertises the cadence from the feed.
     const bubbles = screen.getAllByText(/every 2s/);
     expect(bubbles.length).toBeGreaterThan(0);
     expect(bubbles[0].textContent).toContain("Watching · every 2s");
+  });
+});
+
+describe("SearchBar mode indicators", () => {
+  it.each([
+    ["timer", { autoRescanActive: true }, "Configure timer / auto-rescan", "Configure timer / auto-rescan"],
+    ["watch", { watchActive: true }, "Disable watch mode", "Enable watch mode"],
+    ["barcode", { barcodeMode: true }, "Disable barcode mode", "Enable barcode mode"],
+  ])("shows a static dot only while %s mode is active", (_, activeProps, activeLabel, inactiveLabel) => {
+    const props = baseProps();
+    const { rerender } = render(<SearchBar {...props} {...activeProps} />);
+
+    const activeButton = screen.getByRole("button", { name: activeLabel });
+    expect(activeButton.querySelector(".animate-pulse")).toBeNull();
+    expect(activeButton).toHaveClass("bg-chip-indigo-bg", "after:bg-current");
+
+    rerender(<SearchBar {...props} />);
+    const inactiveButton = screen.getByRole("button", { name: inactiveLabel });
+    expect(inactiveButton).not.toHaveClass("after:bg-current");
   });
 });
