@@ -225,7 +225,7 @@ export function CameraBarcodeModal({ isOpen, onClose, onDetected }: CameraBarcod
         aria-modal="true"
         aria-label="Camera barcode scanner"
         onKeyDown={handleDialogKeyDown}
-        className="relative w-full max-w-lg rounded-2xl border border-frame-line glass-panel p-6 flex flex-col"
+        className="animate-modal-in relative w-full max-w-lg rounded-2xl border border-frame-line glass-panel p-6 flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center justify-between border-b border-line pb-3">
