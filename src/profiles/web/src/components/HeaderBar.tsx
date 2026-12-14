@@ -65,7 +65,7 @@ export function HeaderBar({
     if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
   }, []);
   return (
-    <header className="relative z-30 flex flex-wrap items-center gap-3 border-b border-line bg-app/90 px-5 py-2 text-xs backdrop-blur-xl shadow-xs transition-all duration-200">
+    <header className="relative z-30 flex flex-wrap items-center gap-3 border-b border-line bg-app/90 px-5 py-2 text-xs backdrop-blur-xl shadow-xs transition-colors duration-200">
       <div className="flex shrink-0 items-center gap-3">
         <div className="flex items-center gap-3.5">
           {/* App logo from img/ (issue #173) — keep the status dot overlay. */}

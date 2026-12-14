@@ -5,6 +5,12 @@ import { EditableCombobox } from "./EditableCombobox";
 import { FilterSyntaxHelper } from "./FilterSyntaxHelper";
 import { UNLIMITED_SCAN_DEPTH, buildDepthOptions } from "../utils/scanDefaults";
 
+const MODE_BUTTON =
+  "relative flex shrink-0 items-center justify-center rounded-md border p-1.5 text-ink-secondary hover:border-indigo-500 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors";
+const ACTIVE_MODE =
+  "border-chip-indigo-border bg-chip-indigo-bg text-chip-indigo-text after:absolute after:right-0.5 after:top-0.5 after:size-1 after:rounded-full after:bg-current";
+const INACTIVE_MODE = "border-line bg-elevated";
+
 const BASE_OPERATOR_HELP = (
   <span className="flex flex-col gap-1 whitespace-nowrap text-left">
     <span className="font-semibold">Supported operators</span>
@@ -237,11 +243,9 @@ export function SearchBar({
           type="button"
           onClick={onTimerClick}
           aria-label="Configure timer / auto-rescan"
-          className={`flex shrink-0 items-center justify-center rounded-md border p-1.5 text-ink-secondary hover:border-indigo-500 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors ${
-            autoRescanActive ? "border-chip-indigo-border bg-chip-indigo-bg text-chip-indigo-text" : "border-line bg-elevated"
-          }`}
+          className={`${MODE_BUTTON} ${autoRescanActive ? ACTIVE_MODE : INACTIVE_MODE}`}
         >
-          <Timer className={`h-3.5 w-3.5 ${autoRescanActive ? "animate-pulse" : ""}`} />
+          <Timer className="h-3.5 w-3.5" />
         </button>
       </Tooltip>
 
@@ -256,11 +260,9 @@ export function SearchBar({
           onClick={onWatchToggle}
           disabled={watchDisabled}
           aria-label={watchActive ? "Disable watch mode" : "Enable watch mode"}
-          className={`flex shrink-0 items-center justify-center rounded-md border p-1.5 text-ink-secondary hover:border-indigo-500 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors ${
-            watchActive ? "border-chip-indigo-border bg-chip-indigo-bg text-chip-indigo-text" : "border-line bg-elevated"
-          }`}
+          className={`${MODE_BUTTON} ${watchActive ? ACTIVE_MODE : INACTIVE_MODE}`}
         >
-          <Eye className={`h-3.5 w-3.5 ${watchActive ? "animate-pulse" : ""}`} />
+          <Eye className="h-3.5 w-3.5" />
         </button>
       </Tooltip>
 
@@ -270,11 +272,9 @@ export function SearchBar({
           type="button"
           onClick={onBarcodeToggle}
           aria-label={barcodeMode ? "Disable barcode mode" : "Enable barcode mode"}
-          className={`flex shrink-0 items-center justify-center rounded-md border p-1.5 text-ink-secondary hover:border-indigo-500 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500 transition-colors ${
-            barcodeMode ? "border-chip-indigo-border bg-chip-indigo-bg text-chip-indigo-text" : "border-line bg-elevated"
-          }`}
+          className={`${MODE_BUTTON} ${barcodeMode ? ACTIVE_MODE : INACTIVE_MODE}`}
         >
-          <QrCode className={`h-3.5 w-3.5 ${barcodeMode ? "animate-pulse" : ""}`} />
+          <QrCode className="h-3.5 w-3.5" />
         </button>
       </Tooltip>
 

@@ -82,7 +82,7 @@ export function TimerModal({
         <div className="mb-4 rounded-lg bg-elevated/50 px-3 py-2 text-xs">
           {isActive ? (
             <div className="flex items-center gap-2 text-status-success-text">
-              <PlayCircle className="h-4 w-4 animate-pulse" />
+              <PlayCircle className="h-4 w-4" />
               <span>Auto-rescan every {currentInterval}s</span>
             </div>
           ) : (
