@@ -77,7 +77,7 @@ async def test_reload_reruns_directory_resolution(
 
 
 @pytest.mark.anyio
-async def test_reload_missing_file_degrades_gracefully(
+async def test_reload_missing_file_returns_404_and_keeps_config(
     config_state: ServerState, tmp_path: Path
 ) -> None:
     missing = tmp_path / "gone.profiles"
@@ -89,10 +89,8 @@ async def test_reload_missing_file_degrades_gracefully(
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post("/api/config/reload")
 
-    assert response.status_code == 200
-    payload = response.json()
-    assert payload["reloaded"] is False
-    assert payload["config_exists"] is False
+    assert response.status_code == 404
+    assert "not found" in response.json()["detail"].lower()
     # The in-memory config is kept — no silent wipe to defaults.
     assert config_state.config is original
 
@@ -171,7 +169,7 @@ async def test_reload_success_emits_config_reloaded(
 async def test_reload_missing_file_emits_config_reload_failed(
     config_state: ServerState, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """The missing-path degrade branch logs CONFIG_RELOAD_FAILED (ERROR)."""
+    """The missing-path branch logs CONFIG_RELOAD_FAILED (ERROR) before 404."""
     missing = tmp_path / "gone.profiles"
     config_state.config.config_path = missing
     config_state.config_path = missing
@@ -181,8 +179,7 @@ async def test_reload_missing_file_emits_config_reload_failed(
         with caplog.at_level(logging.DEBUG, logger="profiles"):
             response = await client.post("/api/config/reload")
 
-    assert response.status_code == 200
-    assert response.json()["reloaded"] is False
+    assert response.status_code == 404
     records = _event_records(caplog, "CONFIG_RELOAD_FAILED")
     assert len(records) == 1
     assert f"path={missing}" in records[0].message
@@ -216,3 +213,22 @@ async def test_reload_invalid_file_emits_config_reload_failed(
     assert error_field and error_field[0] != 'error=""'
     assert records[0].levelno == logging.ERROR
     assert not _event_records(caplog, "CONFIG_RELOADED")
+
+
+@pytest.mark.anyio
+async def test_reload_non_utf8_file_returns_422_and_keeps_config(
+    config_state: ServerState, tmp_path: Path
+) -> None:
+    config_path = tmp_path / ".profiles"
+    config_path.write_bytes(b"defaults:\n  title: \xff\xfe\n")
+    config_state.config.config_path = config_path
+    config_state.config_path = config_path
+    original = config_state.config
+
+    app = create_app(config_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post("/api/config/reload")
+
+    assert response.status_code == 422
+    assert "utf-8" in response.json()["detail"].lower()
+    assert config_state.config is original
