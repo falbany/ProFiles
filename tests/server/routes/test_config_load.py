@@ -223,14 +223,14 @@ async def test_load_valid_file_replaces_state(config_state: ServerState, tmp_pat
 
 
 @pytest.mark.anyio
-async def test_load_missing_file_is_400(config_state: ServerState, tmp_path: Path) -> None:
+async def test_load_missing_file_is_404(config_state: ServerState, tmp_path: Path) -> None:
     missing = tmp_path / "missing.profiles"
     app = create_app(config_state)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
         response = await client.post("/api/config/load", json={"config_path": str(missing)})
 
-    assert response.status_code == 400
-    assert "does not exist" in response.json()["detail"].lower()
+    assert response.status_code == 404
+    assert "not found" in response.json()["detail"].lower()
 
 
 @pytest.mark.anyio

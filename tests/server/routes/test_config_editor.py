@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+import profiles.server.routes.config as config_routes
 from profiles.core.config.io.yaml_io import content_hash
 from profiles.core.config.models import AppConfig
 from profiles.core.config.reader import ConfigReader
@@ -1007,3 +1008,113 @@ async def test_template_without_active_directory_uses_default_search_directory(
         if line.lstrip().startswith("search_dir:")
     )
     assert str(isolated_user_home) in search_line
+
+
+@pytest.mark.anyio
+async def test_content_non_utf8_file_returns_422(tmp_path: Path) -> None:
+    config_path = tmp_path / ".profiles"
+    config_path.write_bytes(b"defaults:\n  title: \xff\xfe\n")
+    state = ServerState(
+        config=AppConfig(title="Non UTF-8", search_dir=str(tmp_path)),
+        active_directory=tmp_path,
+    )
+    state.config.config_path = config_path
+    state.config_path = config_path
+
+    app = create_app(state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/config/content")
+
+    assert response.status_code == 422
+    assert "utf-8" in response.json()["detail"].lower()
+
+
+@pytest.mark.anyio
+async def test_content_read_oserror_returns_500_with_detail(
+    config_state: ServerState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_path = tmp_path / ".profiles"
+    config_path.write_text("defaults:\n  title: Unreadable\n", encoding="utf-8")
+    config_state.config.config_path = config_path
+    config_state.config_path = config_path
+
+    def fail_read(self: Path, *args: object, **kwargs: object) -> str:
+        raise OSError("stale NFS handle")
+
+    monkeypatch.setattr(Path, "read_text", fail_read)
+    app = create_app(config_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.get("/api/config/content")
+
+    assert response.status_code == 500
+    assert "Cannot read configuration file" in response.json()["detail"]
+
+
+@pytest.mark.anyio
+async def test_save_baseline_non_utf8_on_disk_returns_422(tmp_path: Path) -> None:
+    config_path = tmp_path / ".profiles"
+    config_path.write_bytes(b"defaults:\n  title: \xff\xfe\n")
+    loaded = ConfigReader(config_path).load()
+    state = ServerState(config=loaded, active_directory=tmp_path)
+
+    app = create_app(state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/config/save",
+            json={
+                "content": 'defaults:\n  title: "Editor Edit"\n',
+                "baseline_hash": "deadbeef",
+            },
+        )
+
+    assert response.status_code == 422
+    assert "utf-8" in response.json()["detail"].lower()
+
+
+@pytest.mark.anyio
+async def test_save_write_oserror_returns_500_with_detail(
+    config_state: ServerState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config_path = tmp_path / ".profiles"
+    config_path.write_text('defaults:\n  title: "On Disk"\n', encoding="utf-8")
+    loaded = ConfigReader(config_path).load()
+    config_state.config = loaded
+    config_state.config_path = config_path
+    config_state.config.config_path = config_path
+
+    def fail_write(path: Path, content: str) -> None:
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(config_routes, "write_text_atomic", fail_write)
+    app = create_app(config_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/config/save",
+            json={"content": 'defaults:\n  title: "Editor Edit"\n'},
+        )
+
+    assert response.status_code == 500
+    assert "Cannot write configuration file" in response.json()["detail"]
+
+
+@pytest.mark.anyio
+async def test_save_as_write_oserror_returns_500_with_detail(
+    config_state: ServerState, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail_write(path: Path, content: str) -> None:
+        raise OSError("Read-only file system")
+
+    monkeypatch.setattr(config_routes, "write_text_atomic", fail_write)
+    app = create_app(config_state)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        response = await client.post(
+            "/api/config/save-as",
+            json={
+                "content": f"defaults:\n  search_dir: '{tmp_path}'\n",
+                "filename": ".profiles.yaml",
+                "directory": str(tmp_path),
+            },
+        )
+
+    assert response.status_code == 500
+    assert "Cannot write configuration file" in response.json()["detail"]

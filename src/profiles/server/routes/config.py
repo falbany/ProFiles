@@ -1,4 +1,15 @@
-"""Config endpoints."""
+"""Config endpoints.
+
+Error contract:
+- Missing configuration files answer 404 on ``/load``, ``/content`` and
+  ``/reload`` (no path-specific 400/200 variants).
+- ``/save`` and ``/save-as`` answer 400 with a ``ValidationIssue[]`` list in
+  ``detail`` when validation fails without ``force``; ``/validate`` returns
+  the same list in a 200 body.
+- Read failures answer 422 (non-UTF-8 file) or 500 with a string ``detail``;
+  write failures answer 500 with a string ``detail`` instead of leaking a raw
+  traceback.
+"""
 
 from __future__ import annotations
 
@@ -216,10 +227,14 @@ def apply_config_from_disk(state: ServerState, config_path: Path) -> dict:
     like a launch with this file.
 
     Raises:
-        HTTPException: 400 when the path is missing or not a config file.
+        HTTPException: 404 when the path is missing, 400 when it is not a
+            config file.
     """
     if not config_path.exists():
-        raise HTTPException(status_code=400, detail=f"Config file does not exist: {config_path}")
+        raise HTTPException(
+            status_code=404,
+            detail=f"Configuration file not found: {config_path}",
+        )
     if not _is_config_path(config_path):
         raise HTTPException(
             status_code=400,
@@ -255,6 +270,33 @@ def validate_issues(content: str) -> list[dict[str, str]]:
         per problem (unknown keys surface as ``"error"``).
     """
     return collect_config_issues(content)
+
+
+def _read_config_text(config_path: Path) -> str:
+    """Read a configuration file as UTF-8, mapping failures to HTTP errors."""
+    try:
+        return config_path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Configuration file is not valid UTF-8: {config_path}",
+        ) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Cannot read configuration file: {exc}",
+        ) from exc
+
+
+def _write_config_text(config_path: Path, content: str) -> None:
+    """Write a configuration file atomically, mapping failures to HTTP errors."""
+    try:
+        write_text_atomic(config_path, content)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"Cannot write configuration file: {exc}",
+        ) from exc
 
 
 def has_disk_path(state: ServerState) -> bool:
@@ -400,26 +442,28 @@ async def reload_config_endpoint(request: Request) -> dict:
     (``ServerState.active_config_path``), so Reload picks up edits made
     to the attached ``.profiles`` file without restarting the server.
 
-    Emits CONFIG_RELOADED on success and CONFIG_RELOAD_FAILED on both
-    failure paths — the missing-path degrade and the ValueError-400
-    (issue #268 §7).
+    Emits CONFIG_RELOADED on success and CONFIG_RELOAD_FAILED on every
+    failure path — missing file (404), unreadable file (422/500), and the
+    ValueError-400 (issue #268 §7). A failure keeps the in-memory config.
     """
     state: ServerState = request.app.state.server_state
     config_path = state.active_config_path()
 
     if not config_path.exists():
-        # Degrade gracefully: keep the in-memory configuration and let the
-        # client explain the situation instead of silently wiping state.
         events.config_reload_failed(_LOGGER, path=str(config_path), error="config file not found")
-        response = _config_response(state)
-        response["reloaded"] = False
-        return response
+        raise HTTPException(
+            status_code=404,
+            detail=f"Configuration file not found: {config_path}",
+        )
 
     try:
         loaded = ConfigReader.from_content(
-            config_path.read_text(encoding="utf-8"),
+            _read_config_text(config_path),
             display_name=config_path.name,
         )
+    except HTTPException as exc:
+        events.config_reload_failed(_LOGGER, path=str(config_path), error=str(exc.detail))
+        raise
     except ValueError as exc:
         events.config_reload_failed(_LOGGER, path=str(config_path), error=str(exc))
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -483,7 +527,7 @@ async def get_config_content(request: Request) -> dict:
             detail=f"Configuration file not found: {config_path}",
         )
 
-    content = config_path.read_text(encoding="utf-8")
+    content = _read_config_text(config_path)
     return {
         "filename": config_path.name,
         "content": content,
@@ -536,7 +580,7 @@ async def save_config_endpoint(payload: SaveRequest, request: Request) -> dict:
                 detail=f"Configuration file not found on disk: {config_path}. "
                 "It was deleted or moved since it was loaded.",
             )
-        on_disk_hash = content_hash(config_path.read_text(encoding="utf-8"))
+        on_disk_hash = content_hash(_read_config_text(config_path))
         if on_disk_hash != payload.baseline_hash:
             raise HTTPException(
                 status_code=409,
@@ -549,7 +593,7 @@ async def save_config_endpoint(payload: SaveRequest, request: Request) -> dict:
     if issues and not payload.force:
         raise HTTPException(status_code=400, detail=issues)
 
-    write_text_atomic(config_path, payload.content)
+    _write_config_text(config_path, payload.content)
     config = apply_config_from_disk(state, config_path)
     return {
         "status": "SAVED",
@@ -618,7 +662,7 @@ async def save_as_config_endpoint(payload: SaveAsRequest, request: Request) -> d
     if issues and not payload.force:
         raise HTTPException(status_code=400, detail=issues)
 
-    write_text_atomic(target, payload.content)
+    _write_config_text(target, payload.content)
     config = apply_config_from_disk(state, target)
     return {
         "status": "SAVED",
