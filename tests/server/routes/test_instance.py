@@ -116,7 +116,7 @@ class TestHandoffEndpoint:
                 headers=_auth(TEST_TOKEN),
             )
 
-        assert response.status_code == 400
+        assert response.status_code == 404
         assert handoff_state.external_events_after(0) == []
 
     @pytest.mark.anyio

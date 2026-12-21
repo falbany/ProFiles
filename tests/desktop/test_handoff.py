@@ -121,7 +121,7 @@ class TestForwardToRunningInstance:
         result = forward_config_to_running_instance(running_server.port, missing, timeout=5.0)
 
         assert result.status == "handoff_failed"
-        assert "does not exist" in result.detail
+        assert "Configuration file not found" in result.detail
 
     def test_stale_manifest_pid_is_never_trusted(
         self, temp_tempdir: Path, forwarded_config: Path, monkeypatch
