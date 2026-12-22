@@ -42,6 +42,12 @@ jobs:
           # lineage version (the v0.12.0-beta artifact bug).
           fetch-depth: 0
           fetch-tags: true
+      # The web build hook rewrites tracked dist/ assets during uv sync,
+      # leaving the tree dirty — setuptools_scm then refuses the exact tag
+      # version and produces a 0.14.0b1.dev0+… lineage version (visible in
+      # the app's About box). Pin the version to the tag for tag builds.
+      - name: Pin hatch-vcs to the exact tag version
+        run: echo "SETUPTOOLS_SCM_PRETEND_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@v7
       # Pin the sync interpreter: briefcase embeds the running Python's
       # major.minor into the bundle, and 3.15 (the newest interpreter
@@ -68,6 +74,12 @@ jobs:
           # lineage version (the v0.12.0-beta artifact bug).
           fetch-depth: 0
           fetch-tags: true
+      # The web build hook rewrites tracked dist/ assets during uv sync,
+      # leaving the tree dirty — setuptools_scm then refuses the exact tag
+      # version and produces a 0.14.0b1.dev0+… lineage version (visible in
+      # the app's About box). Pin the version to the tag for tag builds.
+      - name: Pin hatch-vcs to the exact tag version
+        run: echo "SETUPTOOLS_SCM_PRETEND_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@v7
       - run: uv sync --python 3.13 --locked
       # --no-input: CI has no TTY; without it briefcase prompts for a
@@ -92,13 +104,23 @@ jobs:
           # lineage version (the v0.12.0-beta artifact bug).
           fetch-depth: 0
           fetch-tags: true
+      # The web build hook rewrites tracked dist/ assets during uv sync,
+      # leaving the tree dirty — setuptools_scm then refuses the exact tag
+      # version and produces a 0.14.0b1.dev0+… lineage version (visible in
+      # the app's About box). Pin the version to the tag for tag builds.
+      - name: Pin hatch-vcs to the exact tag version
+        run: echo "SETUPTOOLS_SCM_PRETEND_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
       - uses: astral-sh/setup-uv@v7
       # The deb (system) backend requires briefcase to run under the
-      # system python3 — pin the sync interpreter to it. Briefcase 0.4.x
-      # grammar: `linux <output-format>` for appimage/flatpak/system;
-      # `-p deb` selects the packaging format within the system backend.
+      # system python3 — pin BOTH the sync interpreter and the run
+      # interpreter to it. Without --python on `uv run`, the repo's
+      # .python-version (3.13.5) wins and uv rebuilds the venv with a
+      # managed interpreter, which the system backend rejects.
+      # Briefcase 0.4.x grammar: `linux <output-format>` for
+      # appimage/flatpak/system; `-p deb` selects the packaging format
+      # within the system backend.
       - run: uv sync --python /usr/bin/python3 --locked
-      - run: uv run briefcase package linux system -p deb --no-input
+      - run: uv run --python /usr/bin/python3 briefcase package linux system -p deb --no-input
       - uses: actions/upload-artifact@v7
         with:
           name: installer-linux
